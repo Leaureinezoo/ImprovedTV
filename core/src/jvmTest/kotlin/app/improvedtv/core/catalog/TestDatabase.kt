@@ -5,9 +5,15 @@ import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import app.improvedtv.core.db.ImprovedTVDatabase
 
-/** Base SQLite en mémoire pour les tests JVM. */
+/**
+ * Base SQLite en mémoire pour les tests JVM, limitée à 999 variables par requête comme le SQLite d'Android 8
+ * (le SQLite de la JVM en accepte bien plus, ce qui masquerait un dépassement).
+ */
 internal class TestDatabase {
-    val driver: SqlDriver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { ImprovedTVDatabase.Schema.create(it) }
+    val driver: SqlDriver = JdbcSqliteDriver(
+        JdbcSqliteDriver.IN_MEMORY,
+        java.util.Properties().apply { setProperty("limit_variable_number", "999") },
+    ).also { ImprovedTVDatabase.Schema.create(it) }
     val db = ImprovedTVDatabase(driver)
 
     fun count(sql: String): Long =

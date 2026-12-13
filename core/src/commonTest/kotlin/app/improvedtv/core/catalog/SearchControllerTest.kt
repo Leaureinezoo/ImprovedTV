@@ -45,4 +45,14 @@ class SearchControllerTest {
         assertFalse(called)
         assertTrue(c.results.value.isEmpty())
     }
+
+    /** Revue finale : une erreur de recherche (SQLite…) ne doit ni planter l'app ni bloquer les recherches suivantes. */
+    @Test
+    fun searchErrorGivesEmptyResultsAndKeepsWorking() = runTest {
+        val c = controller(backgroundScope) { q -> if (q == "boom") throw IllegalStateException("SQLite"); listOf(hit(q)) }
+        c.onQueryChanged("boom"); advanceTimeBy(300)
+        assertTrue(c.results.value.isEmpty())
+        c.onQueryChanged("ok"); advanceTimeBy(300)
+        assertEquals(listOf("ok"), c.results.value.map { it.name })
+    }
 }

@@ -16,12 +16,17 @@ class CatalogSearch(private val db: ImprovedTVDatabase, private val settings: La
     fun search(playlistId: Long, query: String, kinds: Set<CatalogKind>, limit: Int = 50): List<SearchHit> {
         // La requête FTS n'est construite qu'à partir de mots normalisés (lettres et chiffres en minuscules) :
         // aucune syntaxe FTS (guillemets, opérateurs en majuscules, *, -) ne peut y passer.
-        val tokens = TextNormalizer.tokens(query)
+        // FTS4 refuse les expressions trop profondes (« maximum depth 12 ») : on garde les premiers mots.
+        val tokens = TextNormalizer.tokens(query).take(MAX_TERMS)
         if (tokens.isEmpty() || kinds.isEmpty()) return emptyList()
         val match = tokens.joinToString(" ") { "$it*" }
         return db.catalogQueries
             .search(match, playlistId, kinds.map { it.name }, settings.keptLanguages(), limit.toLong())
             .executeAsList()
             .map { SearchHit(CatalogKind.valueOf(it.kind), it.item_id, it.name, it.category_id) }
+    }
+
+    private companion object {
+        const val MAX_TERMS = 8
     }
 }

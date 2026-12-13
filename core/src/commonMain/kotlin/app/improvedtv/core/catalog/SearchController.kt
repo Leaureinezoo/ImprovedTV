@@ -1,5 +1,6 @@
 package app.improvedtv.core.catalog
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,8 +33,17 @@ class SearchController(
         .map { it.trim() }
         .debounce(debounceMs)
         .distinctUntilChanged()
-        .mapLatest { text -> if (text.isEmpty()) emptyList() else withContext(searchDispatcher) { search(text) } }
+        .mapLatest { text -> if (text.isEmpty()) emptyList() else safeSearch(text) }
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** Une erreur de recherche (SQLite…) donne une liste vide : elle ne doit ni planter l'app ni arrêter les recherches. */
+    private suspend fun safeSearch(text: String): List<SearchHit> = try {
+        withContext(searchDispatcher) { search(text) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        emptyList()
+    }
 
     fun onQueryChanged(text: String) {
         query.value = text

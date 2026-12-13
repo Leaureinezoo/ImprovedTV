@@ -48,4 +48,7 @@ class CatalogSearchTest {
     }
     @Test fun blankQueryEmpty() = assertTrue(search("   ").isEmpty())
     @Test fun kindReported() = assertEquals(CatalogKind.MOVIE, search("miserables").single().kind)
+
+    /** Revue finale : un texte collé très long (des milliers de mots) ne doit pas dépasser les limites de FTS. */
+    @Test fun hugeQueryDoesNotThrow() { search((1..5_000).joinToString(" ") { "mot$it" }) }
 }

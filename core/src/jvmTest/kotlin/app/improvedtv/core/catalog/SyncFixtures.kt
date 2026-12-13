@@ -13,11 +13,12 @@ import io.ktor.http.headersOf
 internal val SYNC_CREDS = XtreamCredentials(XtreamServer("http://d.tld"), "moi", "secret")
 
 /** Client Xtream simulé qui répond selon le paramètre `action` (liste vide par défaut). */
-internal fun xtreamResponding(bodies: Map<String, Any>): XtreamClient =
+internal fun xtreamResponding(bodies: Map<String, Any>, delayMs: Long = 0): XtreamClient =
     XtreamClient(
         SYNC_CREDS,
         HttpClient(
             MockEngine { request ->
+                if (delayMs > 0) kotlinx.coroutines.delay(delayMs)
                 val body = bodies[request.url.parameters["action"]] ?: "[]"
                 val bytes = if (body is ByteArray) body else body.toString().encodeToByteArray()
                 respond(bytes, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))

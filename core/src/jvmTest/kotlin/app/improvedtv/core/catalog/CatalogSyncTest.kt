@@ -2,6 +2,9 @@ package app.improvedtv.core.catalog
 
 import app.improvedtv.core.language.LanguageSettings
 import app.improvedtv.core.xtream.XtreamException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -45,5 +48,49 @@ class CatalogSyncTest {
         sync.refresh(p, xtreamResponding(OK_CATALOG + ("get_live_streams" to """[{"stream_id":12,"name":"FR| M6","category_id":"1"}]""")))
         assertEquals(listOf(12L), store.items(p, CatalogKind.LIVE, "1", 0, 10).map { it.id })
         assertEquals(1, t.count("SELECT COUNT(*) FROM CatalogItem WHERE kind = 'LIVE'"))
+    }
+
+    /** Revue finale n° 1 : un échec du nettoyage APRÈS la bascule ne doit pas effacer le catalogue validé. */
+    @Test
+    fun pruneFailureKeepsNewCatalog() = runTest {
+        sync.refresh(p, xtreamResponding(OK_CATALOG))
+        t.driver.execute(
+            null,
+            """CREATE TRIGGER fail_prune BEFORE DELETE ON Category
+               WHEN OLD.generation < (SELECT current_generation FROM CatalogState WHERE playlist_id = OLD.playlist_id AND kind = OLD.kind)
+               BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END""",
+            0,
+        )
+        sync.refresh(p, xtreamResponding(OK_CATALOG + ("get_live_streams" to """[{"stream_id":12,"name":"FR| M6","category_id":"1"}]""")))
+        assertEquals(listOf(12L), store.items(p, CatalogKind.LIVE, "1", 0, 10).map { it.id })
+    }
+
+    /** Revue finale n° 2 : deux rechargements simultanés ne doivent ni dupliquer ni tronquer le catalogue. */
+    @Test
+    fun concurrentRefreshesDoNotDuplicate() = runTest {
+        coroutineScope {
+            listOf(
+                async { sync.refresh(p, xtreamResponding(OK_CATALOG, delayMs = 200)) },
+                async { sync.refresh(p, xtreamResponding(OK_CATALOG, delayMs = 200)) },
+            ).awaitAll()
+        }
+        assertEquals(2, store.items(p, CatalogKind.LIVE, "1", 0, 100).size + store.items(p, CatalogKind.LIVE, "2", 0, 100).size)
+        assertEquals(2, t.count("SELECT COUNT(*) FROM CatalogItem WHERE kind = 'LIVE'"))
+        assertEquals(t.count("SELECT COUNT(*) FROM CatalogItem"), t.count("SELECT COUNT(*) FROM CatalogSearch"))
+    }
+
+    /** Revue finale n° 3 : une liste vide (« [] ») ne doit pas remplacer un catalogue qui avait du contenu. */
+    @Test
+    fun emptyListKeepsPreviousCatalog() = runTest {
+        sync.refresh(p, xtreamResponding(OK_CATALOG))
+        assertFailsWith<XtreamException> { sync.refresh(p, xtreamResponding(OK_CATALOG + ("get_live_streams" to "[]"))) }
+        assertEquals(2, store.state(p, CatalogKind.LIVE)!!.itemCount)
+        assertEquals(1, store.items(p, CatalogKind.LIVE, "1", 0, 10).size)
+    }
+
+    @Test
+    fun emptyListAcceptedOnFirstSync() = runTest {
+        sync.refresh(p, xtreamResponding(OK_CATALOG + ("get_series" to "[]")))
+        assertEquals(0, store.state(p, CatalogKind.SERIES)!!.itemCount)
     }
 }

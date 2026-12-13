@@ -1,0 +1,78 @@
+-- Guide TV par playlist, écrit par générations (comme le catalogue). channel_id est normalisé (EpgIds).
+CREATE TABLE EpgState (
+    playlist_id INTEGER NOT NULL PRIMARY KEY,
+    current_generation INTEGER NOT NULL DEFAULT 0,
+    synced_at INTEGER,
+    programme_count INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE Programme (
+    id INTEGER PRIMARY KEY,
+    playlist_id INTEGER NOT NULL,
+    generation INTEGER NOT NULL,
+    channel_id TEXT NOT NULL,
+    start_at INTEGER NOT NULL,
+    stop_at INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    sub_title TEXT,
+    description TEXT,
+    category TEXT
+);
+CREATE INDEX Programme_byChannel ON Programme(playlist_id, generation, channel_id, start_at);
+
+-- ---------- état ----------
+stateFor:
+SELECT current_generation, synced_at, programme_count FROM EpgState WHERE playlist_id = ?;
+
+upsertState:
+INSERT OR REPLACE INTO EpgState(playlist_id, current_generation, synced_at, programme_count) VALUES (?, ?, ?, ?);
+
+deleteState:
+DELETE FROM EpgState WHERE playlist_id = ?;
+
+-- ---------- programmes ----------
+insertProgramme:
+INSERT INTO Programme(playlist_id, generation, channel_id, start_at, stop_at, title, sub_title, description, category)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- Programmes d'une chaîne qui chevauchent [from, to[, dans l'ordre.
+programmesInRange:
+SELECT channel_id, start_at, stop_at, title, sub_title, description, category
+FROM Programme
+WHERE playlist_id = :playlistId AND generation = :generation AND channel_id = :channelId
+  AND stop_at > :fromTime AND start_at < :toTime
+ORDER BY start_at;
+
+-- Programmes en cours à :now pour une liste de chaînes (plusieurs possibles en cas de chevauchement).
+currentFor:
+SELECT channel_id, start_at, stop_at, title, sub_title, description, category
+FROM Programme
+WHERE playlist_id = :playlistId AND generation = :generation AND channel_id IN :channelIds
+  AND start_at <= :now AND stop_at > :now
+ORDER BY channel_id, start_at;
+
+-- Premier programme qui commence après :now, par chaîne (sans fonctions de fenêtre : SQLite d'Android 8).
+nextFor:
+SELECT p.channel_id, p.start_at, p.stop_at, p.title, p.sub_title, p.description, p.category
+FROM Programme p
+JOIN (
+    SELECT channel_id, MIN(start_at) AS first_start
+    FROM Programme
+    WHERE playlist_id = :playlistId AND generation = :generation AND channel_id IN :channelIds AND start_at > :now
+    GROUP BY channel_id
+) n ON n.channel_id = p.channel_id AND n.first_start = p.start_at
+WHERE p.playlist_id = :playlistId AND p.generation = :generation
+ORDER BY p.channel_id;
+
+-- ---------- suppressions par lots ----------
+idsOfGeneration:
+SELECT id FROM Programme WHERE playlist_id = ? AND generation = ? LIMIT ?;
+
+idsOlderThan:
+SELECT id FROM Programme WHERE playlist_id = ? AND generation < ? LIMIT ?;
+
+idsForPlaylist:
+SELECT id FROM Programme WHERE playlist_id = ? LIMIT ?;
+
+deleteByIds:
+DELETE FROM Programme WHERE id IN ?;

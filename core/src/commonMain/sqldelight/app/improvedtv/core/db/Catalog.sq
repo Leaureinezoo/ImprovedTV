@@ -155,3 +155,16 @@ WHERE CatalogSearch MATCH :match
   AND (d.visible = 1 OR (d.visible IS NULL AND c.language IN :keptLanguages))
 ORDER BY length(i.name), i.name
 LIMIT :limit;
+
+-- Guide TV : identifiants EPG des chaînes du direct dans les catégories montrées (même règle que `search`).
+shownEpgChannelIds:
+SELECT DISTINCT i.epg_channel_id
+FROM CatalogItem i
+JOIN CatalogState st ON st.playlist_id = i.playlist_id AND st.kind = i.kind AND st.current_generation = i.generation
+JOIN Category c ON c.playlist_id = i.playlist_id AND c.kind = i.kind AND c.generation = i.generation AND c.category_id = i.category_id
+LEFT JOIN CategoryDecision d ON d.playlist_id = c.playlist_id AND d.kind = c.kind AND d.category_id = c.category_id
+WHERE i.playlist_id = :playlistId
+  AND i.kind = 'LIVE'
+  AND i.epg_channel_id IS NOT NULL
+  AND trim(i.epg_channel_id) <> ''
+  AND (d.visible = 1 OR (d.visible IS NULL AND c.language IN :keptLanguages));

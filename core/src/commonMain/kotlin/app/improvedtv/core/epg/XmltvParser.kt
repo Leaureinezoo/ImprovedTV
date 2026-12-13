@@ -24,10 +24,12 @@ class XmltvParser(private val preferredLanguages: List<String> = listOf("fr", "e
     /**
      * Appelle [onProgramme] pour chaque programme valide ; renvoie le nombre de programmes ignorés (invalides).
      * Lève XmltvException si le document n'est pas un guide XMLTV (pas d'élément racine « tv » : corps vide,
-     * erreur JSON, page HTML…), s'il est tronqué ou mal formé.
+     * erreur JSON, page HTML…), s'il est tronqué ou mal formé. [checkpoint] est appelé régulièrement (tous les
+     * 1 024 évènements, balises <channel> comprises) : il peut lever une exception pour interrompre la lecture.
      */
-    fun parse(source: Source, onProgramme: (XmltvProgramme) -> Unit): Int {
+    fun parse(source: Source, checkpoint: () -> Unit = {}, onProgramme: (XmltvProgramme) -> Unit): Int {
         val reader = XmlPullReader(source)
+        var events = 0
         var skipped = 0
         var sawRoot = false
         var attributes: Map<String, String>? = null // non nul : dans un <programme>
@@ -38,6 +40,7 @@ class XmltvParser(private val preferredLanguages: List<String> = listOf("fr", "e
         val text = StringBuilder()
 
         while (true) {
+            if (++events and CHECKPOINT_MASK == 0) checkpoint()
             when (val event = reader.next()) {
                 is XmlEvent.Start -> when {
                     event.name == "tv" && attributes == null -> sawRoot = true
@@ -107,5 +110,6 @@ class XmltvParser(private val preferredLanguages: List<String> = listOf("fr", "e
         val FIELDS = setOf("title", "sub-title", "desc", "category")
         const val DEFAULT_DURATION_SECONDS = 3_600L
         const val MAX_FIELD_LENGTH = 1 shl 20
+        const val CHECKPOINT_MASK = 1_023
     }
 }

@@ -7,6 +7,8 @@ import app.improvedtv.core.xtream.XtreamException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -23,7 +25,8 @@ data class EpgSyncReport(val programmeCount: Int, val skippedCount: Int, val dur
  * en flux. Seuls les programmes des chaînes montrées (filtre des langues) et dans la fenêtre [now − 6 h, now + 48 h]
  * sont gardés, écrits par lots dans une nouvelle génération. Mêmes garanties que le catalogue : un seul rechargement
  * à la fois, rien n'est perdu en cas d'échec, une liste vide ne remplace pas un guide qui avait du contenu.
- * Le fichier temporaire est toujours supprimé.
+ * Le fichier temporaire est toujours supprimé. Tant qu'aucune chaîne montrée n'a d'identifiant de guide (catalogue
+ * pas encore chargé…), rien n'est téléchargé ni enregistré. Une annulation interrompt la lecture du fichier.
  */
 class EpgSync(
     private val db: ImprovedTVDatabase,
@@ -46,7 +49,12 @@ class EpgSync(
             .executeAsList()
             .map(EpgIds::normalize)
             .toSet()
+        if (shown.isEmpty()) {
+            // Rien à afficher : ne pas télécharger 100 Mo pour rien, et ne pas dater un guide vide comme « frais ».
+            return EpgSyncReport(0, 0, started.elapsedNow().inWholeMilliseconds)
+        }
         val previousCount = store.state(playlistId)?.programmeCount ?: 0
+        val coroutine = currentCoroutineContext()
         val file = Path(cacheDir, "xmltv-$playlistId.xml")
         try {
             client.downloadXmltv(file, fileSystem)
@@ -56,7 +64,7 @@ class EpgSync(
             try {
                 val batch = ArrayList<ProgrammeRow>(BATCH_SIZE)
                 skipped = fileSystem.source(file).buffered().use { source ->
-                    XmltvParser().parse(source) { programme ->
+                    XmltvParser().parse(source, checkpoint = { coroutine.ensureActive() }) { programme ->
                         val channel = EpgIds.normalize(programme.channelId)
                         if (channel in shown &&
                             programme.stopEpochSeconds > now - PAST_SECONDS &&
@@ -75,6 +83,7 @@ class EpgSync(
                     }
                 }
                 if (batch.isNotEmpty()) store.insertProgrammes(playlistId, generation, batch)
+                coroutine.ensureActive() // annulé pendant la lecture : ne pas basculer
                 if (count == 0 && previousCount > 0) {
                     throw XtreamException("Guide TV vide pour les chaînes montrées : le guide précédent est conservé")
                 }

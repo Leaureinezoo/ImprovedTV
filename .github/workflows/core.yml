@@ -37,6 +37,17 @@ jobs:
       # Premier verdict de faisabilité tvOS : le cœur et ses bibliothèques doivent compiler et passer les tests.
       - name: Tests iOS et tvOS (simulateurs)
         run: ./gradlew :core:iosSimulatorArm64Test :core:tvosSimulatorArm64Test --console=plain
+      - name: Détail des tests en échec
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob, re, html
+          for f in glob.glob('core/build/test-results/**/TEST-*.xml', recursive=True):
+              s = open(f, encoding='utf-8').read()
+              for m in re.finditer(r'<testcase name="([^"]+)" classname="([^"]+)"[^>]*>\s*<failure message="([^"]*)"', s):
+                  msg = html.unescape(m.group(3)).replace('\n', ' ')[:500]
+                  print(f"::error title={m.group(2)}.{m.group(1)}::{msg}")
+          PY
       - name: XCFramework ImprovedTVCore
         run: ./gradlew :core:assembleImprovedTVCoreXCFramework --console=plain
       - uses: actions/upload-artifact@v7

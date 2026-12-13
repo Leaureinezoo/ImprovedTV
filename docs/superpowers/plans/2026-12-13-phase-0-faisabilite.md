@@ -44,7 +44,7 @@
 
 ---
 
-### Tâche 1 : outillage et squelette du dépôt
+### Task 1: outillage et squelette du dépôt
 
 **Fichiers :**
 - Créer : `improvedtv/settings.gradle.kts`, `improvedtv/build.gradle.kts`, `improvedtv/gradle/libs.versions.toml`, le wrapper Gradle, `improvedtv/.gitignore`, `improvedtv/LICENSE` (Apache-2.0), `improvedtv/README.md`
@@ -79,7 +79,7 @@ class SmokeTest {
 
 ---
 
-### Tâche 2 : lecture de l'adresse du serveur Xtream
+### Task 2: lecture de l'adresse du serveur Xtream
 
 **Fichiers :**
 - Créer : `core/src/commonMain/kotlin/app/improvedtv/core/xtream/XtreamAddress.kt`
@@ -124,7 +124,7 @@ object XtreamAddressParser { fun parse(input: String): ParsedAddress? }  // null
 
 ---
 
-### Tâche 3 : authentification Xtream, JSON tolérant et masquage
+### Task 3: authentification Xtream, JSON tolérant et masquage
 
 **Fichiers :**
 - Créer : `core/src/commonMain/kotlin/app/improvedtv/core/xtream/XtreamJson.kt` (sérialiseurs tolérants + DTO)
@@ -200,7 +200,7 @@ object Redactor { fun redact(text: String, credentials: XtreamCredentials): Stri
 
 ---
 
-### Tâche 4 : catalogue Xtream et URL de lecture
+### Task 4: catalogue Xtream et URL de lecture
 
 **Fichiers :**
 - Modifier : `core/src/commonMain/kotlin/app/improvedtv/core/xtream/XtreamClient.kt`, `XtreamJson.kt`
@@ -264,7 +264,7 @@ private val c = XtreamCredentials(XtreamServer("http://d.tld"), "u@x", "p/q")
 
 ---
 
-### Tâche 5 : playlists enregistrées (SQLDelight)
+### Task 5: playlists enregistrées (SQLDelight)
 
 But double : poser la fondation des **playlists multiples avec une active** (spec, phase 1), et **prouver que SQLDelight fonctionne sur tvOS**.
 
@@ -307,7 +307,7 @@ Schéma `Playlist` : `id INTEGER PRIMARY KEY, name TEXT NOT NULL, server_url TEX
 
 ---
 
-### Tâche 6 : intégration continue (Linux + macOS)
+### Task 6: intégration continue (Linux + macOS)
 
 **Fichiers :**
 - Créer : `.github/workflows/core.yml`
@@ -322,7 +322,7 @@ Schéma `Playlist` : `id INTEGER PRIMARY KEY, name TEXT NOT NULL, server_url TEX
 
 ---
 
-### Tâche 7 : sonde Android — saisie, listes, installation
+### Task 7: sonde Android — saisie, listes, installation
 
 **Fichiers :**
 - Créer : module `probe-android/` (`build.gradle.kts`, `AndroidManifest.xml`, `res/xml/network_security_config.xml`, `res/drawable/banner.png`), `src/main/kotlin/app/improvedtv/probe/{MainActivity.kt, AddressScreen.kt, CatalogScreen.kt, ProbeViewModel.kt}`
@@ -353,7 +353,7 @@ Schéma `Playlist` : `id INTEGER PRIMARY KEY, name TEXT NOT NULL, server_url TEX
 
 ---
 
-### Tâche 8 : sonde Android — lecteur, panneau technique et calage de cadence
+### Task 8: sonde Android — lecteur, panneau technique et calage de cadence
 
 **Fichiers :**
 - Créer : `probe-android/src/main/kotlin/app/improvedtv/probe/{PlayerActivity.kt, TechOverlay.kt, DisplayModeSelector.kt}`
@@ -406,7 +406,7 @@ private val m5994 = DisplayModeInfo(5, 3840, 2160, 59.94f); private val hd50 = D
 
 ---
 
-### Tâche 9 : sonde Apple — projet, interop avec le cœur et AVPlayer
+### Task 9: sonde Apple — projet, interop avec le cœur et AVPlayer
 
 **Fichiers :**
 - Créer : `probe-apple/project.yml` (XcodeGen), `probe-apple/Sources/{ProbeApp.swift, AddressView.swift, CatalogView.swift, PlayerView.swift, TechOverlay.swift}`, `probe-apple/Info.plist`, `probe-apple/Tests/CoreInteropTests.swift`
@@ -444,7 +444,7 @@ func testParsesPlaylistUrlThroughKotlin() {
 
 ---
 
-### Tâche 10 : sonde Apple — moteur de secours MPVKit
+### Task 10: sonde Apple — moteur de secours MPVKit
 
 **Fichiers :**
 - Créer : `probe-apple/Sources/{PlaybackEngine.swift, MPVPlayerView.swift}`
@@ -479,7 +479,7 @@ func testMissingExtensionUsesAVPlayer() { XCTAssertEqual(PlaybackEngineSelector.
 
 ---
 
-### Tâche 11 : livraison TestFlight depuis la CI
+### Task 11: livraison TestFlight depuis la CI
 
 **Prérequis utilisateur :**
 - adhésion au programme développeur Apple ;
@@ -502,7 +502,7 @@ func testMissingExtensionUsesAVPlayer() { XCTAssertEqual(PlaybackEngineSelector.
 
 ---
 
-### Tâche 12 : campagne de mesures et rapport de décisions
+### Task 12: campagne de mesures et rapport de décisions
 
 **Fichiers :**
 - Créer : `docs/phase0-resultats.md`

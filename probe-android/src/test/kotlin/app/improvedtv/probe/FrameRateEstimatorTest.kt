@@ -48,4 +48,11 @@ class FrameRateEstimatorTest {
         e.reset()
         assertNull(e.estimate())
     }
+
+    /** Cas réel (MKV) : horodatages à la milliseconde, écarts alternant 41 et 42 ms pour du 23,976 im/s. */
+    @Test fun millisecondTimestampsStillGiveFilmRate() {
+        val e = FrameRateEstimator()
+        for (i in 0 until 120) e.onFrame((i * 1_000_000.0 / 23.976 / 1000).toLong() * 1000)
+        assertEquals(23.976f, e.estimate())
+    }
 }

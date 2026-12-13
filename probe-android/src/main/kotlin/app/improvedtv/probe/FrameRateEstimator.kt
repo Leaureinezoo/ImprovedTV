@@ -27,8 +27,11 @@ class FrameRateEstimator(private val window: Int = 120, private val minSamples: 
     @Synchronized
     fun estimate(): Float? {
         if (deltas.size < minSamples) return null
+        // Moyenne des écarts proches de la médiane : robuste aux sauts, et juste même quand le conteneur
+        // arrondit les horodatages à la milliseconde (MKV : 41 / 42 ms alternés pour du 23,976 im/s).
         val median = deltas.sorted()[deltas.size / 2]
-        val fps = 1_000_000.0 / median
+        val typical = deltas.filter { abs(it - median) <= median / 4 }
+        val fps = 1_000_000.0 / typical.average()
         STANDARD_RATES.firstOrNull { abs(fps - it) / it <= SNAP_TOLERANCE }?.let { return it.toFloat() }
         return ((fps * 1000).roundToInt() / 1000.0).toFloat()
     }

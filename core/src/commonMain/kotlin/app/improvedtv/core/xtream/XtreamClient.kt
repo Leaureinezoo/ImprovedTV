@@ -5,11 +5,20 @@ import app.improvedtv.core.model.LiveChannel
 import app.improvedtv.core.model.VodItem
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
+import io.ktor.client.request.prepareGet
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.utils.io.readBuffer
 import io.ktor.client.request.parameter
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.DecodeSequenceMode
+import kotlinx.serialization.json.io.decodeSourceToSequence
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -124,31 +133,42 @@ class XtreamClient(
     private fun toCategory(dto: CategoryDto): Category? = dto.id?.let { Category(it, dto.name ?: "") }
 
     /**
-     * Télécharge une liste et décode chaque entrée séparément : une entrée illisible est ignorée,
-     * elle ne fait pas échouer toute la liste.
+     * Télécharge une liste Xtream et la décode en flux, entrée par entrée : ni le texte complet
+     * ni l'arbre JSON ne sont construits (un catalogue de films dépasse souvent 40 Mo, au-delà
+     * de la mémoire accordée à l'app sur Android). Le décodage se fait hors du fil principal.
+     * Une entrée inexploitable (sans identifiant…) est ignorée.
      */
+    @OptIn(ExperimentalSerializationApi::class)
     private suspend fun <D, T : Any> fetchList(action: String, serializer: KSerializer<D>, map: (D) -> T?): List<T> {
-        val response = try {
-            http.get("${credentials.server.baseUrl}/player_api.php") {
-                parameter("username", credentials.username)
-                parameter("password", credentials.password)
-                parameter("action", action)
+        val statement = http.prepareGet("${credentials.server.baseUrl}/player_api.php") {
+            parameter("username", credentials.username)
+            parameter("password", credentials.password)
+            parameter("action", action)
+        }
+        return try {
+            statement.execute { response ->
+                if (!response.status.isSuccess()) throw XtreamException("HTTP ${response.status.value} ($action)")
+                val body = response.bodyAsChannel().readBuffer()
+                withContext(Dispatchers.Default) {
+                    val result = ArrayList<T>()
+                    try {
+                        for (dto in xtreamJson.decodeSourceToSequence(body, serializer, DecodeSequenceMode.ARRAY_WRAPPED)) {
+                            map(dto)?.let(result::add)
+                        }
+                    } catch (e: SerializationException) {
+                        throw XtreamException("Réponse inattendue pour $action (pas une liste JSON)")
+                    } catch (e: IllegalArgumentException) {
+                        throw XtreamException("Réponse inattendue pour $action (pas une liste JSON)")
+                    }
+                    result
+                }
             }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: XtreamException) {
+            throw e
         } catch (e: Throwable) {
             throw XtreamException(redact(e.message ?: e::class.simpleName ?: "erreur réseau"))
-        }
-        if (!response.status.isSuccess()) throw XtreamException("HTTP ${response.status.value} ($action)")
-
-        val array = parseJson(response.bodyAsText()) as? JsonArray
-            ?: throw XtreamException("Réponse inattendue pour $action (pas une liste JSON)")
-        return array.mapNotNull { element ->
-            try {
-                map(xtreamJson.decodeFromJsonElement(serializer, element))
-            } catch (e: Exception) {
-                null
-            }
         }
     }
 

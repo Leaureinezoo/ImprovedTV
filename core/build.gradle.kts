@@ -35,6 +35,8 @@ kotlin {
             // XtreamClient expose HttpClient dans son constructeur public.
             api(libs.ktor.client.core)
             implementation(libs.kotlinx.serialization.json)
+            // Décodage des grandes listes en flux, sans texte complet ni arbre JSON en mémoire.
+            implementation(libs.kotlinx.serialization.json.io)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.sqldelight.runtime)
         }
@@ -64,4 +66,9 @@ sqldelight {
             packageName.set("app.improvedtv.core.db")
         }
     }
+}
+
+// Tas limité pour les tests JVM : proche des 256 Mo qu'Android accorde à l'app (détecte les excès de mémoire).
+tasks.withType<Test>().configureEach {
+    maxHeapSize = "320m"
 }

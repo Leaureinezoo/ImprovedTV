@@ -3,8 +3,8 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-val probeVersionName = "0.0.3"
-val probeVersionCode = 3
+val probeVersionName = "0.0.4"
+val probeVersionCode = 4
 
 // Le fichier produit porte la version : improvedtv-sonde-0.0.3-debug.apk
 base.archivesName.set("improvedtv-sonde-$probeVersionName")

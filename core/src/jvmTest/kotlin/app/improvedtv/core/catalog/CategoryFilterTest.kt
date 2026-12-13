@@ -1,0 +1,52 @@
+package app.improvedtv.core.catalog
+
+import app.improvedtv.core.language.LanguageDetector
+import app.improvedtv.core.language.LanguageSettings
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class CategoryFilterTest {
+    private val t = TestDatabase()
+    private val store = CatalogStore(t.db)
+    private val settings = LanguageSettings(t.db)
+    private val filter = CategoryFilter(store, settings)
+    private val p = 1L
+    private val live = CatalogKind.LIVE
+
+    init {
+        val names = listOf("fr" to "FR | Infos", "de" to "DE | Sport", "4k" to "4K UHD")
+        val g = store.beginGeneration(p, live)
+        store.insertCategories(p, live, g, names.mapIndexed { i, (id, name) -> CategoryRow(id, name, i, LanguageDetector.detect(name, settings.rules())) })
+        store.commitGeneration(p, live, g, 1_000, 0)
+    }
+
+    private fun shownNames() = filter.shown(p, live).map { it.name }
+
+    @Test
+    fun shownExcludesOtherLanguagesAndUnknown() {
+        assertEquals(listOf("FR | Infos"), shownNames())
+        assertEquals(listOf("4K UHD"), filter.toSort(p, live).map { it.name })
+    }
+
+    @Test
+    fun userDecisionMovesCategory() {
+        filter.decide(p, live, "4k", true)
+        assertTrue("4K UHD" in shownNames())
+        assertTrue(filter.toSort(p, live).isEmpty())
+    }
+
+    @Test
+    fun keepingGermanShowsIt() {
+        settings.setKeptLanguages(setOf("fr", "en", "de"))
+        assertTrue("DE | Sport" in shownNames())
+    }
+
+    @Test
+    fun newAliasReclassifies() {
+        settings.addAlias("fr", "uhd")
+        filter.reclassify(p)
+        assertEquals(emptyList(), filter.toSort(p, live))
+        assertTrue("4K UHD" in shownNames())
+    }
+}

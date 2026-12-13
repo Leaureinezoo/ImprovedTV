@@ -103,3 +103,22 @@ internal data class VodStreamDto(
     @SerialName("container_extension") @Serializable(FlexibleStringSerializer::class) val containerExtension: String? = null,
     @JsonNames("tmdb_id") @Serializable(FlexibleLongSerializer::class) val tmdb: Long? = null,
 )
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+internal data class SeriesDto(
+    @SerialName("series_id") @Serializable(FlexibleLongSerializer::class) val seriesId: Long? = null,
+    @Serializable(FlexibleStringSerializer::class) val name: String? = null,
+    @SerialName("category_id") @Serializable(FlexibleStringSerializer::class) val categoryId: String? = null,
+    @Serializable(FlexibleStringSerializer::class) val cover: String? = null,
+    @JsonNames("tmdb_id") @Serializable(FlexibleLongSerializer::class) val tmdb: Long? = null,
+)
+
+@Serializable
+internal data class EpisodeDto(
+    @Serializable(FlexibleLongSerializer::class) val id: Long? = null,
+    @SerialName("episode_num") @Serializable(FlexibleIntSerializer::class) val episodeNum: Int? = null,
+    @Serializable(FlexibleStringSerializer::class) val title: String? = null,
+    @SerialName("container_extension") @Serializable(FlexibleStringSerializer::class) val containerExtension: String? = null,
+    @Serializable(FlexibleIntSerializer::class) val season: Int? = null,
+)

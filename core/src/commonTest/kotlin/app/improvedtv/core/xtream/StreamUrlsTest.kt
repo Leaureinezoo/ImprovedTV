@@ -23,4 +23,7 @@ class StreamUrlsTest {
 
     @Test
     fun vodDefaultsToMp4() = assertEquals("http://d.tld/movie/u%40x/p%2Fq/9.mp4", StreamUrls.vod(c, 9, null))
+
+    @Test
+    fun episodeUrl() = assertEquals("http://d.tld/series/u%40x/p%2Fq/1001.mkv", StreamUrls.episode(c, 1001, "mkv"))
 }

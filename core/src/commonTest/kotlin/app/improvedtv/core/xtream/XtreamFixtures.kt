@@ -57,3 +57,22 @@ internal const val CATEGORIES = """
 [{"category_id":"5","category_name":"FR | Généraliste","parent_id":0},
  {"category_id":6,"category_name":"DE | Allgemein","parent_id":"0"}]
 """
+
+internal const val SERIES_LIST = """
+[{"num":1,"name":"FR | Série A","series_id":"7","cover":"http://img/a.jpg","category_id":"20","tmdb":""},
+ {"num":2,"name":"FR | Série B","series_id":8,"cover":"","category_id":20,"tmdb":"1399"},
+ {"num":3,"name":"Sans identifiant","series_id":null}]
+"""
+
+internal const val SERIES_INFO_OBJECT = """
+{"seasons":[{"season_number":1},{"season_number":2}],"info":{"name":"Série A"},
+ "episodes":{"2":[{"id":"2001","episode_num":"1","title":"Retour","container_extension":"mp4","season":2}],
+             "1":[{"id":"1002","episode_num":2,"title":"Suite","container_extension":"mkv","season":"1"},
+                  {"id":"1001","episode_num":1,"title":"Pilote","container_extension":"mkv","season":1}]}}
+"""
+
+internal const val SERIES_INFO_ARRAY = """
+{"seasons":[],"info":{},
+ "episodes":[[{"id":"1001","episode_num":1,"title":"Pilote","container_extension":"mkv","season":1}],
+             [{"id":"2001","episode_num":1,"title":"Retour","container_extension":"mp4","season":2}]]}
+"""

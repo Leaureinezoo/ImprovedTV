@@ -25,3 +25,11 @@ data class VodItem(
     val containerExtension: String?,
     val tmdbId: Long?,
 )
+
+/** Série (liste) : saisons et épisodes sont chargés à la demande (XtreamClient.seriesInfo). */
+data class SeriesItem(val seriesId: Long, val name: String, val categoryId: String?, val coverUrl: String?, val tmdbId: Long?)
+
+data class Episode(val id: Long, val season: Int, val number: Int, val title: String, val containerExtension: String?)
+
+/** Saisons et épisodes, triés par saison puis par numéro. */
+data class SeriesInfo(val seasons: List<Int>, val episodes: List<Episode>)

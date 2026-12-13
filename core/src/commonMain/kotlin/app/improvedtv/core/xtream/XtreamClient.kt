@@ -1,7 +1,10 @@
 package app.improvedtv.core.xtream
 
 import app.improvedtv.core.model.Category
+import app.improvedtv.core.model.Episode
 import app.improvedtv.core.model.LiveChannel
+import app.improvedtv.core.model.SeriesInfo
+import app.improvedtv.core.model.SeriesItem
 import app.improvedtv.core.model.VodItem
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
@@ -14,7 +17,12 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.toList
+import kotlinx.io.Buffer
+import kotlinx.io.readString
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.DecodeSequenceMode
@@ -23,6 +31,7 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
 
 enum class OutputFormat { M3U8, TS, RTMP }
 
@@ -101,10 +110,15 @@ class XtreamClient(
         )
     }
 
-    suspend fun liveCategories(): List<Category> = fetchList("get_live_categories", CategoryDto.serializer(), ::toCategory)
+    suspend fun liveCategories(): List<Category> = categories("get_live_categories")
 
-    suspend fun liveStreams(): List<LiveChannel> = fetchList("get_live_streams", LiveStreamDto.serializer()) { dto ->
-        val id = dto.streamId ?: return@fetchList null
+    suspend fun vodCategories(): List<Category> = categories("get_vod_categories")
+
+    suspend fun seriesCategories(): List<Category> = categories("get_series_categories")
+
+    /** Chaînes du direct, émises une à une : la liste complète n'est jamais gardée en mémoire. */
+    fun liveStreamsFlow(): Flow<LiveChannel> = fetchFlow("get_live_streams", LiveStreamDto.serializer()) { dto ->
+        val id = dto.streamId ?: return@fetchFlow null
         LiveChannel(
             streamId = id,
             name = dto.name ?: "",
@@ -116,10 +130,8 @@ class XtreamClient(
         )
     }
 
-    suspend fun vodCategories(): List<Category> = fetchList("get_vod_categories", CategoryDto.serializer(), ::toCategory)
-
-    suspend fun vodStreams(): List<VodItem> = fetchList("get_vod_streams", VodStreamDto.serializer()) { dto ->
-        val id = dto.streamId ?: return@fetchList null
+    fun vodStreamsFlow(): Flow<VodItem> = fetchFlow("get_vod_streams", VodStreamDto.serializer()) { dto ->
+        val id = dto.streamId ?: return@fetchFlow null
         VodItem(
             streamId = id,
             name = dto.name ?: "",
@@ -130,38 +142,61 @@ class XtreamClient(
         )
     }
 
+    fun seriesFlow(): Flow<SeriesItem> = fetchFlow("get_series", SeriesDto.serializer()) { dto ->
+        val id = dto.seriesId ?: return@fetchFlow null
+        SeriesItem(id, dto.name ?: "", dto.categoryId, dto.cover, dto.tmdb?.takeIf { it > 0 })
+    }
+
+    /** Versions « liste », pour les petits usages (sonde). Pour le catalogue complet, utiliser les flux. */
+    suspend fun liveStreams(): List<LiveChannel> = liveStreamsFlow().toList()
+
+    suspend fun vodStreams(): List<VodItem> = vodStreamsFlow().toList()
+
+    /** Saisons et épisodes d'une série. La réponse est petite : un arbre JSON est acceptable ici. */
+    suspend fun seriesInfo(seriesId: Long): SeriesInfo {
+        val action = "get_series_info"
+        val body = download(action, mapOf("series_id" to seriesId.toString())).readString()
+        val root = parseJson(body) as? JsonObject ?: throw XtreamException("Réponse inattendue pour $action")
+        val episodes = mutableListOf<Episode>()
+        fun addEpisode(element: JsonElement, seasonHint: Int?) {
+            val dto = try {
+                xtreamJson.decodeFromJsonElement(EpisodeDto.serializer(), element)
+            } catch (e: Exception) {
+                return
+            }
+            val id = dto.id ?: return
+            episodes += Episode(id, dto.season ?: seasonHint ?: 0, dto.episodeNum ?: 0, dto.title ?: "", dto.containerExtension)
+        }
+        when (val raw = root["episodes"]) {
+            is JsonObject -> raw.forEach { (season, list) ->
+                (list as? JsonArray)?.forEach { addEpisode(it, season.toIntOrNull()) }
+            }
+            is JsonArray -> raw.forEach { entry ->
+                if (entry is JsonArray) entry.forEach { addEpisode(it, null) } else addEpisode(entry, null)
+            }
+            else -> Unit
+        }
+        val sorted = episodes.sortedWith(compareBy({ it.season }, { it.number }))
+        return SeriesInfo(sorted.map { it.season }.distinct(), sorted)
+    }
+
+    private suspend fun categories(action: String): List<Category> =
+        fetchFlow(action, CategoryDto.serializer(), ::toCategory).toList()
+
     private fun toCategory(dto: CategoryDto): Category? = dto.id?.let { Category(it, dto.name ?: "") }
 
-    /**
-     * Télécharge une liste Xtream et la décode en flux, entrée par entrée : ni le texte complet
-     * ni l'arbre JSON ne sont construits (un catalogue de films dépasse souvent 40 Mo, au-delà
-     * de la mémoire accordée à l'app sur Android). Le décodage se fait hors du fil principal.
-     * Une entrée inexploitable (sans identifiant…) est ignorée.
-     */
-    @OptIn(ExperimentalSerializationApi::class)
-    private suspend fun <D, T : Any> fetchList(action: String, serializer: KSerializer<D>, map: (D) -> T?): List<T> {
+    /** Télécharge la réponse brute (octets). Les erreurs réseau deviennent des XtreamException masquées. */
+    private suspend fun download(action: String, extra: Map<String, String> = emptyMap()): Buffer {
         val statement = http.prepareGet("${credentials.server.baseUrl}/player_api.php") {
             parameter("username", credentials.username)
             parameter("password", credentials.password)
             parameter("action", action)
+            extra.forEach { (key, value) -> parameter(key, value) }
         }
         return try {
             statement.execute { response ->
                 if (!response.status.isSuccess()) throw XtreamException("HTTP ${response.status.value} ($action)")
-                val body = response.bodyAsChannel().readBuffer()
-                withContext(Dispatchers.Default) {
-                    val result = ArrayList<T>()
-                    try {
-                        for (dto in xtreamJson.decodeSourceToSequence(body, serializer, DecodeSequenceMode.ARRAY_WRAPPED)) {
-                            map(dto)?.let(result::add)
-                        }
-                    } catch (e: SerializationException) {
-                        throw XtreamException("Réponse inattendue pour $action (pas une liste JSON)")
-                    } catch (e: IllegalArgumentException) {
-                        throw XtreamException("Réponse inattendue pour $action (pas une liste JSON)")
-                    }
-                    result
-                }
+                response.bodyAsChannel().readBuffer()
             }
         } catch (e: CancellationException) {
             throw e
@@ -171,6 +206,28 @@ class XtreamClient(
             throw XtreamException(redact(e.message ?: e::class.simpleName ?: "erreur réseau"))
         }
     }
+
+    /**
+     * Liste Xtream décodée en flux, entrée par entrée, sur Dispatchers.Default : ni le texte complet
+     * ni l'arbre JSON ne sont construits (le catalogue de films dépasse 40 Mo). Une entrée inexploitable
+     * (sans identifiant…) est ignorée ; une réponse qui n'est pas une liste JSON lève une XtreamException.
+     */
+    @OptIn(ExperimentalSerializationApi::class)
+    private fun <D, T : Any> fetchFlow(action: String, serializer: KSerializer<D>, map: (D) -> T?): Flow<T> = flow {
+        val body = download(action)
+        // La création de la séquence lit déjà le « [ » d'ouverture : elle est donc dans le bloc protégé.
+        fun <R> decoding(block: () -> R): R = try {
+            block()
+        } catch (e: SerializationException) {
+            throw XtreamException("Réponse inattendue pour $action (pas une liste JSON)")
+        } catch (e: IllegalArgumentException) {
+            throw XtreamException("Réponse inattendue pour $action (pas une liste JSON)")
+        }
+        val entries = decoding { xtreamJson.decodeSourceToSequence(body, serializer, DecodeSequenceMode.ARRAY_WRAPPED).iterator() }
+        while (decoding { entries.hasNext() }) {
+            map(decoding { entries.next() })?.let { emit(it) }
+        }
+    }.flowOn(Dispatchers.Default)
 
     private fun redact(text: String) = Redactor.redact(text, credentials)
 

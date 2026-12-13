@@ -13,10 +13,14 @@ object StreamUrls {
         return "${prefix(c, "live")}/$streamId.$extension"
     }
 
-    fun vod(c: XtreamCredentials, streamId: Long, containerExtension: String?): String {
-        val extension = containerExtension?.trim()?.trimStart('.')?.lowercase()?.takeIf { it.isNotEmpty() } ?: "mp4"
-        return "${prefix(c, "movie")}/$streamId.${extension.encodeURLParameter()}"
-    }
+    fun vod(c: XtreamCredentials, streamId: Long, containerExtension: String?): String =
+        "${prefix(c, "movie")}/$streamId.${extension(containerExtension)}"
+
+    fun episode(c: XtreamCredentials, episodeId: Long, containerExtension: String?): String =
+        "${prefix(c, "series")}/$episodeId.${extension(containerExtension)}"
+
+    private fun extension(containerExtension: String?): String =
+        (containerExtension?.trim()?.trimStart('.')?.lowercase()?.takeIf { it.isNotEmpty() } ?: "mp4").encodeURLParameter()
 
     private fun prefix(c: XtreamCredentials, kind: String) =
         "${c.server.baseUrl}/$kind/${c.username.encodeURLParameter()}/${c.password.encodeURLParameter()}"

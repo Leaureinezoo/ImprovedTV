@@ -52,7 +52,7 @@ CREATE INDEX CatalogItem_byCategory ON CatalogItem(playlist_id, kind, generation
 CREATE INDEX CatalogItem_byGeneration ON CatalogItem(playlist_id, kind, generation);
 
 -- Index plein texte sur les noms normalisés (TextNormalizer) ; item_rowid → CatalogItem.rowid.
-CREATE VIRTUAL TABLE CatalogSearch USING fts4(name_norm, item_rowid, notindexed=item_rowid);
+CREATE VIRTUAL TABLE CatalogSearch USING fts4(name_norm TEXT NOT NULL, item_rowid INTEGER NOT NULL, notindexed=item_rowid);
 
 -- ---------- état ----------
 stateFor:

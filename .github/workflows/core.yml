@@ -20,6 +20,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Tests du cœur
         run: ./gradlew :core:jvmTest :core:testAndroidHostTest --console=plain
+      - name: Sonde Android
+        run: ./gradlew :probe-android:testDebugUnitTest :probe-android:assembleDebug --console=plain
 
   apple:
     name: Tests iOS et tvOS + XCFramework (macOS)

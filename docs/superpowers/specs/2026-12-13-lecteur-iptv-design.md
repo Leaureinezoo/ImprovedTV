@@ -161,7 +161,9 @@ Rust aurait été plus efficace pour le traitement brut, mais la fluidité resse
   - le catalogue vit dans SQLite, et l'interface lit des pages de résultats, jamais tout en mémoire ;
   - M3U et XMLTV sont lus en flux ;
   - au démarrage, l'app affiche immédiatement les données en cache, puis rafraîchit en arrière-plan ;
-  - les images sont mises en cache et redimensionnées à leur taille d'affichage.
+  - les images sont mises en cache et redimensionnées à leur taille d'affichage ;
+  - **recherche et filtre** (demande de l'utilisateur, après la phase 0) : un debounce d'environ 200 ms sur la saisie, l'annulation de la recherche précédente à chaque nouvelle lettre (`debounce` + `mapLatest`), une exécution hors du fil principal et un index plein texte SQLite (FTS). Dans la sonde, filtrer plus de 100 000 entrées à chaque lettre sur le fil principal causait un délai visible ;
+  - **listes du fournisseur lues en flux** (constat de la phase 0) : un catalogue de films d'environ 40 Mo dépassait la mémoire accordée à l'app sur Android lorsqu'il était chargé d'un bloc. Le cœur le décode désormais entrée par entrée, hors du fil principal.
 - **Appareils de référence pour la performance** : la Xiaomi Box côté Android, l'Apple TV côté Apple.
 
 ## 8. Phases

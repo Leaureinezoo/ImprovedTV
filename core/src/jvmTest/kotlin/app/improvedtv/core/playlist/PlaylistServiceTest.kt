@@ -5,6 +5,8 @@ import app.improvedtv.core.catalog.CatalogStore
 import app.improvedtv.core.catalog.CategoryRow
 import app.improvedtv.core.catalog.TestDatabase
 import app.improvedtv.core.catalog.items
+import app.improvedtv.core.epg.EpgStore
+import app.improvedtv.core.epg.ProgrammeRow
 import app.improvedtv.core.secret.InMemorySecretStore
 import app.improvedtv.core.userdata.UserDataStore
 import app.improvedtv.core.xtream.XtreamCredentials
@@ -19,7 +21,8 @@ class PlaylistServiceTest {
     private val secrets = InMemorySecretStore()
     private val store = CatalogStore(t.db)
     private val userData = UserDataStore(t.db) { 1L }
-    private val service = PlaylistService(PlaylistRepository(t.db), secrets, store, userData)
+    private val epg = EpgStore(t.db)
+    private val service = PlaylistService(PlaylistRepository(t.db), secrets, store, userData, epg)
     private val srv = XtreamServer("http://d.tld")
 
     private fun fillCatalog(playlistId: Long) {
@@ -66,5 +69,16 @@ class PlaylistServiceTest {
         val id = service.add("A", srv, "u", "old")
         service.updatePassword(id, "new")
         assertEquals("new", service.credentials(id)!!.password)
+    }
+
+    @Test
+    fun deleteRemovesGuideToo() {
+        val id = service.add("A", srv, "u", "p")
+        val g = epg.beginGeneration(id)
+        epg.insertProgrammes(id, g, listOf(ProgrammeRow("tf1.fr", 0, 3_600, "JT", null, null, null)))
+        epg.commitGeneration(id, g, 1, 1)
+        service.delete(id)
+        assertNull(epg.state(id))
+        assertEquals(0, t.count("SELECT COUNT(*) FROM Programme"))
     }
 }

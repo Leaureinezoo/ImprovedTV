@@ -1,6 +1,7 @@
 package app.improvedtv.core.playlist
 
 import app.improvedtv.core.catalog.CatalogStore
+import app.improvedtv.core.epg.EpgStore
 import app.improvedtv.core.secret.SecretStore
 import app.improvedtv.core.userdata.UserDataStore
 import app.improvedtv.core.xtream.XtreamCredentials
@@ -8,13 +9,14 @@ import app.improvedtv.core.xtream.XtreamServer
 
 /**
  * Playlists enregistrées : nom, serveur et identifiant en base, mot de passe dans le trousseau du système.
- * Supprimer une playlist efface aussi son secret, son catalogue, ses favoris et ses reprises de lecture.
+ * Supprimer une playlist efface aussi son secret, son catalogue, son guide TV, ses favoris et ses reprises de lecture.
  */
 class PlaylistService(
     private val repo: PlaylistRepository,
     private val secrets: SecretStore,
     private val store: CatalogStore,
     private val userData: UserDataStore,
+    private val epgStore: EpgStore,
 ) {
     fun add(name: String, server: XtreamServer, username: String, password: String): Long {
         val id = repo.add(name, server, username)
@@ -33,6 +35,7 @@ class PlaylistService(
 
     fun delete(playlistId: Long) {
         store.deletePlaylistData(playlistId)
+        epgStore.deletePlaylistData(playlistId)
         userData.deletePlaylistData(playlistId)
         secrets.remove(secretKey(playlistId))
         repo.delete(playlistId)

@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.view.Display
 import android.view.WindowManager
@@ -35,6 +37,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DecoderReuseEvaluation
@@ -51,6 +54,23 @@ class PlayerActivity : ComponentActivity() {
     private var frameRateMatching by mutableStateOf(true)
     private var prepareStartedAt = 0L
     private var lastContentFps = -1f
+    private var declaredFps = -1f
+    private val fpsEstimator = FrameRateEstimator()
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    /** Toutes les 2 s : publie la cadence mesurée et, si le flux ne la déclare pas, s'en sert pour le calage. */
+    private val fpsPoller = object : Runnable {
+        override fun run() {
+            fpsEstimator.estimate()?.let { fps ->
+                info.measuredFps = "%.3f im/s".format(fps)
+                if (declaredFps <= 0f && fps != lastContentFps) {
+                    lastContentFps = fps
+                    applyFrameRateMatching()
+                }
+            }
+            mainHandler.postDelayed(this, 2_000)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,6 +81,8 @@ class PlayerActivity : ComponentActivity() {
 
         player = ExoPlayer.Builder(this).build().apply {
             addAnalyticsListener(listener)
+            // Appelé sur le fil de lecture pour chaque image rendue.
+            setVideoFrameMetadataListener { presentationTimeUs, _, _, _ -> fpsEstimator.onFrame(presentationTimeUs) }
             playWhenReady = true
         }
         start()
@@ -104,6 +126,10 @@ class PlayerActivity : ComponentActivity() {
         info.error = ""
         info.droppedFrames = 0
         info.timeToFirstFrame = "…"
+        info.measuredFps = "…"
+        fpsEstimator.reset()
+        declaredFps = -1f
+        lastContentFps = -1f
         player.stop()
         player.setMediaItem(MediaItem.fromUri(url))
         prepareStartedAt = SystemClock.elapsedRealtime()
@@ -161,6 +187,7 @@ class PlayerActivity : ComponentActivity() {
                 else -> "SDR"
             }
             if (format.frameRate > 0 && format.frameRate != lastContentFps) {
+                declaredFps = format.frameRate
                 lastContentFps = format.frameRate
                 applyFrameRateMatching()
             }
@@ -221,10 +248,27 @@ class PlayerActivity : ComponentActivity() {
             refreshDisplayInfo()
         }
 
+        override fun onTracksChanged(eventTime: AnalyticsListener.EventTime, tracks: Tracks) {
+            info.audioTracks = describeAudioTracks(tracks)
+        }
+
         override fun onPlayerError(eventTime: AnalyticsListener.EventTime, error: PlaybackException) {
             // Seulement le code : le message d'erreur peut contenir l'URL, donc les identifiants.
             info.error = error.errorCodeName
         }
+    }
+
+    // Sans cela, la lecture (et le son) continuait après avoir quitté l'app.
+    override fun onStart() {
+        super.onStart()
+        if (::player.isInitialized) player.play()
+        mainHandler.post(fpsPoller)
+    }
+
+    override fun onStop() {
+        mainHandler.removeCallbacks(fpsPoller)
+        if (::player.isInitialized) player.pause()
+        super.onStop()
     }
 
     override fun onDestroy() {
@@ -244,6 +288,22 @@ class PlayerActivity : ComponentActivity() {
                     .putExtra(EXTRA_TITLE, title)
                     .putExtra(EXTRA_IS_LIVE, isLive),
             )
+        }
+
+        /** Pistes audio du flux, avec leur prise en charge par l'appareil (✗ = pas de décodeur → pas de son). */
+        fun describeAudioTracks(tracks: Tracks): String {
+            val lines = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.flatMap { group ->
+                (0 until group.length).map { i ->
+                    val f = group.getTrackFormat(i)
+                    val state = when {
+                        group.isTrackSelected(i) -> "✓ lue"
+                        group.isTrackSupported(i) -> "○ disponible"
+                        else -> "✗ non prise en charge"
+                    }
+                    "${f.sampleMimeType ?: "?"} ${f.channelCount} can. ${f.language ?: ""} $state".replace("  ", " ")
+                }
+            }
+            return lines.joinToString(" ; ").ifEmpty { "aucune" }
         }
 
         fun toggleLiveFormat(url: String): String = when {

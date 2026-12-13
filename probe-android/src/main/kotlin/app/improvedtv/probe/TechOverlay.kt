@@ -18,7 +18,9 @@ class TechInfo {
     var video by mutableStateOf("—")
     var videoDecoder by mutableStateOf("—")
     var hdr by mutableStateOf("—")
+    var measuredFps by mutableStateOf("—")
     var audio by mutableStateOf("—")
+    var audioTracks by mutableStateOf("—")
     var audioDecoder by mutableStateOf("—")
     var audioOutput by mutableStateOf("—")
     var display by mutableStateOf("—")
@@ -30,9 +32,11 @@ class TechInfo {
 
     fun lines(): List<Pair<String, String>> = listOf(
         "Vidéo" to video,
+        "Cadence mesurée" to measuredFps,
         "Décodeur vidéo" to videoDecoder,
         "Plage dynamique" to hdr,
         "Audio" to audio,
+        "Pistes audio" to audioTracks,
         "Décodeur audio" to audioDecoder,
         "Sortie audio" to audioOutput,
         "Écran" to display,

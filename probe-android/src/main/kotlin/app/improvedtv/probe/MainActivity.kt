@@ -28,9 +28,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun play(url: String, title: String, isLive: Boolean) {
-        // Branché sur le lecteur à la tâche 8.
-    }
+    private fun play(url: String, title: String, isLive: Boolean) = PlayerActivity.start(this, url, title, isLive)
 
     companion object {
         const val EXTRA_ADDRESS = "address"

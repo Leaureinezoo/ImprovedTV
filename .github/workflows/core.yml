@@ -36,7 +36,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       # Premier verdict de faisabilité tvOS : le cœur et ses bibliothèques doivent compiler et passer les tests.
       - name: Tests iOS et tvOS (simulateurs)
-        run: ./gradlew :core:iosSimulatorArm64Test :core:tvosSimulatorArm64Test --console=plain
+        run: ./gradlew :core:iosSimulatorArm64Test :core:tvosSimulatorArm64Test --continue --console=plain
       - name: Détail des tests en échec
         if: failure()
         run: |

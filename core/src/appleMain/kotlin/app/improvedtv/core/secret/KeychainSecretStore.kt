@@ -40,6 +40,9 @@ import platform.Security.kSecMatchLimitOne
 import platform.Security.kSecReturnData
 import platform.Security.kSecValueData
 
+/** Échec d'une opération Keychain ; [status] est l'OSStatus renvoyé (jamais la valeur du secret). */
+class KeychainException(val status: Int, message: String) : IllegalStateException("$message (statut $status)")
+
 /**
  * Secrets dans le Keychain d'Apple (mot de passe générique, service « app.improvedtv »).
  * Écriture par mise à jour puis ajout (jamais « effacer puis ajouter » : un échec ne doit pas perdre l'ancien
@@ -50,7 +53,7 @@ class KeychainSecretStore(private val service: String = "app.improvedtv") : Secr
 
     override fun put(key: String, value: String) {
         val data = NSString.create(string = value).dataUsingEncoding(NSUTF8StringEncoding)
-            ?: throw IllegalStateException("Keychain : valeur non encodable")
+            ?: throw KeychainException(0, "Keychain : valeur non encodable")
         val dataRef = CFBridgingRetain(data)
         try {
             val updated = withQuery(key) { query ->
@@ -63,11 +66,11 @@ class KeychainSecretStore(private val service: String = "app.improvedtv") : Secr
                 }
             }
             if (updated == errSecSuccess) return
-            if (updated != errSecItemNotFound) throw IllegalStateException("Keychain : mise à jour refusée (statut $updated)")
+            if (updated != errSecItemNotFound) throw KeychainException(updated, "Keychain : mise à jour refusée")
             val added = withQuery(key, extra = listOf(kSecValueData to dataRef, kSecAttrAccessible to kSecAttrAccessibleAfterFirstUnlock)) {
                 SecItemAdd(it, null)
             }
-            if (added != errSecSuccess) throw IllegalStateException("Keychain : écriture refusée (statut $added)")
+            if (added != errSecSuccess) throw KeychainException(added, "Keychain : écriture refusée")
         } finally {
             CFRelease(dataRef)
         }
@@ -85,7 +88,7 @@ class KeychainSecretStore(private val service: String = "app.improvedtv") : Secr
 
     override fun remove(key: String) {
         val status = withQuery(key) { SecItemDelete(it) }
-        if (status != errSecSuccess && status != errSecItemNotFound) throw IllegalStateException("Keychain : suppression refusée (statut $status)")
+        if (status != errSecSuccess && status != errSecItemNotFound) throw KeychainException(status, "Keychain : suppression refusée")
     }
 
     /**

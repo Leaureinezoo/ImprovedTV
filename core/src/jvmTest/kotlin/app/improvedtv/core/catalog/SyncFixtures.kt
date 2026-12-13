@@ -12,16 +12,23 @@ import io.ktor.http.headersOf
 
 internal val SYNC_CREDS = XtreamCredentials(XtreamServer("http://d.tld"), "moi", "secret")
 
-/** Client Xtream simulé qui répond selon le paramètre `action` (liste vide par défaut). */
+/**
+ * Client Xtream simulé qui répond selon le paramètre `action` (liste vide par défaut) ; `xmltv.php` est servi
+ * par la clé "xmltv". Une valeur peut être un texte, des octets, ou une fabrique de ByteReadChannel (gros corps en flux).
+ */
 internal fun xtreamResponding(bodies: Map<String, Any>, delayMs: Long = 0): XtreamClient =
     XtreamClient(
         SYNC_CREDS,
         HttpClient(
             MockEngine { request ->
                 if (delayMs > 0) kotlinx.coroutines.delay(delayMs)
-                val body = bodies[request.url.parameters["action"]] ?: "[]"
-                val bytes = if (body is ByteArray) body else body.toString().encodeToByteArray()
-                respond(bytes, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+                val key = if (request.url.encodedPath.endsWith("/xmltv.php")) "xmltv" else request.url.parameters["action"]
+                val headers = headersOf(HttpHeaders.ContentType, "application/json")
+                when (val body = bodies[key] ?: "[]") {
+                    is ByteArray -> respond(body, HttpStatusCode.OK, headers)
+                    is Function0<*> -> respond(body() as io.ktor.utils.io.ByteReadChannel, HttpStatusCode.OK, headers)
+                    else -> respond(body.toString().encodeToByteArray(), HttpStatusCode.OK, headers)
+                }
             },
         ),
     )

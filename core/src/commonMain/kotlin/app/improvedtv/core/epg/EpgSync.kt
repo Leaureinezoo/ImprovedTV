@@ -1,0 +1,109 @@
+package app.improvedtv.core.epg
+
+import app.improvedtv.core.db.ImprovedTVDatabase
+import app.improvedtv.core.language.LanguageSettings
+import app.improvedtv.core.xtream.XtreamClient
+import app.improvedtv.core.xtream.XtreamException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.io.buffered
+import kotlinx.io.files.FileSystem
+import kotlinx.io.files.Path
+import kotlinx.io.files.SystemFileSystem
+import kotlin.time.TimeSource
+
+data class EpgSyncReport(val programmeCount: Int, val skippedCount: Int, val durationMs: Long)
+
+/**
+ * Recharge le guide TV d'une playlist : `xmltv.php` est téléchargé en flux dans un fichier temporaire, puis lu
+ * en flux. Seuls les programmes des chaînes montrées (filtre des langues) et dans la fenêtre [now − 6 h, now + 48 h]
+ * sont gardés, écrits par lots dans une nouvelle génération. Mêmes garanties que le catalogue : un seul rechargement
+ * à la fois, rien n'est perdu en cas d'échec, une liste vide ne remplace pas un guide qui avait du contenu.
+ * Le fichier temporaire est toujours supprimé.
+ */
+class EpgSync(
+    private val db: ImprovedTVDatabase,
+    private val store: EpgStore,
+    private val settings: LanguageSettings,
+    private val cacheDir: Path,
+    private val nowEpochSeconds: () -> Long,
+    private val fileSystem: FileSystem = SystemFileSystem,
+) {
+    private val lock = Mutex()
+
+    suspend fun refresh(playlistId: Long, client: XtreamClient): EpgSyncReport = lock.withLock {
+        withContext(Dispatchers.IO) { refreshLocked(playlistId, client) }
+    }
+
+    private suspend fun refreshLocked(playlistId: Long, client: XtreamClient): EpgSyncReport {
+        val started = TimeSource.Monotonic.markNow()
+        val now = nowEpochSeconds()
+        val shown = db.catalogQueries.shownEpgChannelIds(playlistId, settings.keptLanguages().toList())
+            .executeAsList()
+            .map(EpgIds::normalize)
+            .toSet()
+        val previousCount = store.state(playlistId)?.programmeCount ?: 0
+        val file = Path(cacheDir, "xmltv-$playlistId.xml")
+        try {
+            client.downloadXmltv(file, fileSystem)
+            val generation = store.beginGeneration(playlistId)
+            var count = 0
+            val skipped: Int
+            try {
+                val batch = ArrayList<ProgrammeRow>(BATCH_SIZE)
+                skipped = fileSystem.source(file).buffered().use { source ->
+                    XmltvParser().parse(source) { programme ->
+                        val channel = EpgIds.normalize(programme.channelId)
+                        if (channel in shown &&
+                            programme.stopEpochSeconds > now - PAST_SECONDS &&
+                            programme.startEpochSeconds < now + FUTURE_SECONDS
+                        ) {
+                            batch += ProgrammeRow(
+                                channel, programme.startEpochSeconds, programme.stopEpochSeconds,
+                                programme.title, programme.subTitle, programme.description, programme.category,
+                            )
+                            count++
+                            if (batch.size >= BATCH_SIZE) {
+                                store.insertProgrammes(playlistId, generation, batch)
+                                batch.clear()
+                            }
+                        }
+                    }
+                }
+                if (batch.isNotEmpty()) store.insertProgrammes(playlistId, generation, batch)
+                if (count == 0 && previousCount > 0) {
+                    throw XtreamException("Guide TV vide pour les chaînes montrées : le guide précédent est conservé")
+                }
+            } catch (e: Throwable) {
+                try {
+                    store.discardGeneration(playlistId, generation)
+                } catch (cleanup: Throwable) {
+                    e.addSuppressed(cleanup)
+                }
+                throw e
+            }
+            // Bascule : à partir d'ici, la nouvelle génération est le guide. On ne l'efface plus en cas d'erreur.
+            store.commitGeneration(playlistId, generation, now, count)
+            try {
+                store.pruneOldGenerations(playlistId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Nettoyage non bloquant : les anciennes générations seront supprimées au prochain rechargement.
+            }
+            return EpgSyncReport(count, skipped, started.elapsedNow().inWholeMilliseconds)
+        } finally {
+            fileSystem.delete(file, mustExist = false)
+        }
+    }
+
+    companion object {
+        const val PAST_SECONDS: Long = 6 * 3600L
+        const val FUTURE_SECONDS: Long = 48 * 3600L
+        private const val BATCH_SIZE = 2_000
+    }
+}

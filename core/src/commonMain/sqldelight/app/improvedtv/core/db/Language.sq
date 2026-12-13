@@ -1,0 +1,43 @@
+-- Règles de langue : des données modifiables par l'utilisateur (initialisées depuis LanguageRules.DEFAULT).
+CREATE TABLE LanguageAlias (
+    code TEXT NOT NULL,
+    label TEXT NOT NULL,
+    alias TEXT NOT NULL,
+    PRIMARY KEY (code, alias)
+);
+
+CREATE TABLE KeptLanguage (
+    code TEXT NOT NULL PRIMARY KEY
+);
+
+CREATE TABLE Setting (
+    key TEXT NOT NULL PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+allAliases:
+SELECT code, label, alias FROM LanguageAlias ORDER BY code, alias;
+
+insertAlias:
+INSERT OR IGNORE INTO LanguageAlias(code, label, alias) VALUES (?, ?, ?);
+
+deleteAlias:
+DELETE FROM LanguageAlias WHERE code = ? AND alias = ?;
+
+labelOf:
+SELECT label FROM LanguageAlias WHERE code = ? LIMIT 1;
+
+keptLanguages:
+SELECT code FROM KeptLanguage ORDER BY code;
+
+insertKept:
+INSERT OR IGNORE INTO KeptLanguage(code) VALUES (?);
+
+clearKept:
+DELETE FROM KeptLanguage;
+
+getSetting:
+SELECT value FROM Setting WHERE key = ?;
+
+putSetting:
+INSERT OR REPLACE INTO Setting(key, value) VALUES (?, ?);

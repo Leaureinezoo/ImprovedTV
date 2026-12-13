@@ -1,0 +1,156 @@
+-- Catalogue par playlist et par sorte (LIVE, MOVIE, SERIES), écrit par « générations » :
+-- un rechargement écrit une nouvelle génération, puis bascule dessus en une transaction.
+-- Les lecteurs ne voient que la génération courante (CatalogState.current_generation).
+
+CREATE TABLE CatalogState (
+    playlist_id INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    current_generation INTEGER NOT NULL DEFAULT 0,
+    synced_at INTEGER,
+    item_count INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (playlist_id, kind)
+);
+
+CREATE TABLE Category (
+    playlist_id INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    generation INTEGER NOT NULL,
+    category_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    language TEXT
+);
+CREATE INDEX Category_lookup ON Category(playlist_id, kind, generation, position);
+CREATE INDEX Category_byId ON Category(playlist_id, kind, generation, category_id);
+
+-- Décision de l'utilisateur sur une catégorie (montrer / cacher) : survit aux rechargements.
+CREATE TABLE CategoryDecision (
+    playlist_id INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    category_id TEXT NOT NULL,
+    visible INTEGER NOT NULL,
+    PRIMARY KEY (playlist_id, kind, category_id)
+);
+
+-- item_id n'est pas unique : un même flux peut figurer dans plusieurs catégories.
+CREATE TABLE CatalogItem (
+    playlist_id INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    generation INTEGER NOT NULL,
+    item_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    category_id TEXT,
+    image_url TEXT,
+    epg_channel_id TEXT,
+    has_archive INTEGER NOT NULL DEFAULT 0,
+    archive_days INTEGER,
+    container_ext TEXT,
+    tmdb_id INTEGER,
+    position INTEGER NOT NULL
+);
+CREATE INDEX CatalogItem_byCategory ON CatalogItem(playlist_id, kind, generation, category_id, position);
+CREATE INDEX CatalogItem_byGeneration ON CatalogItem(playlist_id, kind, generation);
+
+-- Index plein texte sur les noms normalisés (TextNormalizer) ; item_rowid → CatalogItem.rowid.
+CREATE VIRTUAL TABLE CatalogSearch USING fts4(name_norm, item_rowid, notindexed=item_rowid);
+
+-- ---------- état ----------
+stateFor:
+SELECT current_generation, synced_at, item_count FROM CatalogState WHERE playlist_id = ? AND kind = ?;
+
+upsertState:
+INSERT OR REPLACE INTO CatalogState(playlist_id, kind, current_generation, synced_at, item_count) VALUES (?, ?, ?, ?, ?);
+
+deleteStatesForPlaylist:
+DELETE FROM CatalogState WHERE playlist_id = ?;
+
+-- ---------- catégories ----------
+insertCategory:
+INSERT INTO Category(playlist_id, kind, generation, category_id, name, position, language) VALUES (?, ?, ?, ?, ?, ?, ?);
+
+categoriesFor:
+SELECT c.category_id, c.name, c.language, d.visible
+FROM Category c
+LEFT JOIN CategoryDecision d ON d.playlist_id = c.playlist_id AND d.kind = c.kind AND d.category_id = c.category_id
+WHERE c.playlist_id = ? AND c.kind = ? AND c.generation = ?
+ORDER BY c.position;
+
+updateCategoryLanguage:
+UPDATE Category SET language = ? WHERE playlist_id = ? AND kind = ? AND generation = ? AND category_id = ?;
+
+deleteCategoriesOfGeneration:
+DELETE FROM Category WHERE playlist_id = ? AND kind = ? AND generation = ?;
+
+deleteCategoriesOlderThan:
+DELETE FROM Category WHERE playlist_id = ? AND kind = ? AND generation < ?;
+
+deleteCategoriesForPlaylist:
+DELETE FROM Category WHERE playlist_id = ?;
+
+-- ---------- décisions ----------
+upsertDecision:
+INSERT OR REPLACE INTO CategoryDecision(playlist_id, kind, category_id, visible) VALUES (?, ?, ?, ?);
+
+deleteDecision:
+DELETE FROM CategoryDecision WHERE playlist_id = ? AND kind = ? AND category_id = ?;
+
+deleteDecisionsForPlaylist:
+DELETE FROM CategoryDecision WHERE playlist_id = ?;
+
+-- ---------- éléments ----------
+insertItem:
+INSERT INTO CatalogItem(playlist_id, kind, generation, item_id, name, category_id, image_url, epg_channel_id,
+    has_archive, archive_days, container_ext, tmdb_id, position)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+lastInsertRowId:
+SELECT last_insert_rowid();
+
+itemsByCategory:
+SELECT item_id, name, category_id, image_url, epg_channel_id, has_archive, archive_days, container_ext, tmdb_id, position
+FROM CatalogItem
+WHERE playlist_id = ? AND kind = ? AND generation = ? AND category_id = ?
+ORDER BY position
+LIMIT ? OFFSET ?;
+
+deleteItemsOfGeneration:
+DELETE FROM CatalogItem WHERE playlist_id = ? AND kind = ? AND generation = ?;
+
+deleteItemsOlderThan:
+DELETE FROM CatalogItem WHERE playlist_id = ? AND kind = ? AND generation < ?;
+
+deleteItemsForPlaylist:
+DELETE FROM CatalogItem WHERE playlist_id = ?;
+
+-- ---------- recherche ----------
+insertSearch:
+INSERT INTO CatalogSearch(name_norm, item_rowid) VALUES (?, ?);
+
+deleteSearchOfGeneration:
+DELETE FROM CatalogSearch WHERE item_rowid IN (
+    SELECT rowid FROM CatalogItem WHERE playlist_id = ? AND kind = ? AND generation = ?
+);
+
+deleteSearchOlderThan:
+DELETE FROM CatalogSearch WHERE item_rowid IN (
+    SELECT rowid FROM CatalogItem WHERE playlist_id = ? AND kind = ? AND generation < ?
+);
+
+deleteSearchForPlaylist:
+DELETE FROM CatalogSearch WHERE item_rowid IN (SELECT rowid FROM CatalogItem WHERE playlist_id = ?);
+
+-- Uniquement la génération courante, et uniquement les catégories montrées :
+-- décision « montrer », ou pas de décision et langue gardée (les catégories « à trier » sont exclues).
+search:
+SELECT i.kind, i.item_id, i.name, i.category_id
+FROM CatalogSearch s
+JOIN CatalogItem i ON i.rowid = s.item_rowid
+JOIN CatalogState st ON st.playlist_id = i.playlist_id AND st.kind = i.kind AND st.current_generation = i.generation
+JOIN Category c ON c.playlist_id = i.playlist_id AND c.kind = i.kind AND c.generation = i.generation AND c.category_id = i.category_id
+LEFT JOIN CategoryDecision d ON d.playlist_id = c.playlist_id AND d.kind = c.kind AND d.category_id = c.category_id
+WHERE CatalogSearch MATCH :match
+  AND i.playlist_id = :playlistId
+  AND i.kind IN :kinds
+  AND (d.visible = 1 OR (d.visible IS NULL AND c.language IN :keptLanguages))
+ORDER BY length(i.name), i.name
+LIMIT :limit;

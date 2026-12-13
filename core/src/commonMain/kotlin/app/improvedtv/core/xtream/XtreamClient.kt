@@ -9,6 +9,11 @@ import app.improvedtv.core.model.SeriesInfo
 import app.improvedtv.core.model.SeriesItem
 import app.improvedtv.core.model.VodItem
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.HttpTimeoutConfig
+import io.ktor.client.plugins.pluginOrNull
+import io.ktor.client.plugins.timeout
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
 import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.bodyAsChannel
@@ -199,6 +204,7 @@ class XtreamClient(
         val statement = http.prepareGet("${credentials.server.baseUrl}/xmltv.php") {
             parameter("username", credentials.username)
             parameter("password", credentials.password)
+            longTransfer()
         }
         try {
             statement.execute { response ->
@@ -276,6 +282,7 @@ class XtreamClient(
             parameter("password", credentials.password)
             parameter("action", action)
             extra.forEach { (key, value) -> parameter(key, value) }
+            longTransfer()
         }
         return try {
             statement.execute { response ->
@@ -313,8 +320,22 @@ class XtreamClient(
         }
     }.flowOn(Dispatchers.Default)
 
+    /**
+     * Longs transferts (guide de plus de 100 Mo, listes de plusieurs dizaines de Mo) : pas de limite sur la durée
+     * totale, mais au plus [STALL_TIMEOUT_MS] sans recevoir de données (premier octet compris : certains panneaux
+     * préparent le fichier avant d'envoyer quoi que ce soit). Sans effet si le client n'a pas le plugin HttpTimeout.
+     */
+    private fun HttpRequestBuilder.longTransfer() {
+        if (http.pluginOrNull(HttpTimeout) == null) return
+        timeout {
+            requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS
+            socketTimeoutMillis = STALL_TIMEOUT_MS
+        }
+    }
+
     private companion object {
         const val DOWNLOAD_CHUNK = 64 * 1024L
+        const val STALL_TIMEOUT_MS = 60_000L
     }
 
     private fun redact(text: String) = Redactor.redact(text, credentials)

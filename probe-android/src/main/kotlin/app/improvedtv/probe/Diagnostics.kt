@@ -52,25 +52,30 @@ object CrashLog {
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    private fun latestExit(context: Context): ApplicationExitInfo? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+    private fun recentExits(context: Context): List<ApplicationExitInfo> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return emptyList()
         val am = context.getSystemService(ActivityManager::class.java)
-        return am.getHistoricalProcessExitReasons(context.packageName, 0, 1).firstOrNull()
+        return am.getHistoricalProcessExitReasons(context.packageName, 0, 5)
     }
 
+    private fun latestExit(context: Context): ApplicationExitInfo? = recentExits(context).firstOrNull()
+
+    private fun reasonLabel(reason: Int): String? = when (reason) {
+        ApplicationExitInfo.REASON_CRASH -> "plantage (exception Java/Kotlin)"
+        ApplicationExitInfo.REASON_CRASH_NATIVE -> "plantage natif"
+        ApplicationExitInfo.REASON_ANR -> "gel de l'interface (ANR)"
+        ApplicationExitInfo.REASON_LOW_MEMORY -> "manque de mémoire"
+        ApplicationExitInfo.REASON_SIGNALED -> "processus tué par le système"
+        ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "consommation excessive de ressources"
+        else -> null // fermeture normale (utilisateur, mise à jour…)
+    }
+
+    /** La plus récente fermeture anormale non encore vue (une mise à jour de l'app peut s'intercaler). */
     private fun lastAbnormalExit(context: Context): String? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
-        val info = latestExit(context) ?: return null
-        if (info.timestamp <= prefs(context).getLong(SEEN_EXIT, 0)) return null
-        val reason = when (info.reason) {
-            ApplicationExitInfo.REASON_CRASH -> "plantage (exception Java/Kotlin)"
-            ApplicationExitInfo.REASON_CRASH_NATIVE -> "plantage natif"
-            ApplicationExitInfo.REASON_ANR -> "gel de l'interface (ANR)"
-            ApplicationExitInfo.REASON_LOW_MEMORY -> "manque de mémoire"
-            ApplicationExitInfo.REASON_SIGNALED -> "processus tué par le système"
-            ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "consommation excessive de ressources"
-            else -> return null // fermeture normale (utilisateur, mise à jour…)
-        }
+        val seen = prefs(context).getLong(SEEN_EXIT, 0)
+        val info = recentExits(context).firstOrNull { it.timestamp > seen && reasonLabel(it.reason) != null } ?: return null
+        val reason = reasonLabel(info.reason)
         val builder = StringBuilder("Dernière fermeture anormale : $reason")
         info.description?.let { builder.append(" — ").append(redactSecrets(it)) }
         builder.append(" (").append(DateFormat.getDateTimeInstance().format(Date(info.timestamp))).append(")")

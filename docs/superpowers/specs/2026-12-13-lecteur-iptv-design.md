@@ -41,6 +41,12 @@ Ses priorités, dans l'ordre :
 - **Films (VOD)** et **séries** (saisons, épisodes).
 - **Rattrapage (catch-up)** sur les chaînes où le fournisseur le propose (`tv_archive`).
 
+### Guide TV : présentation *(demande de l'utilisateur, 13/12/2026)*
+- **Pas de grille de programmes (chaînes × heures) par défaut.** L'utilisateur la trouve peu ergonomique.
+- L'écran principal du direct est **la liste des chaînes**, simple et rapide : on choisit, on lance.
+- **Le programme TV est consultable à part, à la demande** : un écran ou un bouton « Guide », et le programme d'une chaîne depuis sa fiche ou le lecteur.
+- Les données du guide (programme en cours et suivant, programmes d'une chaîne sur une plage horaire) sont fournies par le cœur (plan 1b) ; leur présentation est décidée dans le plan 1c.
+
 ### Rechargement *(demande de l'utilisateur)*
 - **Recharger la playlist** : un bouton relance le téléchargement complet du catalogue (chaînes, films, séries, catégories) et du guide TV de la playlist active.
   - Sur téléphone, il s'ajoute au geste « tirer pour rafraîchir ».

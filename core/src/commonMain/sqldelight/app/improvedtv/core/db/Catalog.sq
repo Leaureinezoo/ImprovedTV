@@ -33,7 +33,9 @@ CREATE TABLE CategoryDecision (
 );
 
 -- item_id n'est pas unique : un même flux peut figurer dans plusieurs catégories.
+-- id : clé explicite (alias de rowid, stable même après VACUUM), référencée par CatalogSearch.item_rowid.
 CREATE TABLE CatalogItem (
+    id INTEGER PRIMARY KEY,
     playlist_id INTEGER NOT NULL,
     kind TEXT NOT NULL,
     generation INTEGER NOT NULL,
@@ -49,9 +51,8 @@ CREATE TABLE CatalogItem (
     position INTEGER NOT NULL
 );
 CREATE INDEX CatalogItem_byCategory ON CatalogItem(playlist_id, kind, generation, category_id, position);
-CREATE INDEX CatalogItem_byGeneration ON CatalogItem(playlist_id, kind, generation);
 
--- Index plein texte sur les noms normalisés (TextNormalizer) ; item_rowid → CatalogItem.rowid.
+-- Index plein texte sur les noms normalisés (TextNormalizer) ; item_rowid → CatalogItem.id.
 CREATE VIRTUAL TABLE CatalogSearch USING fts4(name_norm TEXT NOT NULL, item_rowid INTEGER NOT NULL, notindexed=item_rowid);
 
 -- ---------- état ----------
@@ -113,38 +114,38 @@ WHERE playlist_id = ? AND kind = ? AND generation = ? AND category_id = ?
 ORDER BY position
 LIMIT ? OFFSET ?;
 
-deleteItemsOfGeneration:
-DELETE FROM CatalogItem WHERE playlist_id = ? AND kind = ? AND generation = ?;
 
-deleteItemsOlderThan:
-DELETE FROM CatalogItem WHERE playlist_id = ? AND kind = ? AND generation < ?;
 
-deleteItemsForPlaylist:
-DELETE FROM CatalogItem WHERE playlist_id = ?;
+
+-- Suppressions par lots (petites transactions : l'interface n'attend jamais longtemps).
+rowIdsOfGeneration:
+SELECT id FROM CatalogItem WHERE playlist_id = ? AND kind = ? AND generation = ? LIMIT ?;
+
+rowIdsOlderThan:
+SELECT id FROM CatalogItem WHERE playlist_id = ? AND kind = ? AND generation < ? LIMIT ?;
+
+rowIdsForPlaylist:
+SELECT id FROM CatalogItem WHERE playlist_id = ? LIMIT ?;
+
+deleteItemsByRowIds:
+DELETE FROM CatalogItem WHERE id IN ?;
+
+deleteSearchByRowIds:
+DELETE FROM CatalogSearch WHERE item_rowid IN ?;
 
 -- ---------- recherche ----------
 insertSearch:
 INSERT INTO CatalogSearch(name_norm, item_rowid) VALUES (?, ?);
 
-deleteSearchOfGeneration:
-DELETE FROM CatalogSearch WHERE item_rowid IN (
-    SELECT rowid FROM CatalogItem WHERE playlist_id = ? AND kind = ? AND generation = ?
-);
 
-deleteSearchOlderThan:
-DELETE FROM CatalogSearch WHERE item_rowid IN (
-    SELECT rowid FROM CatalogItem WHERE playlist_id = ? AND kind = ? AND generation < ?
-);
 
-deleteSearchForPlaylist:
-DELETE FROM CatalogSearch WHERE item_rowid IN (SELECT rowid FROM CatalogItem WHERE playlist_id = ?);
 
 -- Uniquement la génération courante, et uniquement les catégories montrées :
 -- décision « montrer », ou pas de décision et langue gardée (les catégories « à trier » sont exclues).
 search:
 SELECT i.kind, i.item_id, i.name, i.category_id
 FROM CatalogSearch s
-JOIN CatalogItem i ON i.rowid = s.item_rowid
+JOIN CatalogItem i ON i.id = s.item_rowid
 JOIN CatalogState st ON st.playlist_id = i.playlist_id AND st.kind = i.kind AND st.current_generation = i.generation
 JOIN Category c ON c.playlist_id = i.playlist_id AND c.kind = i.kind AND c.generation = i.generation AND c.category_id = i.category_id
 LEFT JOIN CategoryDecision d ON d.playlist_id = c.playlist_id AND d.kind = c.kind AND d.category_id = c.category_id

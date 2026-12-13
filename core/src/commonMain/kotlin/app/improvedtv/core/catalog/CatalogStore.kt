@@ -65,14 +65,14 @@ class CatalogStore(private val db: ImprovedTVDatabase) {
 
     fun discardGeneration(playlistId: Long, kind: CatalogKind, generation: Long) = clearGeneration(playlistId, kind, generation)
 
-    /** Efface les générations antérieures à la courante (index de recherche d'abord, il pointe vers les lignes). */
+    /**
+     * Efface les générations antérieures à la courante, par lots : les lecteurs ne voient jamais que la génération
+     * courante, on peut donc supprimer en plusieurs petites transactions sans rien exposer d'incohérent.
+     */
     fun pruneOldGenerations(playlistId: Long, kind: CatalogKind) {
         val current = state(playlistId, kind)?.generation ?: return
-        db.transaction {
-            q.deleteSearchOlderThan(playlistId, kind.name, current)
-            q.deleteItemsOlderThan(playlistId, kind.name, current)
-            q.deleteCategoriesOlderThan(playlistId, kind.name, current)
-        }
+        deleteItemsInBatches { limit -> q.rowIdsOlderThan(playlistId, kind.name, current, limit).executeAsList() }
+        q.deleteCategoriesOlderThan(playlistId, kind.name, current)
     }
 
     fun state(playlistId: Long, kind: CatalogKind): CatalogStateView? =
@@ -125,17 +125,34 @@ class CatalogStore(private val db: ImprovedTVDatabase) {
         }
     }
 
-    fun deletePlaylistData(playlistId: Long) = db.transaction {
-        q.deleteSearchForPlaylist(playlistId)
-        q.deleteItemsForPlaylist(playlistId)
-        q.deleteCategoriesForPlaylist(playlistId)
-        q.deleteDecisionsForPlaylist(playlistId)
-        q.deleteStatesForPlaylist(playlistId)
+    /** L'état est effacé en premier : plus rien n'est visible, le reste est supprimé par lots. */
+    fun deletePlaylistData(playlistId: Long) {
+        db.transaction {
+            q.deleteStatesForPlaylist(playlistId)
+            q.deleteDecisionsForPlaylist(playlistId)
+            q.deleteCategoriesForPlaylist(playlistId)
+        }
+        deleteItemsInBatches { limit -> q.rowIdsForPlaylist(playlistId, limit).executeAsList() }
     }
 
-    private fun clearGeneration(playlistId: Long, kind: CatalogKind, generation: Long) = db.transaction {
-        q.deleteSearchOfGeneration(playlistId, kind.name, generation)
-        q.deleteItemsOfGeneration(playlistId, kind.name, generation)
+    private fun clearGeneration(playlistId: Long, kind: CatalogKind, generation: Long) {
+        deleteItemsInBatches { limit -> q.rowIdsOfGeneration(playlistId, kind.name, generation, limit).executeAsList() }
         q.deleteCategoriesOfGeneration(playlistId, kind.name, generation)
+    }
+
+    /** Supprime éléments et entrées de recherche par lots de [DELETE_BATCH] (sous la limite de 999 variables d'Android 8). */
+    private fun deleteItemsInBatches(nextRowIds: (Long) -> List<Long>) {
+        while (true) {
+            val rowIds = nextRowIds(DELETE_BATCH)
+            if (rowIds.isEmpty()) return
+            db.transaction {
+                q.deleteSearchByRowIds(rowIds)
+                q.deleteItemsByRowIds(rowIds)
+            }
+        }
+    }
+
+    private companion object {
+        const val DELETE_BATCH = 500L
     }
 }

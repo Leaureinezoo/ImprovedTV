@@ -52,16 +52,19 @@ WHERE playlist_id = :playlistId AND generation = :generation AND channel_id IN :
 ORDER BY channel_id, start_at;
 
 -- Premier programme qui commence après :now, par chaîne (sans fonctions de fenêtre : SQLite d'Android 8).
+-- CROSS JOIN impose l'ordre : d'abord la sous-requête (une recherche par chaîne demandée), puis une recherche
+-- exacte (chaîne + début) dans l'index. Sans cela, SQLite parcourt toute la génération du guide.
 nextFor:
 SELECT p.channel_id, p.start_at, p.stop_at, p.title, p.sub_title, p.description, p.category
-FROM Programme p
-JOIN (
+FROM (
     SELECT channel_id, MIN(start_at) AS first_start
     FROM Programme
     WHERE playlist_id = :playlistId AND generation = :generation AND channel_id IN :channelIds AND start_at > :now
     GROUP BY channel_id
-) n ON n.channel_id = p.channel_id AND n.first_start = p.start_at
+) n
+CROSS JOIN Programme p
 WHERE p.playlist_id = :playlistId AND p.generation = :generation
+  AND p.channel_id = n.channel_id AND p.start_at = n.first_start
 ORDER BY p.channel_id;
 
 -- ---------- suppressions par lots ----------

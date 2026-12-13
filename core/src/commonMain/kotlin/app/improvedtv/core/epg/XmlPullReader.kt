@@ -1,5 +1,6 @@
 package app.improvedtv.core.epg
 
+import kotlinx.io.EOFException
 import kotlinx.io.Source
 import kotlinx.io.readCodePointValue
 
@@ -15,8 +16,10 @@ internal sealed interface XmlEvent {
 /**
  * Lecteur XML minimal, en flux, limité à ce qu'il faut pour XMLTV : éléments, attributs (guillemets simples
  * ou doubles), texte, entités (nommées et numériques), CDATA ; prologue, commentaires et DOCTYPE ignorés.
- * Ne garde en mémoire que l'élément ou le texte en cours. Une fin de fichier au milieu d'une balise ou avec
- * des éléments encore ouverts lève une [XmltvException] (document tronqué).
+ * Ne garde en mémoire que l'élément ou le texte en cours, dans la limite de [MAX_TOKEN_LENGTH] caractères par jeton
+ * (au-delà : XmltvException, jamais un manque de mémoire). Une fin de fichier au milieu d'une balise, d'un caractère
+ * ou avec des éléments encore ouverts lève une [XmltvException] (document tronqué). Un « & » qui ne commence pas
+ * une entité est gardé tel quel (défaut fréquent des guides réels).
  */
 internal class XmlPullReader(private val source: Source) {
     private var pushedBack = NONE
@@ -100,6 +103,7 @@ internal class XmlPullReader(private val source: Source) {
                 return out.toString()
             }
             if (c == '&'.code) out.append(readEntity()) else out.appendCodePoint(c)
+            checkLength(out)
         }
     }
 
@@ -109,17 +113,25 @@ internal class XmlPullReader(private val source: Source) {
             val c = readOrFail()
             if (c == quote) return out.toString()
             if (c == '&'.code) out.append(readEntity()) else out.appendCodePoint(c)
+            checkLength(out)
         }
     }
 
-    /** Après « & » : décode jusqu'au « ; ». Une entité inconnue est gardée telle quelle. */
+    /**
+     * Après « & » : décode jusqu'au « ; ». Si un caractère qui ne peut pas faire partie d'un nom d'entité arrive
+     * avant (« Q&A< », « A&E" »), le « & » était littéral : on le garde et on rend ce caractère au flux.
+     * Une entité inconnue est gardée telle quelle.
+     */
     private fun readEntity(): String {
         val name = StringBuilder()
         while (true) {
-            val c = readOrFail()
+            val c = read()
             if (c == ';'.code) break
+            if (c == EOF || !isEntityChar(c) || name.length >= MAX_ENTITY_LENGTH) {
+                unread(c)
+                return "&$name"
+            }
             name.appendCodePoint(c)
-            if (name.length > 10) return "&$name" // pas une entité : « & » isolé
         }
         val entity = name.toString()
         return when {
@@ -139,6 +151,7 @@ internal class XmlPullReader(private val source: Source) {
         var c = first
         while (c != EOF && !isSpace(c) && c != '>'.code && c != '/'.code && c != '='.code) {
             out.appendCodePoint(c)
+            checkLength(out)
             c = read()
         }
         if (c == EOF) throw truncated()
@@ -149,7 +162,10 @@ internal class XmlPullReader(private val source: Source) {
 
     private fun readUntil(terminator: String): String {
         val out = StringBuilder()
-        while (!out.endsWith(terminator)) out.appendCodePoint(readOrFail())
+        while (!out.endsWith(terminator)) {
+            out.appendCodePoint(readOrFail())
+            checkLength(out)
+        }
         return out.substring(0, out.length - terminator.length)
     }
 
@@ -191,7 +207,12 @@ internal class XmlPullReader(private val source: Source) {
             pushedBack = NONE
             return c
         }
-        return if (source.exhausted()) EOF else source.readCodePointValue()
+        if (source.exhausted()) return EOF
+        return try {
+            source.readCodePointValue()
+        } catch (e: EOFException) {
+            throw XmltvException("Guide XMLTV tronqué (fin de fichier au milieu d'un caractère)")
+        }
     }
 
     private fun readOrFail(): Int = read().also { if (it == EOF) throw truncated() }
@@ -202,6 +223,13 @@ internal class XmlPullReader(private val source: Source) {
 
     private fun truncated() = XmltvException("Guide XMLTV tronqué (fin de fichier dans une balise)")
 
+    private fun isEntityChar(c: Int) =
+        c in 'a'.code..'z'.code || c in 'A'.code..'Z'.code || c in '0'.code..'9'.code || c == '#'.code
+
+    private fun checkLength(out: StringBuilder) {
+        if (out.length > MAX_TOKEN_LENGTH) throw XmltvException("Guide XMLTV mal formé (élément de plus de $MAX_TOKEN_LENGTH caractères)")
+    }
+
     private fun isSpace(c: Int) = c == ' '.code || c == '\n'.code || c == '\r'.code || c == '\t'.code
 
     private fun StringBuilder.appendCodePoint(c: Int): StringBuilder = append(codePointToString(c))
@@ -210,6 +238,8 @@ internal class XmlPullReader(private val source: Source) {
         const val EOF = -1
         const val NONE = -2
         const val BOM = 0xFEFF
+        const val MAX_ENTITY_LENGTH = 10
+        const val MAX_TOKEN_LENGTH = 1 shl 20 // 1 Mi caractères
 
         fun codePointToString(c: Int): String =
             if (c < 0x10000) {

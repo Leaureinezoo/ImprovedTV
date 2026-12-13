@@ -91,4 +91,49 @@ class XmltvParserTest {
     fun truncatedInsideTagThrows() {
         assertFailsWith<XmltvException> { parseAll("""<tv><programme start="2026121320""") }
     }
+
+    // ---- Revue finale 1b ----
+
+    /** I2 : un « & » non échappé (fréquent chez les fournisseurs) ne doit pas faire rejeter tout le guide. */
+    @Test
+    fun unescapedAmpersandNearMarkupIsLiteral() {
+        val all = parseAll("<tv>${programme("<title>T</title><desc>Q&A</desc>")}${programme("<title>U</title>")}</tv>")
+        assertEquals(listOf("T", "U"), all.map { it.title })
+        assertEquals("Q&A", all.first().description)
+    }
+
+    @Test
+    fun unescapedAmpersandInAttribute() = assertEquals(
+        "A&E",
+        parseAll("""<tv><programme start="20261213200000 +0100" channel="A&E"><title>T</title></programme></tv>""").single().channelId,
+    )
+
+    /** I1 : un corps qui n'est pas un guide XMLTV (vide, JSON d'erreur, page HTML) est une erreur, pas un guide vide. */
+    @Test
+    fun notAnXmltvDocumentThrows() {
+        for (body in listOf("", """{"user_info":{"auth":0}}""", "<html><body>Erreur</body></html>")) {
+            assertFailsWith<XmltvException>(body) { parseAll(body) }
+        }
+    }
+
+    @Test
+    fun emptyGuideIsValid() = assertEquals(0, parseAll("<tv></tv>").size)
+
+    /** I5 : un élément démesuré (fichier malformé) donne une XmltvException, jamais un manque de mémoire. */
+    @Test
+    fun hugeUnclosedCdataThrowsXmltvException() {
+        assertFailsWith<XmltvException> { parseAll(prog("<title><![CDATA[" + "x".repeat(3_000_000))) }
+    }
+
+    @Test
+    fun hugeTextThrowsXmltvException() {
+        assertFailsWith<XmltvException> { parseAll(prog("<title>" + "x".repeat(3_000_000) + "</title>")) }
+    }
+
+    /** M1 : fin de fichier au milieu d'un caractère accentué = guide tronqué (XmltvException). */
+    @Test
+    fun truncatedMultiByteCharacterThrowsXmltvException() {
+        val bytes = """<tv><programme start="20261213200000 +0100" channel="c"><title>Caf""".encodeToByteArray() + byteArrayOf(0xC3.toByte())
+        assertFailsWith<XmltvException> { XmltvParser().parse(Buffer().apply { write(bytes) }) {} }
+    }
 }

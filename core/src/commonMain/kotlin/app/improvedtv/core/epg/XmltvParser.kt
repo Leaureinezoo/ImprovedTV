@@ -21,10 +21,15 @@ class XmltvParser(private val preferredLanguages: List<String> = listOf("fr", "e
 
     private class Localized(val language: String?, val text: String)
 
-    /** Appelle [onProgramme] pour chaque programme valide ; renvoie le nombre de programmes ignorés (invalides). */
+    /**
+     * Appelle [onProgramme] pour chaque programme valide ; renvoie le nombre de programmes ignorés (invalides).
+     * Lève XmltvException si le document n'est pas un guide XMLTV (pas d'élément racine « tv » : corps vide,
+     * erreur JSON, page HTML…), s'il est tronqué ou mal formé.
+     */
     fun parse(source: Source, onProgramme: (XmltvProgramme) -> Unit): Int {
         val reader = XmlPullReader(source)
         var skipped = 0
+        var sawRoot = false
         var attributes: Map<String, String>? = null // non nul : dans un <programme>
         val fields = mutableMapOf<String, MutableList<Localized>>()
         var field: String? = null
@@ -35,6 +40,7 @@ class XmltvParser(private val preferredLanguages: List<String> = listOf("fr", "e
         while (true) {
             when (val event = reader.next()) {
                 is XmlEvent.Start -> when {
+                    event.name == "tv" && attributes == null -> sawRoot = true
                     event.name == "programme" && attributes == null -> {
                         attributes = event.attributes
                         fields.clear()
@@ -53,7 +59,10 @@ class XmltvParser(private val preferredLanguages: List<String> = listOf("fr", "e
                         if (!event.selfClosing) nested++
                     }
                 }
-                is XmlEvent.Text -> if (field != null && nested == 1) text.append(event.text)
+                is XmlEvent.Text -> if (field != null && nested == 1) {
+                    text.append(event.text)
+                    if (text.length > MAX_FIELD_LENGTH) throw XmltvException("Guide XMLTV mal formé (champ de plus de $MAX_FIELD_LENGTH caractères)")
+                }
                 is XmlEvent.End -> when {
                     attributes == null -> Unit
                     event.name == "programme" && nested == 0 -> {
@@ -70,7 +79,10 @@ class XmltvParser(private val preferredLanguages: List<String> = listOf("fr", "e
                         }
                     }
                 }
-                XmlEvent.EndOfDocument -> return skipped
+                XmlEvent.EndOfDocument -> {
+                    if (!sawRoot) throw XmltvException("Ce n'est pas un guide XMLTV (élément « tv » absent)")
+                    return skipped
+                }
             }
         }
     }
@@ -94,5 +106,6 @@ class XmltvParser(private val preferredLanguages: List<String> = listOf("fr", "e
     private companion object {
         val FIELDS = setOf("title", "sub-title", "desc", "category")
         const val DEFAULT_DURATION_SECONDS = 3_600L
+        const val MAX_FIELD_LENGTH = 1 shl 20
     }
 }

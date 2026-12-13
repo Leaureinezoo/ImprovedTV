@@ -26,6 +26,8 @@ import platform.Foundation.dataUsingEncoding
 import platform.Security.SecItemAdd
 import platform.Security.SecItemCopyMatching
 import platform.Security.SecItemDelete
+import platform.Security.SecItemUpdate
+import platform.Security.errSecItemNotFound
 import platform.Security.errSecSuccess
 import platform.Security.kSecAttrAccessible
 import platform.Security.kSecAttrAccessibleAfterFirstUnlock
@@ -38,15 +40,36 @@ import platform.Security.kSecMatchLimitOne
 import platform.Security.kSecReturnData
 import platform.Security.kSecValueData
 
-/** Secrets dans le Keychain d'Apple (mot de passe générique, service « app.improvedtv »). */
+/**
+ * Secrets dans le Keychain d'Apple (mot de passe générique, service « app.improvedtv »).
+ * Écriture par mise à jour puis ajout (jamais « effacer puis ajouter » : un échec ne doit pas perdre l'ancien
+ * mot de passe) ; tout échec lève une exception, sans jamais inclure la valeur dans le message.
+ */
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 class KeychainSecretStore(private val service: String = "app.improvedtv") : SecretStore {
 
     override fun put(key: String, value: String) {
-        remove(key)
-        val data = NSString.create(string = value).dataUsingEncoding(NSUTF8StringEncoding) ?: return
-        withQuery(key, extra = listOf(kSecValueData to CFBridgingRetain(data), kSecAttrAccessible to kSecAttrAccessibleAfterFirstUnlock)) {
-            SecItemAdd(it, null)
+        val data = NSString.create(string = value).dataUsingEncoding(NSUTF8StringEncoding)
+            ?: throw IllegalStateException("Keychain : valeur non encodable")
+        val dataRef = CFBridgingRetain(data)
+        try {
+            val updated = withQuery(key) { query ->
+                val attributes = CFDictionaryCreateMutable(null, 1.convert(), kCFTypeDictionaryKeyCallBacks.ptr, kCFTypeDictionaryValueCallBacks.ptr)
+                CFDictionaryAddValue(attributes, kSecValueData, dataRef)
+                try {
+                    SecItemUpdate(query, attributes)
+                } finally {
+                    CFRelease(attributes)
+                }
+            }
+            if (updated == errSecSuccess) return
+            if (updated != errSecItemNotFound) throw IllegalStateException("Keychain : mise à jour refusée (statut $updated)")
+            val added = withQuery(key, extra = listOf(kSecValueData to dataRef, kSecAttrAccessible to kSecAttrAccessibleAfterFirstUnlock)) {
+                SecItemAdd(it, null)
+            }
+            if (added != errSecSuccess) throw IllegalStateException("Keychain : écriture refusée (statut $added)")
+        } finally {
+            CFRelease(dataRef)
         }
     }
 
@@ -61,10 +84,14 @@ class KeychainSecretStore(private val service: String = "app.improvedtv") : Secr
     }
 
     override fun remove(key: String) {
-        withQuery(key) { SecItemDelete(it) }
+        val status = withQuery(key) { SecItemDelete(it) }
+        if (status != errSecSuccess && status != errSecItemNotFound) throw IllegalStateException("Keychain : suppression refusée (statut $status)")
     }
 
-    /** Construit la requête Keychain (classe, service, compte + extra), l'exécute puis libère tout ce qui a été retenu. */
+    /**
+     * Construit la requête Keychain (classe, service, compte + extra), l'exécute puis libère ce qu'elle a retenu.
+     * Les valeurs de [extra] appartiennent à l'appelant (le dictionnaire les retient lui-même le temps de la requête).
+     */
     private fun <R> withQuery(key: String, extra: List<Pair<CFTypeRef?, CFTypeRef?>> = emptyList(), block: (CFDictionaryRef?) -> R): R {
         val serviceRef = CFBridgingRetain(NSString.create(string = service))
         val accountRef = CFBridgingRetain(NSString.create(string = key))
@@ -81,7 +108,6 @@ class KeychainSecretStore(private val service: String = "app.improvedtv") : Secr
             CFRelease(query)
             CFRelease(serviceRef)
             CFRelease(accountRef)
-            extra.firstOrNull { it.first == kSecValueData }?.second?.let { CFRelease(it) }
         }
     }
 }

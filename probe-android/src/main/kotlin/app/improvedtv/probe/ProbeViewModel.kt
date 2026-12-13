@@ -49,11 +49,11 @@ class ProbeViewModel : ViewModel() {
     }
 
     fun connect() {
-        val parsed = XtreamAddressParser.parse(address)
-        if (parsed == null || username.isBlank() || password.isBlank()) {
-            status = "Adresse, identifiant et mot de passe requis."
+        connectionProblem(address, username, password)?.let {
+            status = it
             return
         }
+        val parsed = XtreamAddressParser.parse(address) ?: return
         val creds = XtreamCredentials(parsed.server, username.trim(), password)
         val newClient = XtreamClient(creds)
         busy = true
@@ -111,4 +111,16 @@ class ProbeViewModel : ViewModel() {
         is AuthResult.Unreachable -> "Serveur injoignable : ${result.reason}"
         is AuthResult.UnexpectedResponse -> "Réponse inattendue : ${result.reason}"
     }
+}
+
+/** Ce qui empêche la connexion, champ par champ, ou null si tout est renseigné. */
+fun connectionProblem(address: String, username: String, password: String): String? {
+    val problems = mutableListOf<String>()
+    when {
+        address.isBlank() -> problems += "Adresse manquante."
+        XtreamAddressParser.parse(address) == null -> problems += "Adresse illisible : « ${redactSecrets(address.trim())} »."
+    }
+    if (username.isBlank()) problems += "Identifiant manquant."
+    if (password.isEmpty()) problems += "Mot de passe manquant."
+    return problems.joinToString(" ").ifEmpty { null }
 }

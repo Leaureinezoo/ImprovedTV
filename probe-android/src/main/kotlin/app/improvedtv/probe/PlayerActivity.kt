@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -71,12 +72,12 @@ class PlayerActivity : ComponentActivity() {
                         factory = { ctx -> PlayerView(ctx).apply { player = this@PlayerActivity.player } },
                         modifier = Modifier.fillMaxSize(),
                     )
-                    Column(Modifier.align(Alignment.TopStart).padding(16.dp)) {
+                    Column(Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(16.dp)) {
                         Text(title, color = androidx.compose.ui.graphics.Color.White)
                         TechOverlay(info)
                     }
                     Row(
-                        Modifier.align(Alignment.BottomStart).padding(16.dp),
+                        Modifier.align(Alignment.BottomStart).safeDrawingPadding().padding(16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         OutlinedButton(onClick = ::start) { Text("Relancer") }

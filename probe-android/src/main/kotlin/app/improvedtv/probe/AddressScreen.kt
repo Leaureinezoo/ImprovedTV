@@ -9,14 +9,29 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun AddressScreen(vm: ProbeViewModel, modifier: Modifier = Modifier) {
-    Column(modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+fun AddressScreen(
+    vm: ProbeViewModel,
+    crashReport: String?,
+    onClearCrashReport: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier.padding(24.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         Text("ImprovedTV — sonde de faisabilité")
         OutlinedTextField(
             value = vm.address,
@@ -31,7 +46,8 @@ fun AddressScreen(vm: ProbeViewModel, modifier: Modifier = Modifier) {
             onValueChange = { vm.username = it },
             label = { Text("Identifiant") },
             singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
+            // Indique aux gestionnaires de mots de passe (Bitwarden…) où écrire l'identifiant.
+            modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Username },
         )
         OutlinedTextField(
             value = vm.password,
@@ -40,9 +56,14 @@ fun AddressScreen(vm: ProbeViewModel, modifier: Modifier = Modifier) {
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Password },
         )
         Button(onClick = vm::connect, enabled = !vm.busy) { Text("Connexion") }
         if (vm.status.isNotEmpty()) Text(vm.status)
+        if (crashReport != null) {
+            Text("Diagnostic de la dernière fermeture :", style = MaterialTheme.typography.titleSmall)
+            Text(crashReport, style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = onClearCrashReport) { Text("Effacer le diagnostic") }
+        }
     }
 }

@@ -1,0 +1,27 @@
+package app.improvedtv.core.catalog
+
+import app.improvedtv.core.db.ImprovedTVDatabase
+import app.improvedtv.core.language.LanguageSettings
+import app.improvedtv.core.text.TextNormalizer
+
+data class SearchHit(val kind: CatalogKind, val itemId: Long, val name: String, val categoryId: String?)
+
+/**
+ * Recherche indexée (FTS4) sur les noms normalisés : sans accents, chaque mot en préfixe (« tf1 fh » → « tf1* fh* »).
+ * Génération courante uniquement, et seulement dans les catégories montrées (langue gardée ou décision « montrer ») :
+ * les catégories cachées ou « à trier » n'apparaissent pas.
+ */
+class CatalogSearch(private val db: ImprovedTVDatabase, private val settings: LanguageSettings) {
+
+    fun search(playlistId: Long, query: String, kinds: Set<CatalogKind>, limit: Int = 50): List<SearchHit> {
+        // La requête FTS n'est construite qu'à partir de mots normalisés (lettres et chiffres en minuscules) :
+        // aucune syntaxe FTS (guillemets, opérateurs en majuscules, *, -) ne peut y passer.
+        val tokens = TextNormalizer.tokens(query)
+        if (tokens.isEmpty() || kinds.isEmpty()) return emptyList()
+        val match = tokens.joinToString(" ") { "$it*" }
+        return db.catalogQueries
+            .search(match, playlistId, kinds.map { it.name }, settings.keptLanguages(), limit.toLong())
+            .executeAsList()
+            .map { SearchHit(CatalogKind.valueOf(it.kind), it.item_id, it.name, it.category_id) }
+    }
+}

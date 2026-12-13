@@ -1,0 +1,51 @@
+package app.improvedtv.core.catalog
+
+import app.improvedtv.core.language.LanguageDetector
+import app.improvedtv.core.language.LanguageSettings
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class CatalogSearchTest {
+    private val t = TestDatabase()
+    private val store = CatalogStore(t.db)
+    private val settings = LanguageSettings(t.db)
+    private val catalogSearch = CatalogSearch(t.db, settings)
+    private val p = 1L
+    private val q = 2L
+
+    private fun fill(playlist: Long, kind: CatalogKind, categories: List<Pair<String, String>>, items: List<Triple<Long, String, String>>) {
+        val g = store.beginGeneration(playlist, kind)
+        store.insertCategories(playlist, kind, g, categories.mapIndexed { i, (id, name) -> CategoryRow(id, name, i, LanguageDetector.detect(name, settings.rules())) })
+        store.insertItems(playlist, kind, g, items.mapIndexed { i, (id, name, cat) -> item(id, cat, i, name) })
+        store.commitGeneration(playlist, kind, g, 1, items.size)
+    }
+
+    init {
+        val cats = listOf("fr-gen" to "FR | Généraliste", "de-sport" to "DE | Sport", "4k" to "4K UHD")
+        fill(p, CatalogKind.LIVE, cats, listOf(
+            Triple(1L, "FR| TF1 FHD", "fr-gen"),
+            Triple(2L, "FR| Sport Infos", "fr-gen"),
+            Triple(3L, "DE| Sport 1", "de-sport"),
+            Triple(4L, "UHD Sport", "4k"),
+        ))
+        fill(p, CatalogKind.MOVIE, cats, listOf(Triple(10L, "Les Misérables", "fr-gen")))
+        fill(q, CatalogKind.LIVE, listOf("x" to "FR | Autre"), listOf(Triple(1L, "Canal Q", "x")))
+    }
+
+    private fun search(text: String, playlist: Long = p) = catalogSearch.search(playlist, text, CatalogKind.entries.toSet())
+
+    @Test fun accentInsensitivePrefix() = assertEquals(listOf("Les Misérables"), search("miser").map { it.name })
+    @Test fun multiTokenPrefix() = assertEquals(listOf("FR| TF1 FHD"), search("tf1 fh").map { it.name })
+    @Test fun hiddenAndUnsortedExcluded() = assertEquals(listOf("FR| Sport Infos"), search("sport").map { it.name })
+    @Test fun userDecisionShowsCategoryInSearch() {
+        store.setDecision(p, CatalogKind.LIVE, "4k", true)
+        assertTrue("UHD Sport" in search("sport").map { it.name })
+    }
+    @Test fun otherPlaylistExcluded() = assertTrue(search("tf1", playlist = q).isEmpty())
+    @Test fun specialCharactersNeverThrow() {
+        for (text in listOf("\"", "*", "-", "a:b", "🇫🇷", "NEAR", "tf1 OR", "(", "AND NOT")) search(text)
+    }
+    @Test fun blankQueryEmpty() = assertTrue(search("   ").isEmpty())
+    @Test fun kindReported() = assertEquals(CatalogKind.MOVIE, search("miserables").single().kind)
+}

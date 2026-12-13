@@ -13,6 +13,10 @@ kotlin {
         compileSdk = libs.versions.compileSdk.get().toInt()
         minSdk = libs.versions.minSdk.get().toInt()
         withHostTestBuilder {}
+        // Tests sur appareil réel (SQLite et Keystore d'Android) : ./gradlew :core:connectedAndroidDeviceTest
+        withDeviceTestBuilder {}.configure {
+            instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        }
     }
 
     // Cible JVM : uniquement pour lancer les tests rapidement sous Linux.
@@ -51,6 +55,11 @@ kotlin {
         appleMain.dependencies {
             implementation(libs.ktor.client.darwin)
             implementation(libs.sqldelight.native.driver)
+        }
+        getByName("androidDeviceTest").dependencies {
+            implementation(libs.androidx.test.runner)
+            implementation(libs.androidx.test.ext.junit)
+            implementation(libs.kotlin.test.junit)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

@@ -1,5 +1,7 @@
 package app.improvedtv.core.xtream
 
+import app.improvedtv.core.epg.EpgIds
+import app.improvedtv.core.epg.ProgrammeRow
 import app.improvedtv.core.model.Category
 import app.improvedtv.core.model.Episode
 import app.improvedtv.core.model.LiveChannel
@@ -10,6 +12,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.bodyAsChannel
+import io.ktor.utils.io.exhausted
 import io.ktor.utils.io.readBuffer
 import io.ktor.client.request.parameter
 import io.ktor.client.statement.bodyAsText
@@ -17,11 +20,17 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.toList
 import kotlinx.io.Buffer
+import kotlinx.io.buffered
+import kotlinx.io.files.FileSystem
+import kotlinx.io.files.Path
+import kotlinx.io.files.SystemFileSystem
 import kotlinx.io.readString
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerializationException
@@ -31,7 +40,8 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonArray
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
 enum class OutputFormat { M3U8, TS, RTMP }
 
@@ -180,6 +190,80 @@ class XtreamClient(
         return SeriesInfo(sorted.map { it.season }.distinct(), sorted)
     }
 
+    /**
+     * Télécharge le guide XMLTV (`xmltv.php`) en flux vers [target], par blocs de 64 Kio : le corps n'est jamais
+     * entier en mémoire (souvent plus de 100 Mo). Renvoie le nombre d'octets écrits. En cas d'échec, le fichier
+     * partiel est supprimé et une XtreamException (sans identifiants) est levée.
+     */
+    suspend fun downloadXmltv(target: Path, fileSystem: FileSystem = SystemFileSystem): Long = withContext(Dispatchers.IO) {
+        val statement = http.prepareGet("${credentials.server.baseUrl}/xmltv.php") {
+            parameter("username", credentials.username)
+            parameter("password", credentials.password)
+        }
+        try {
+            statement.execute { response ->
+                if (!response.status.isSuccess()) throw XtreamException("HTTP ${response.status.value} (xmltv.php)")
+                val channel = response.bodyAsChannel()
+                var written = 0L
+                fileSystem.sink(target).buffered().use { sink ->
+                    while (!channel.exhausted()) {
+                        val chunk = channel.readBuffer(DOWNLOAD_CHUNK)
+                        written += chunk.size
+                        sink.write(chunk, chunk.size)
+                    }
+                }
+                written
+            }
+        } catch (e: Throwable) {
+            fileSystem.delete(target, mustExist = false)
+            when (e) {
+                is CancellationException, is XtreamException -> throw e
+                else -> throw XtreamException(redact(e.message ?: e::class.simpleName ?: "erreur réseau"))
+            }
+        }
+    }
+
+    /**
+     * EPG court d'une chaîne (`get_short_epg`) : quelques programmes à venir, titres et descriptions en base64
+     * (laissés tels quels s'ils ne le sont pas). Les entrées sans titre ou sans horaires valides sont ignorées.
+     */
+    suspend fun shortEpg(streamId: Long, limit: Int = 4): List<ProgrammeRow> {
+        val action = "get_short_epg"
+        val body = download(action, mapOf("stream_id" to streamId.toString(), "limit" to limit.toString())).readString()
+        val root = parseJson(body) as? JsonObject ?: throw XtreamException("Réponse inattendue pour $action")
+        val listings = root["epg_listings"] as? JsonArray ?: return emptyList()
+        return listings.mapNotNull { element ->
+            val dto = try {
+                xtreamJson.decodeFromJsonElement(ShortEpgEntryDto.serializer(), element)
+            } catch (e: Exception) {
+                return@mapNotNull null
+            }
+            val title = dto.title?.let(::decodeBase64OrRaw)?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val start = dto.startTimestamp ?: return@mapNotNull null
+            val stop = dto.stopTimestamp?.takeIf { it > start } ?: return@mapNotNull null
+            ProgrammeRow(
+                channelId = EpgIds.normalize(dto.epgId ?: dto.channelId ?: ""),
+                startEpochSeconds = start,
+                stopEpochSeconds = stop,
+                title = title,
+                subTitle = null,
+                description = dto.description?.let(::decodeBase64OrRaw)?.trim()?.takeIf { it.isNotEmpty() },
+                category = null,
+            )
+        }
+    }
+
+    /** Base64 strict puis UTF-8 strict ; sinon le texte d'origine (certains panneaux n'encodent pas). */
+    @OptIn(ExperimentalEncodingApi::class)
+    private fun decodeBase64OrRaw(text: String): String =
+        try {
+            Base64.Default.decode(text).decodeToString(throwOnInvalidSequence = true)
+        } catch (e: IllegalArgumentException) {
+            text
+        } catch (e: CharacterCodingException) {
+            text
+        }
+
     private suspend fun categories(action: String): List<Category> =
         fetchFlow(action, CategoryDto.serializer(), ::toCategory).toList()
 
@@ -228,6 +312,10 @@ class XtreamClient(
             map(decoding { entries.next() })?.let { emit(it) }
         }
     }.flowOn(Dispatchers.Default)
+
+    private companion object {
+        const val DOWNLOAD_CHUNK = 64 * 1024L
+    }
 
     private fun redact(text: String) = Redactor.redact(text, credentials)
 

@@ -122,3 +122,13 @@ internal data class EpisodeDto(
     @SerialName("container_extension") @Serializable(FlexibleStringSerializer::class) val containerExtension: String? = null,
     @Serializable(FlexibleIntSerializer::class) val season: Int? = null,
 )
+
+@Serializable
+internal data class ShortEpgEntryDto(
+    @SerialName("epg_id") @Serializable(FlexibleStringSerializer::class) val epgId: String? = null,
+    @SerialName("channel_id") @Serializable(FlexibleStringSerializer::class) val channelId: String? = null,
+    @Serializable(FlexibleStringSerializer::class) val title: String? = null,
+    @Serializable(FlexibleStringSerializer::class) val description: String? = null,
+    @SerialName("start_timestamp") @Serializable(FlexibleLongSerializer::class) val startTimestamp: Long? = null,
+    @SerialName("stop_timestamp") @Serializable(FlexibleLongSerializer::class) val stopTimestamp: Long? = null,
+)

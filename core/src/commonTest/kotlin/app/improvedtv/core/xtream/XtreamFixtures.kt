@@ -76,3 +76,12 @@ internal const val SERIES_INFO_ARRAY = """
  "episodes":[[{"id":"1001","episode_num":1,"title":"Pilote","container_extension":"mkv","season":1}],
              [{"id":"2001","episode_num":1,"title":"Retour","container_extension":"mp4","season":2}]]}
 """
+
+// « Le JT » = TGUgSlQ= ; « Infos » = SW5mb3M=
+internal const val SHORT_EPG = """
+{"epg_listings":[
+ {"id":"1","epg_id":"TF1.fr","title":"TGUgSlQ=","lang":"fr","start":"2026-12-13 20:00:00","end":"2026-12-13 21:00:00",
+  "description":"SW5mb3M=","channel_id":"TF1.fr","start_timestamp":"1797188400","stop_timestamp":1797192000},
+ {"id":"2","epg_id":"TF1.fr","title":"pas du base64 !","description":"","start_timestamp":1797192000,"stop_timestamp":"1797195600"},
+ {"id":"3","epg_id":"TF1.fr","title":"","start_timestamp":"x","stop_timestamp":"y"}]}
+"""

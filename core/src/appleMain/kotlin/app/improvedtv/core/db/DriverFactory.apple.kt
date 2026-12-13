@@ -1,0 +1,8 @@
+package app.improvedtv.core.db
+
+import app.cash.sqldelight.db.SqlDriver
+import app.cash.sqldelight.driver.native.NativeSqliteDriver
+
+actual class DriverFactory {
+    actual fun createDriver(): SqlDriver = NativeSqliteDriver(ImprovedTVDatabase.Schema, DATABASE_NAME)
+}

@@ -1,0 +1,36 @@
+-- Playlists enregistrées. Le mot de passe n'est JAMAIS stocké ici (trousseau du système, phase 1).
+CREATE TABLE Playlist (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    server_url TEXT NOT NULL,
+    username TEXT NOT NULL,
+    is_active INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+);
+
+insert:
+INSERT INTO Playlist(name, server_url, username, is_active, created_at) VALUES (?, ?, ?, ?, ?);
+
+lastInsertId:
+SELECT last_insert_rowid();
+
+selectAll:
+SELECT * FROM Playlist ORDER BY id;
+
+selectActive:
+SELECT * FROM Playlist WHERE is_active = 1 ORDER BY id LIMIT 1;
+
+countAll:
+SELECT count(*) FROM Playlist;
+
+countById:
+SELECT count(*) FROM Playlist WHERE id = ?;
+
+deactivateAll:
+UPDATE Playlist SET is_active = 0;
+
+activate:
+UPDATE Playlist SET is_active = 1 WHERE id = ?;
+
+deleteById:
+DELETE FROM Playlist WHERE id = ?;

@@ -1,0 +1,42 @@
+name: core
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Tests JVM et Android (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Tests du cœur
+        run: ./gradlew :core:jvmTest :core:testAndroidHostTest --console=plain
+
+  apple:
+    name: Tests iOS et tvOS + XCFramework (macOS)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      # Premier verdict de faisabilité tvOS : le cœur et ses bibliothèques doivent compiler et passer les tests.
+      - name: Tests iOS et tvOS (simulateurs)
+        run: ./gradlew :core:iosSimulatorArm64Test :core:tvosSimulatorArm64Test --console=plain
+      - name: XCFramework ImprovedTVCore
+        run: ./gradlew :core:assembleImprovedTVCoreXCFramework --console=plain
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ImprovedTVCore.xcframework
+          path: core/build/XCFrameworks/release/ImprovedTVCore.xcframework

@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
                         if (vm.connected) {
                             CatalogScreen(vm, onPlay = ::play)
                         } else {
-                            AddressScreen(vm, crashReport, onClearCrashReport = {
+                            AddressScreen(vm, appVersion(), crashReport, onClearCrashReport = {
                                 CrashLog.clear(this@MainActivity)
                                 crashReport = null
                             })
@@ -48,6 +48,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun play(url: String, title: String, isLive: Boolean) = PlayerActivity.start(this, url, title, isLive)
+
+    private fun appVersion(): String =
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
 
     companion object {
         const val EXTRA_ADDRESS = "address"

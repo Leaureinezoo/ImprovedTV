@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun AddressScreen(
     vm: ProbeViewModel,
+    version: String,
     crashReport: String?,
     onClearCrashReport: () -> Unit,
     modifier: Modifier = Modifier,
@@ -32,7 +33,7 @@ fun AddressScreen(
         modifier.padding(24.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("ImprovedTV — sonde de faisabilité")
+        Text("ImprovedTV — sonde de faisabilité · v$version")
         OutlinedTextField(
             value = vm.address,
             onValueChange = vm::onAddressChanged,

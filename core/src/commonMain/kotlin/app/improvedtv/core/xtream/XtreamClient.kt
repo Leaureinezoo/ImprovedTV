@@ -1,5 +1,8 @@
 package app.improvedtv.core.xtream
 
+import app.improvedtv.core.model.Category
+import app.improvedtv.core.model.LiveChannel
+import app.improvedtv.core.model.VodItem
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
@@ -7,6 +10,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -32,6 +36,9 @@ sealed interface AuthResult {
     data class Unreachable(val reason: String) : AuthResult
     data class UnexpectedResponse(val reason: String) : AuthResult
 }
+
+/** Échec d'un appel Xtream. [reason] est déjà débarrassée des identifiants. */
+class XtreamException(val reason: String) : Exception(reason)
 
 class XtreamClient(
     private val credentials: XtreamCredentials,
@@ -83,6 +90,66 @@ class XtreamClient(
                 allowedOutputFormats = user.allowedOutputFormats.mapNotNull(::outputFormat).toSet(),
             ),
         )
+    }
+
+    suspend fun liveCategories(): List<Category> = fetchList("get_live_categories", CategoryDto.serializer(), ::toCategory)
+
+    suspend fun liveStreams(): List<LiveChannel> = fetchList("get_live_streams", LiveStreamDto.serializer()) { dto ->
+        val id = dto.streamId ?: return@fetchList null
+        LiveChannel(
+            streamId = id,
+            name = dto.name ?: "",
+            categoryId = dto.categoryId,
+            logoUrl = dto.icon,
+            epgChannelId = dto.epgChannelId,
+            hasArchive = dto.tvArchive == 1,
+            archiveDays = dto.tvArchiveDuration,
+        )
+    }
+
+    suspend fun vodCategories(): List<Category> = fetchList("get_vod_categories", CategoryDto.serializer(), ::toCategory)
+
+    suspend fun vodStreams(): List<VodItem> = fetchList("get_vod_streams", VodStreamDto.serializer()) { dto ->
+        val id = dto.streamId ?: return@fetchList null
+        VodItem(
+            streamId = id,
+            name = dto.name ?: "",
+            categoryId = dto.categoryId,
+            posterUrl = dto.icon,
+            containerExtension = dto.containerExtension,
+            tmdbId = dto.tmdb?.takeIf { it > 0 },
+        )
+    }
+
+    private fun toCategory(dto: CategoryDto): Category? = dto.id?.let { Category(it, dto.name ?: "") }
+
+    /**
+     * Télécharge une liste et décode chaque entrée séparément : une entrée illisible est ignorée,
+     * elle ne fait pas échouer toute la liste.
+     */
+    private suspend fun <D, T : Any> fetchList(action: String, serializer: KSerializer<D>, map: (D) -> T?): List<T> {
+        val response = try {
+            http.get("${credentials.server.baseUrl}/player_api.php") {
+                parameter("username", credentials.username)
+                parameter("password", credentials.password)
+                parameter("action", action)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            throw XtreamException(redact(e.message ?: e::class.simpleName ?: "erreur réseau"))
+        }
+        if (!response.status.isSuccess()) throw XtreamException("HTTP ${response.status.value} ($action)")
+
+        val array = parseJson(response.bodyAsText()) as? JsonArray
+            ?: throw XtreamException("Réponse inattendue pour $action (pas une liste JSON)")
+        return array.mapNotNull { element ->
+            try {
+                map(xtreamJson.decodeFromJsonElement(serializer, element))
+            } catch (e: Exception) {
+                null
+            }
+        }
     }
 
     private fun redact(text: String) = Redactor.redact(text, credentials)

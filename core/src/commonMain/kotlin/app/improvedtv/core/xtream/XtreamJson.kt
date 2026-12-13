@@ -12,6 +12,7 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonNames
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -59,4 +60,46 @@ internal data class UserInfoDto(
     @SerialName("max_connections") @Serializable(FlexibleIntSerializer::class) val maxConnections: Int? = null,
     @SerialName("active_cons") @Serializable(FlexibleIntSerializer::class) val activeConnections: Int? = null,
     @SerialName("allowed_output_formats") val allowedOutputFormats: List<String> = emptyList(),
+)
+
+/** Identifiant ou texte renvoyé tantôt en nombre, tantôt en chaîne ; "" et null donnent null. */
+@OptIn(ExperimentalSerializationApi::class)
+internal object FlexibleStringSerializer : KSerializer<String?> {
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("FlexibleString", PrimitiveKind.STRING).nullable
+    override fun deserialize(decoder: Decoder): String? {
+        val element = (decoder as JsonDecoder).decodeJsonElement()
+        if (element is JsonNull || element !is JsonPrimitive) return null
+        return element.content.trim().takeIf { it.isNotEmpty() }
+    }
+    override fun serialize(encoder: Encoder, value: String?) {
+        if (value == null) encoder.encodeNull() else encoder.encodeString(value)
+    }
+}
+
+@Serializable
+internal data class CategoryDto(
+    @SerialName("category_id") @Serializable(FlexibleStringSerializer::class) val id: String? = null,
+    @SerialName("category_name") @Serializable(FlexibleStringSerializer::class) val name: String? = null,
+)
+
+@Serializable
+internal data class LiveStreamDto(
+    @SerialName("stream_id") @Serializable(FlexibleLongSerializer::class) val streamId: Long? = null,
+    @Serializable(FlexibleStringSerializer::class) val name: String? = null,
+    @SerialName("category_id") @Serializable(FlexibleStringSerializer::class) val categoryId: String? = null,
+    @SerialName("stream_icon") @Serializable(FlexibleStringSerializer::class) val icon: String? = null,
+    @SerialName("epg_channel_id") @Serializable(FlexibleStringSerializer::class) val epgChannelId: String? = null,
+    @SerialName("tv_archive") @Serializable(FlexibleIntSerializer::class) val tvArchive: Int? = null,
+    @SerialName("tv_archive_duration") @Serializable(FlexibleIntSerializer::class) val tvArchiveDuration: Int? = null,
+)
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+internal data class VodStreamDto(
+    @SerialName("stream_id") @Serializable(FlexibleLongSerializer::class) val streamId: Long? = null,
+    @Serializable(FlexibleStringSerializer::class) val name: String? = null,
+    @SerialName("category_id") @Serializable(FlexibleStringSerializer::class) val categoryId: String? = null,
+    @SerialName("stream_icon") @Serializable(FlexibleStringSerializer::class) val icon: String? = null,
+    @SerialName("container_extension") @Serializable(FlexibleStringSerializer::class) val containerExtension: String? = null,
+    @JsonNames("tmdb_id") @Serializable(FlexibleLongSerializer::class) val tmdb: Long? = null,
 )

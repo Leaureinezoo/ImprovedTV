@@ -33,3 +33,27 @@ internal const val EXPIRED = """
 {"user_info":{"username":"moi","auth":1,"status":"Expired","exp_date":"1600000000","allowed_output_formats":[]},
  "server_info":{}}
 """
+
+internal const val LIVE_MIXED = """
+[{"num":1,"name":"🇫🇷 FR | TF1 FHD","stream_type":"live","stream_id":"12","stream_icon":"","epg_channel_id":"tf1.fr",
+  "added":"1700000000","category_id":"5","tv_archive":"1","tv_archive_duration":"7"},
+ {"num":2,"name":"FR | France 2","stream_type":"live","stream_id":13,"stream_icon":"http://img/f2.png",
+  "epg_channel_id":null,"category_id":null,"tv_archive":0,"tv_archive_duration":null}]
+"""
+
+internal const val LIVE_ONE_BROKEN = """
+[{"name":"Sans identifiant","stream_id":null,"category_id":"5"},
+ {"name":"Identifiant illisible","stream_id":"abc","category_id":"5"},
+ {"name":"OK","stream_id":"7","category_id":"5"}]
+"""
+
+internal const val VOD_TWO = """
+[{"stream_id":100,"name":"Dune : Deuxième partie","category_id":"10","stream_icon":"http://img/dune.jpg",
+  "container_extension":"mkv","tmdb":"693134","rating":"8.2"},
+ {"stream_id":"101","name":"Film sans TMDB","category_id":10,"stream_icon":null,"container_extension":"mp4","tmdb":""}]
+"""
+
+internal const val CATEGORIES = """
+[{"category_id":"5","category_name":"FR | Généraliste","parent_id":0},
+ {"category_id":6,"category_name":"DE | Allgemein","parent_id":"0"}]
+"""

@@ -43,7 +43,7 @@ class PlaylistsViewModelTest {
     fun selectSwitchesActivePlaylist() = runTest {
         val vm = PlaylistsViewModel(c)
         vm.select(b)
-        vm.playlists.first { list -> list.single { it.isActive }.id == b }
+        vm.playlists.first { list -> list.singleOrNull { it.isActive }?.id == b }
         assertEquals(b, c.playlistRepo.active()?.id)
     }
 }

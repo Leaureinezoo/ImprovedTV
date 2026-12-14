@@ -29,7 +29,15 @@ internal class RecordingEngine : PlaybackEngine {
     override var listener: PlaybackEngine.Listener? = null
     override val techInfo = MutableStateFlow(TechInfo())
     override val videoAspect = MutableStateFlow<Float?>(16f / 9f)
-    override val tracks = MutableStateFlow<Map<TrackKind, List<TrackOption>>>(emptyMap())
+    override val tracks = MutableStateFlow<Map<TrackKind, List<TrackOption>>>(
+        mapOf(
+            TrackKind.AUDIO to listOf(
+                TrackOption("1:0", "Français · stéréo", selected = true, supported = true),
+                TrackOption("1:1", "Anglais · 5.1 · Dolby Digital", selected = false, supported = true),
+            ),
+        ),
+    )
+    val selections: MutableList<Pair<TrackKind, String?>> = Collections.synchronizedList(mutableListOf())
     override fun load(url: String) { loads += url }
     override fun play() {}
     override fun pause() {}
@@ -37,7 +45,7 @@ internal class RecordingEngine : PlaybackEngine {
     override fun attach(surface: SurfaceView?) {}
     override fun detach(surface: SurfaceView?) {}
     override fun estimatedFps(): Float? = null
-    override fun selectTrack(kind: TrackKind, id: String?) {}
+    override fun selectTrack(kind: TrackKind, id: String?) { selections += kind to id }
 }
 
 /** Conteneur sur une base de test dédiée (jamais celle de l'app), fournisseur simulé, lecteur simulé. */

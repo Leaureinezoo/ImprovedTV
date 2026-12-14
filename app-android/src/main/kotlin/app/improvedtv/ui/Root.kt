@@ -155,7 +155,7 @@ private fun TvRoot(container: AppContainer) {
             if (row == null) {
                 LaunchedEffect(Unit) { nav.popBackStack() }
             } else {
-                LivePlayerTvScreen(container.player, container.playerSettings, liveVm, row, onBack = { nav.popBackStack() })
+                LivePlayerTvScreen(container.player, container.playerSettings, liveVm, row, container.nowEpochSeconds, onBack = { nav.popBackStack() })
             }
         }
         composable(Routes.PLAYLISTS) {

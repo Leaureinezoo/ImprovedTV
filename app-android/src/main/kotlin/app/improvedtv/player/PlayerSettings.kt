@@ -20,6 +20,7 @@ data class PlayerPrefs(
     val previewEnabled: Boolean = true,
     val frameRateMatching: Boolean = true,
     val liveFormat: OutputFormat = OutputFormat.TS,
+    val aspect: AspectMode = AspectMode.FIT,
 )
 
 /** Stockés dans la table Setting ; lus une fois en arrière-plan, puis gardés en mémoire. */
@@ -44,6 +45,7 @@ class PlayerSettings(private val db: ImprovedTVDatabase, private val scope: Coro
             previewEnabled = get(PREVIEW)?.toBooleanStrictOrNull() ?: defaults.previewEnabled,
             frameRateMatching = get(MATCHING)?.toBooleanStrictOrNull() ?: defaults.frameRateMatching,
             liveFormat = get(LIVE_FORMAT)?.let { v -> OutputFormat.entries.firstOrNull { it.name == v } } ?: defaults.liveFormat,
+            aspect = get(ASPECT)?.let { v -> AspectMode.entries.firstOrNull { it.name == v } } ?: defaults.aspect,
         )
     }
 
@@ -52,11 +54,13 @@ class PlayerSettings(private val db: ImprovedTVDatabase, private val scope: Coro
         q.putSetting(PREVIEW, prefs.previewEnabled.toString())
         q.putSetting(MATCHING, prefs.frameRateMatching.toString())
         q.putSetting(LIVE_FORMAT, prefs.liveFormat.name)
+        q.putSetting(ASPECT, prefs.aspect.name)
     }
 
     private companion object {
         const val PREVIEW = "player.preview"
         const val MATCHING = "player.frameRateMatching"
         const val LIVE_FORMAT = "player.liveFormat"
+        const val ASPECT = "player.aspect"
     }
 }

@@ -7,7 +7,10 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Movie
@@ -54,4 +57,7 @@ object AppIcons {
     val Show = Icons.Rounded.Visibility
     val Hide = Icons.Rounded.VisibilityOff
     val Warning = Icons.Rounded.Warning
+    val Close = Icons.Rounded.Close
+    val Expand = Icons.Rounded.ExpandMore
+    val Info = Icons.Rounded.Info
 }

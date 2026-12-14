@@ -24,6 +24,10 @@ private class FakeEngine : PlaybackEngine {
     override fun detach(surface: android.view.SurfaceView?) {}
     override fun estimatedFps(): Float? = null
     override val techInfo = kotlinx.coroutines.flow.MutableStateFlow(TechInfo())
+    override val videoAspect = kotlinx.coroutines.flow.MutableStateFlow<Float?>(null)
+    override val tracks = kotlinx.coroutines.flow.MutableStateFlow<Map<TrackKind, List<TrackOption>>>(emptyMap())
+    val selections = mutableListOf<Pair<TrackKind, String?>>()
+    override fun selectTrack(kind: TrackKind, id: String?) { selections += kind to id }
     fun firstFrame() = listener!!.onFirstFrame()
     fun fail(code: String = "ERROR_CODE_IO_NETWORK_CONNECTION_FAILED") = listener!!.onError(code)
 }
@@ -122,5 +126,13 @@ class PlayerControllerTest {
         assertNull(controller.nowPlaying.value)
         controller.play(tf1)
         assertEquals(2, engine.loads.size)
+    }
+
+    @Test
+    fun trackChoiceGoesToEngine() {
+        controller.play(tf1)
+        controller.selectTrack(TrackKind.AUDIO, "1:0")
+        controller.selectTrack(TrackKind.TEXT, null)
+        assertEquals(listOf(TrackKind.AUDIO to "1:0", TrackKind.TEXT to null), engine.selections)
     }
 }

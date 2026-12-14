@@ -78,5 +78,6 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.compose.ui.test.junit4)
     androidTestImplementation(libs.kotlin.test.junit)
+    androidTestImplementation(libs.ktor.client.mock)
     debugImplementation(libs.compose.ui.test.manifest)
 }

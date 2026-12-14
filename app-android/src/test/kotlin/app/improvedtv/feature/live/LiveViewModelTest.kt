@@ -89,4 +89,35 @@ class LiveViewModelTest {
         val vm = LiveViewModel(c)
         assertEquals(listOf("Événements"), vm.toSortCategories.first { it.isNotEmpty() }.map { it.name })
     }
+
+    @Test
+    fun zapGoesToNeighbourInSelectedCategory() = runTest {
+        app.loadedPlaylist()
+        val vm = LiveViewModel(c)
+        vm.selected.first { it is LiveCategory.Normal }
+        assertEquals(12L, vm.zap(fromItemId = 10, forward = true)?.item?.id)
+        assertEquals(12L, vm.zap(fromItemId = 10, forward = false)?.item?.id) // deux chaînes : la précédente de la première est la dernière
+        assertEquals(DisplayName("France 2", "HD"), vm.zap(fromItemId = 10, forward = true)?.name)
+    }
+
+    @Test
+    fun playbackUsesTsByDefaultWithCleanTitle() = runTest {
+        app.loadedPlaylist()
+        val vm = LiveViewModel(c)
+        vm.selected.first { it is LiveCategory.Normal }
+        val row = vm.channels.asSnapshot().first()
+        val playing = vm.nowPlaying(row)!!
+        assertEquals("TF1", playing.title)
+        assertEquals("http://d.tld/live/moi/secret/10.ts", playing.url)
+    }
+
+    @Test
+    fun decidingAToSortCategoryShowsIt() = runTest {
+        app.loadedPlaylist()
+        val vm = LiveViewModel(c)
+        vm.toSortCategories.first { it.isNotEmpty() }
+        vm.decide("3", visible = true)
+        val categories = vm.categories.first { list -> list.none { it is LiveCategory.ToSort } }
+        assertEquals(listOf("FR | Généraliste", "Événements"), names(categories))
+    }
 }

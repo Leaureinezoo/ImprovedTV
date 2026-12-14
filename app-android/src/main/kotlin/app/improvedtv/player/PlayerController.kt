@@ -43,6 +43,11 @@ class PlayerController(
     /** Infos techniques du flux en cours (crée le lecteur s'il ne l'est pas encore). */
     val techInfo: StateFlow<TechInfo> get() = engine.techInfo
 
+    val videoAspect: StateFlow<Float?> get() = engine.videoAspect
+    val tracks: StateFlow<Map<TrackKind, List<TrackOption>>> get() = engine.tracks
+
+    fun selectTrack(kind: TrackKind, id: String?) = engine.selectTrack(kind, id)
+
     private val _contentFps = MutableStateFlow<Float?>(null)
     val contentFps: StateFlow<Float?> = _contentFps.asStateFlow()
 

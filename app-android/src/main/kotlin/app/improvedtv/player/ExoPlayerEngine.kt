@@ -12,7 +12,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.ExoPlayer
@@ -22,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.util.Locale
 
 /** Lecteur ExoPlayer (Media3) de l'app, sur SurfaceView (indispensable au HDR), avec les mesures de la sonde. */
 class ExoPlayerEngine(context: Context) : PlaybackEngine {
@@ -33,6 +36,12 @@ class ExoPlayerEngine(context: Context) : PlaybackEngine {
 
     private val _techInfo = MutableStateFlow(TechInfo())
     override val techInfo: StateFlow<TechInfo> = _techInfo.asStateFlow()
+
+    private val _videoAspect = MutableStateFlow<Float?>(null)
+    override val videoAspect: StateFlow<Float?> = _videoAspect.asStateFlow()
+
+    private val _tracks = MutableStateFlow<Map<TrackKind, List<TrackOption>>>(emptyMap())
+    override val tracks: StateFlow<Map<TrackKind, List<TrackOption>>> = _tracks.asStateFlow()
 
     val player: ExoPlayer = ExoPlayer.Builder(context)
         .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
@@ -48,6 +57,8 @@ class ExoPlayerEngine(context: Context) : PlaybackEngine {
     override fun load(url: String) {
         estimator.reset()
         declaredFps = null
+        _videoAspect.value = null
+        _tracks.value = emptyMap()
         _techInfo.value = TechInfo()
         loadStartedAt = SystemClock.elapsedRealtime()
         player.setMediaItem(MediaItem.fromUri(url))
@@ -67,6 +78,19 @@ class ExoPlayerEngine(context: Context) : PlaybackEngine {
 
     override fun estimatedFps(): Float? = declaredFps ?: estimator.estimate()
 
+    override fun selectTrack(kind: TrackKind, id: String?) {
+        val type = kind.mediaType()
+        val builder = player.trackSelectionParameters.buildUpon()
+        if (id == null) {
+            if (kind == TrackKind.TEXT) builder.setTrackTypeDisabled(type, true) else builder.clearOverridesOfType(type)
+        } else {
+            val (groupIndex, trackIndex) = id.split(':').map(String::toInt)
+            val group = player.currentTracks.groups.getOrNull(groupIndex) ?: return
+            builder.setTrackTypeDisabled(type, false).setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, trackIndex))
+        }
+        player.trackSelectionParameters = builder.build()
+    }
+
     private fun playerListener() = object : Player.Listener {
         override fun onRenderedFirstFrame() {
             _techInfo.update { it.copy(timeToFirstFrameMs = SystemClock.elapsedRealtime() - loadStartedAt) }
@@ -82,7 +106,14 @@ class ExoPlayerEngine(context: Context) : PlaybackEngine {
             if (playbackState == Player.STATE_ENDED) listener?.onError("STREAM_ENDED")
         }
 
+        override fun onVideoSizeChanged(videoSize: VideoSize) {
+            if (videoSize.width > 0 && videoSize.height > 0) {
+                _videoAspect.value = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+            }
+        }
+
         override fun onTracksChanged(tracks: Tracks) {
+            _tracks.value = TrackKind.entries.associateWith { kind -> trackOptions(tracks, kind) }
             val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
             listener?.onAudioSupport(
                 hasAudio = audio.isNotEmpty(),
@@ -135,6 +166,42 @@ class ExoPlayerEngine(context: Context) : PlaybackEngine {
     }
 
     private companion object {
+        fun TrackKind.mediaType() = when (this) {
+            TrackKind.AUDIO -> C.TRACK_TYPE_AUDIO
+            TrackKind.TEXT -> C.TRACK_TYPE_TEXT
+        }
+
+        fun trackOptions(tracks: Tracks, kind: TrackKind): List<TrackOption> =
+            tracks.groups.withIndex().filter { it.value.type == kind.mediaType() }.flatMap { (groupIndex, group) ->
+                (0 until group.length).map { i ->
+                    TrackOption("$groupIndex:$i", trackLabel(group.getTrackFormat(i), kind), group.isTrackSelected(i), group.isTrackSupported(i))
+                }
+            }
+
+        /** « Français · 5.1 · Dolby Digital Plus » : langue en français, canaux et format pour l'audio. */
+        fun trackLabel(format: Format, kind: TrackKind): String {
+            val language = format.language?.takeIf { it != "und" && it.isNotBlank() }
+                ?.let { Locale.forLanguageTag(it).getDisplayLanguage(Locale.FRENCH).replaceFirstChar(Char::titlecase) }
+            val parts = mutableListOf<String>()
+            parts += format.label ?: language ?: "Piste inconnue"
+            if (format.label != null && language != null && language !in format.label!!) parts += language
+            if (kind == TrackKind.AUDIO) {
+                when (format.channelCount) {
+                    1 -> parts += "mono"
+                    2 -> parts += "stéréo"
+                    6 -> parts += "5.1"
+                    8 -> parts += "7.1"
+                }
+                when (format.sampleMimeType) {
+                    MimeTypes.AUDIO_AC3 -> parts += "Dolby Digital"
+                    MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_E_AC3_JOC -> parts += "Dolby Digital Plus"
+                    MimeTypes.AUDIO_AC4 -> parts += "Dolby AC-4"
+                    MimeTypes.AUDIO_DTS, MimeTypes.AUDIO_DTS_HD -> parts += "DTS"
+                }
+            }
+            return parts.joinToString(" · ")
+        }
+
         fun describeAudioTracks(tracks: Tracks): String = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
             .flatMap { group ->
                 (0 until group.length).map { i ->

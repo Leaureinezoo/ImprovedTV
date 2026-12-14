@@ -1,0 +1,79 @@
+package app.improvedtv
+
+import android.view.SurfaceView
+import androidx.test.platform.app.InstrumentationRegistry
+import app.improvedtv.core.db.DriverFactory
+import app.improvedtv.core.db.createDatabase
+import app.improvedtv.core.secret.InMemorySecretStore
+import app.improvedtv.core.xtream.XtreamClient
+import app.improvedtv.core.xtream.XtreamServer
+import app.improvedtv.player.PlaybackEngine
+import app.improvedtv.player.TechInfo
+import app.improvedtv.player.TrackKind
+import app.improvedtv.player.TrackOption
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.io.files.Path
+import java.util.Collections
+
+internal const val DEVICE_NOW = 1_797_190_200L
+
+/** Lecteur simulé sur appareil : retient les flux ouverts, sans réseau ni décodage. */
+internal class RecordingEngine : PlaybackEngine {
+    val loads: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    override var listener: PlaybackEngine.Listener? = null
+    override val techInfo = MutableStateFlow(TechInfo())
+    override val videoAspect = MutableStateFlow<Float?>(16f / 9f)
+    override val tracks = MutableStateFlow<Map<TrackKind, List<TrackOption>>>(emptyMap())
+    override fun load(url: String) { loads += url }
+    override fun play() {}
+    override fun pause() {}
+    override fun stop() {}
+    override fun attach(surface: SurfaceView?) {}
+    override fun detach(surface: SurfaceView?) {}
+    override fun estimatedFps(): Float? = null
+    override fun selectTrack(kind: TrackKind, id: String?) {}
+}
+
+/** Conteneur sur une base de test dédiée (jamais celle de l'app), fournisseur simulé, lecteur simulé. */
+internal class DeviceTestApp(dbName: String) {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val engine = RecordingEngine()
+    private val bodies = mapOf(
+        "auth" to """{"user_info":{"auth":1,"status":"Active"}}""",
+        "get_live_categories" to """[{"category_id":"1","category_name":"FR | Généraliste"}]""",
+        "get_live_streams" to """[{"stream_id":10,"name":"FR| TF1 FHD","category_id":"1","epg_channel_id":"tf1.fr"},
+            {"stream_id":12,"name":"FR| France 2 HD","category_id":"1","epg_channel_id":"france2.fr"}]""",
+        "xmltv" to """<tv><programme start="20261213190000 +0000" stop="20261213201500 +0000" channel="tf1.fr"><title>Le JT</title></programme></tv>""",
+    )
+
+    init {
+        context.deleteDatabase(dbName)
+    }
+
+    val container = AppContainer(
+        db = createDatabase(DriverFactory(context, dbName)),
+        secrets = InMemorySecretStore(),
+        cacheDir = Path(context.cacheDir.path),
+        clientFor = { creds ->
+            XtreamClient(creds, HttpClient(MockEngine { request ->
+                val key = if (request.url.encodedPath.endsWith("/xmltv.php")) "xmltv" else request.url.parameters["action"] ?: "auth"
+                respond((bodies[key] ?: "[]").encodeToByteArray(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+            }))
+        },
+        nowEpochSeconds = { DEVICE_NOW },
+        engineFactory = { engine },
+    )
+
+    suspend fun load(): Long {
+        val id = container.playlists.add("P", XtreamServer("http://d.tld"), "moi", "secret")
+        container.sync.refreshAll(id)
+        container.reloadPlaylists()
+        return id
+    }
+}

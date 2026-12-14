@@ -4,36 +4,119 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
 import app.improvedtv.AppContainer
-import app.improvedtv.R
+import app.improvedtv.feature.live.ChannelRow
+import app.improvedtv.feature.live.LiveViewModel
+import app.improvedtv.feature.live.phone.LivePhoneScreen
 import app.improvedtv.feature.playlist.AddPlaylistScreen
 import app.improvedtv.feature.playlist.AddPlaylistViewModel
-import androidx.lifecycle.viewmodel.compose.viewModel
+import app.improvedtv.feature.playlist.AddStatus
+import app.improvedtv.feature.playlist.PlaylistsScreen
+import app.improvedtv.feature.playlist.PlaylistsViewModel
+import app.improvedtv.player.phone.LivePlayerPhoneScreen
 import app.improvedtv.ui.theme.ImprovedTvTheme
 import app.improvedtv.ui.theme.ImprovedTvTvTheme
 import app.improvedtv.ui.theme.NuitBleutee
+import kotlinx.coroutines.launch
 
 /** Racine de l'interface : premier lancement tant qu'aucune playlist n'est active, sinon le direct. */
 @Composable
 fun Root(container: AppContainer, television: Boolean) {
     val theme: @Composable (@Composable () -> Unit) -> Unit = if (television) { c -> ImprovedTvTvTheme(c) } else { c -> ImprovedTvTheme(c) }
     theme {
-        Box(Modifier.fillMaxSize().background(NuitBleutee.Background).safeDrawingPadding()) {
+        Box(Modifier.fillMaxSize().background(NuitBleutee.Background)) {
             val playlists by container.playlistsState.collectAsStateWithLifecycle()
             val loaded = playlists ?: return@Box // lecture en cours : fond seul, sans clignotement
             if (loaded.none { it.isActive }) {
-                AddPlaylistScreen(viewModel { AddPlaylistViewModel(container) })
+                Box(Modifier.safeDrawingPadding()) { AddPlaylistScreen(viewModel { AddPlaylistViewModel(container) }) }
             } else {
-                Text(stringResource(R.string.app_name), Modifier.align(Alignment.Center))
+                PhoneRoot(container)
             }
         }
     }
+}
+
+private object Routes {
+    const val LIVE = "live"
+    const val PLAYER = "player"
+    const val PLAYLISTS = "playlists"
+    const val ADD_PLAYLIST = "addPlaylist"
+}
+
+@Composable
+private fun PhoneRoot(container: AppContainer) {
+    val nav = rememberNavController()
+    val liveVm = viewModel { LiveViewModel(container) }
+    var playing by remember { mutableStateOf<ChannelRow?>(null) }
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+
+    NavHost(nav, startDestination = Routes.LIVE) {
+        composable(Routes.LIVE) {
+            Box(Modifier.safeDrawingPadding()) {
+                LivePhoneScreen(
+                    vm = liveVm,
+                    syncState = container.sync.state,
+                    nowEpochSeconds = container.nowEpochSeconds,
+                    onPlay = { row ->
+                        scope.launch {
+                            val item = liveVm.nowPlaying(row)
+                            if (item == null) {
+                                snackbar.showSnackbar("Mot de passe introuvable : ressaisis-le dans Réglages > Playlists.")
+                            } else {
+                                container.player.play(item)
+                                playing = row
+                                nav.navigate(Routes.PLAYER)
+                            }
+                        }
+                    },
+                    onRefresh = {
+                        container.playlistsState.value?.firstOrNull { it.isActive }?.let { active ->
+                            container.appScope.launch { container.sync.refreshAll(active.id) }
+                        }
+                    },
+                    onOpenSettings = { nav.navigate(Routes.PLAYLISTS) },
+                )
+            }
+        }
+        composable(Routes.PLAYER) {
+            val row = playing
+            if (row == null) {
+                LaunchedEffect(Unit) { nav.popBackStack() }
+            } else {
+                LivePlayerPhoneScreen(container.player, container.playerSettings, liveVm, row, onBack = {
+                    container.player.stop()
+                    nav.popBackStack()
+                })
+            }
+        }
+        composable(Routes.PLAYLISTS) {
+            Box(Modifier.safeDrawingPadding()) {
+                PlaylistsScreen(viewModel { PlaylistsViewModel(container) }, onAdd = { nav.navigate(Routes.ADD_PLAYLIST) }, onBack = { nav.popBackStack() })
+            }
+        }
+        composable(Routes.ADD_PLAYLIST) {
+            val vm = viewModel { AddPlaylistViewModel(container) }
+            val status by vm.status.collectAsStateWithLifecycle()
+            LaunchedEffect(status) { if (status == AddStatus.Ready) nav.popBackStack(Routes.LIVE, inclusive = false) }
+            Box(Modifier.safeDrawingPadding()) { AddPlaylistScreen(vm, onBack = { nav.popBackStack() }) }
+        }
+    }
+    Box(Modifier.fillMaxSize().safeDrawingPadding()) { SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)) }
 }

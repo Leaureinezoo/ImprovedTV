@@ -1,0 +1,59 @@
+package app.improvedtv.feature.live.phone
+
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.improvedtv.DeviceTestApp
+import app.improvedtv.ui.Root
+import kotlinx.coroutines.runBlocking
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import kotlin.test.assertTrue
+
+/** Direct sur téléphone, version B : base de test dédiée, fournisseur et lecteur simulés. */
+@RunWith(AndroidJUnit4::class)
+class LivePhoneScreenTest {
+    @get:Rule val compose = createComposeRule()
+    private val app = DeviceTestApp("live-phone-test.db")
+
+    private fun show() {
+        runBlocking { app.load() }
+        compose.setContent { Root(app.container, television = false) }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTextExists("TF1") }
+    }
+
+    private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onAllNodesWithTextExists(text: String) =
+        onAllNodes(androidx.compose.ui.test.hasText(text)).fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun rowShowsCleanNameBadgeAndNow() {
+        show()
+        compose.onNodeWithText("TF1").assertExists()
+        compose.onNodeWithText("FHD").assertExists()
+        compose.onNodeWithText("Le JT").assertExists()
+    }
+
+    @Test
+    fun tapOpensFullscreenOnThatChannel() {
+        show()
+        compose.onNodeWithText("TF1").performClick()
+        compose.waitUntil(5_000) { app.engine.loads.isNotEmpty() }
+        compose.onNodeWithTag("livePlayer").assertExists()
+        assertTrue(app.engine.loads.single().endsWith("/10.ts"))
+    }
+
+    @Test
+    fun swipeUpZapsToNextChannel() {
+        show()
+        compose.onNodeWithText("TF1").performClick()
+        compose.waitUntil(5_000) { app.engine.loads.isNotEmpty() }
+        compose.onNodeWithTag("livePlayer").performTouchInput { swipeUp() }
+        compose.waitUntil(5_000) { app.engine.loads.size == 2 }
+        assertTrue(app.engine.loads.last().endsWith("/12.ts"))
+    }
+}

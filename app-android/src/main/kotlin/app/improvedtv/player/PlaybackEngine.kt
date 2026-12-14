@@ -3,6 +3,11 @@ package app.improvedtv.player
 import android.view.SurfaceView
 import kotlinx.coroutines.flow.StateFlow
 
+enum class TrackKind { AUDIO, TEXT }
+
+/** Piste proposée dans les choix « Audio » et « Sous-titres ». [id] : « groupe:piste » dans les pistes en cours. */
+data class TrackOption(val id: String, val label: String, val selected: Boolean, val supported: Boolean)
+
 /**
  * Ce dont [PlayerController] a besoin du lecteur : ouvrir un flux, changer de surface sans le rouvrir, et être prévenu
  * de la première image, des erreurs et des pistes audio. ExoPlayer en production ([ExoPlayerEngine]), simulé en test.
@@ -30,4 +35,12 @@ interface PlaybackEngine {
     fun estimatedFps(): Float?
 
     val techInfo: StateFlow<TechInfo>
+
+    /** Proportion largeur / hauteur de l'image (pixels non carrés compris), null tant qu'elle est inconnue. */
+    val videoAspect: StateFlow<Float?>
+
+    val tracks: StateFlow<Map<TrackKind, List<TrackOption>>>
+
+    /** [id] null : sous-titres désactivés (ou retour au choix automatique pour l'audio). */
+    fun selectTrack(kind: TrackKind, id: String?)
 }

@@ -11,6 +11,9 @@ import app.improvedtv.core.catalog.CatalogKind
 import app.improvedtv.core.catalog.CategoryView
 import app.improvedtv.core.catalog.DisplayNames
 import app.improvedtv.core.catalog.ItemRow
+import app.improvedtv.core.catalog.Zapper
+import app.improvedtv.core.xtream.StreamUrls
+import app.improvedtv.player.NowPlaying
 import app.improvedtv.core.epg.EpgIds
 import app.improvedtv.core.language.LanguageRules
 import kotlinx.coroutines.Dispatchers
@@ -56,13 +59,13 @@ class LiveViewModel(private val c: AppContainer) : ViewModel() {
         val rules: LanguageRules,
     )
 
-    private val favoritesVersion = MutableStateFlow(0)
+    private val dataVersion = MutableStateFlow(0)
     private val chosen = MutableStateFlow<LiveCategory?>(null)
 
     private val snapshot: StateFlow<Snapshot?> = combine(
         c.playlistsState.map { list -> list?.firstOrNull { it.isActive }?.id }.distinctUntilChanged(),
         c.sync.state,
-        favoritesVersion,
+        dataVersion,
     ) { id, _, _ -> id }
         .mapLatest { id -> id?.let { withContext(Dispatchers.IO) { load(it) } } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -117,9 +120,50 @@ class LiveViewModel(private val c: AppContainer) : ViewModel() {
                 val isFavorite = itemId in c.userData.favorites(id, CatalogKind.LIVE)
                 c.userData.setFavorite(id, CatalogKind.LIVE, itemId, !isFavorite)
             }
-            favoritesVersion.value++
+            dataVersion.value++
             currentSource?.invalidate()
         }
+    }
+
+    /** Montrer ou cacher une catégorie (entrée « À trier ») ; elle quitte « À trier » aussitôt. */
+    fun decide(categoryId: String, visible: Boolean) {
+        val id = snapshot.value?.playlistId ?: return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { c.filter.decide(id, CatalogKind.LIVE, categoryId, visible) }
+            dataVersion.value++
+        }
+    }
+
+    /** Chaîne voisine dans la catégorie choisie (zapping), avec son nom nettoyé et son programme en cours. */
+    suspend fun zap(fromItemId: Long, forward: Boolean): ChannelRow? = withContext(Dispatchers.IO) {
+        val snap = snapshot.value ?: return@withContext null
+        val category = selected.value ?: return@withContext null
+        val generation = snap.generation ?: return@withContext null
+        val ids = zapIds(snap, category, generation)
+        val target = (if (forward) Zapper.next(ids, fromItemId) else Zapper.previous(ids, fromItemId)) ?: return@withContext null
+        rows(snap, c.catalogStore.itemsByIds(snap.playlistId, CatalogKind.LIVE, listOf(target))).firstOrNull()
+    }
+
+    /** Ce qu'il faut ouvrir pour [row] : flux TS par défaut (réglable), titre nettoyé. Null si le mot de passe a disparu. */
+    suspend fun nowPlaying(row: ChannelRow): NowPlaying? = withContext(Dispatchers.IO) {
+        val id = snapshot.value?.playlistId ?: return@withContext null
+        val credentials = c.playlists.credentials(id) ?: return@withContext null
+        NowPlaying(row.item.id, row.name.title, StreamUrls.live(credentials, row.item.id, c.playerSettings.prefs.value.liveFormat))
+    }
+
+    private var zapCache: Pair<String, List<Long>>? = null
+
+    private fun zapIds(snap: Snapshot, category: LiveCategory, generation: Long): List<Long> {
+        val cacheKey = "${snap.playlistId}/$generation/${key(category)}"
+        zapCache?.takeIf { it.first == cacheKey }?.let { return it.second }
+        val ids = when (category) {
+            LiveCategory.Favorites -> c.userData.favorites(snap.playlistId, CatalogKind.LIVE)
+            is LiveCategory.Normal ->
+                c.catalogStore.items(snap.playlistId, CatalogKind.LIVE, category.view.id, 0, Int.MAX_VALUE.toLong(), generation).map { it.id }
+            is LiveCategory.ToSort -> emptyList()
+        }
+        if (category !is LiveCategory.Favorites) zapCache = cacheKey to ids
+        return ids
     }
 
     private fun load(playlistId: Long): Snapshot {

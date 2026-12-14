@@ -8,6 +8,7 @@ import app.improvedtv.core.xtream.XtreamClient
 import app.improvedtv.core.xtream.XtreamException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -17,10 +18,26 @@ import kotlin.time.TimeSource
 
 data class SyncReport(val kind: CatalogKind, val categoryCount: Int, val itemCount: Int, val durationMs: Long)
 
+/** Avancement d'un rechargement, sorte par sorte (écran de progression, indicateur discret). */
+sealed interface SyncProgress {
+    data class Started(val kind: CatalogKind) : SyncProgress
+    data class Done(val report: SyncReport) : SyncProgress
+
+    /** [reason] ne contient jamais d'identifiants (les erreurs Xtream sont déjà masquées). */
+    data class Failed(val kind: CatalogKind, val reason: String) : SyncProgress
+}
+
+/** Au moins une sorte a échoué ; les sortes de [reports] ont, elles, bien été rechargées et validées. */
+class CatalogSyncException(
+    val reports: List<SyncReport>,
+    val failures: Map<CatalogKind, String>,
+) : Exception("Échec du rechargement : " + failures.entries.joinToString { (kind, reason) -> "${kind.name} ($reason)" })
+
 /**
  * Recharge le catalogue d'une playlist depuis Xtream. Les listes sont lues en flux et écrites par lots
  * dans une nouvelle génération ; l'ancienne reste lisible jusqu'à la bascule. En cas d'échec d'une sorte,
- * sa génération en cours est effacée, l'ancien contenu est conservé, et l'erreur est relevée.
+ * sa génération en cours est effacée et l'ancien contenu conservé ; les sortes suivantes sont quand même rechargées,
+ * puis une [CatalogSyncException] récapitule les échecs. Une erreur grave de la JVM (mémoire épuisée…) arrête tout.
  * Un seul rechargement à la fois (rechargement automatique au lancement + bouton « Recharger ») : les appels
  * suivants attendent leur tour. Une liste vide ne remplace pas un catalogue qui avait du contenu.
  */
@@ -35,10 +52,28 @@ class CatalogSync(
         playlistId: Long,
         client: XtreamClient,
         kinds: Set<CatalogKind> = CatalogKind.entries.toSet(),
+        onProgress: (SyncProgress) -> Unit = {},
     ): List<SyncReport> = lock.withLock {
-        withContext(Dispatchers.Default) {
+        withContext(Dispatchers.IO) {
             val rules = settings.rules()
-            kinds.sortedBy { it.ordinal }.map { kind -> refreshKind(playlistId, client, kind, rules) }
+            val reports = mutableListOf<SyncReport>()
+            val failures = linkedMapOf<CatalogKind, String>()
+            for (kind in kinds.sortedBy { it.ordinal }) {
+                onProgress(SyncProgress.Started(kind))
+                try {
+                    val report = refreshKind(playlistId, client, kind, rules)
+                    reports += report
+                    onProgress(SyncProgress.Done(report))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val reason = (e as? XtreamException)?.reason ?: e.message ?: e::class.simpleName ?: "erreur"
+                    failures[kind] = reason
+                    onProgress(SyncProgress.Failed(kind, reason))
+                }
+            }
+            if (failures.isNotEmpty()) throw CatalogSyncException(reports, failures)
+            reports
         }
     }
 

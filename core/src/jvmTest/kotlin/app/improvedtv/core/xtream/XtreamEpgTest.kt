@@ -52,4 +52,12 @@ class XtreamEpgTest {
         assertFalse("moi" in e.reason)
         assertFalse(SystemFileSystem.exists(target))
     }
+
+    /** Phase 1c : une erreur grave de la JVM (mémoire épuisée…) n'est pas maquillée en erreur réseau. */
+    @Test
+    fun outOfMemoryIsNotConverted() = runTest {
+        val failing = XtreamClient(CREDS, HttpClient(MockEngine { throw OutOfMemoryError("test") }))
+        assertFailsWith<OutOfMemoryError> { failing.downloadXmltv(target) }
+        assertFailsWith<OutOfMemoryError> { failing.liveCategories() }
+    }
 }

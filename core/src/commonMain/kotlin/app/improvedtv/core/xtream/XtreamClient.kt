@@ -223,7 +223,7 @@ class XtreamClient(
         } catch (e: Throwable) {
             fileSystem.delete(target, mustExist = false)
             when (e) {
-                is CancellationException, is XtreamException -> throw e
+                is CancellationException, is XtreamException, is Error -> throw e
                 else -> throw XtreamException(redact(e.message ?: e::class.simpleName ?: "erreur réseau"))
             }
         }
@@ -293,6 +293,8 @@ class XtreamClient(
             throw e
         } catch (e: XtreamException) {
             throw e
+        } catch (e: Error) {
+            throw e // mémoire épuisée… : pas une erreur réseau, on ne la maquille pas
         } catch (e: Throwable) {
             throw XtreamException(redact(e.message ?: e::class.simpleName ?: "erreur réseau"))
         }

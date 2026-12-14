@@ -1,7 +1,6 @@
 package app.improvedtv.core.catalog
 
 import app.improvedtv.core.language.LanguageSettings
-import app.improvedtv.core.xtream.XtreamException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -30,7 +29,7 @@ class CatalogSyncTest {
     @Test
     fun failedRefreshKeepsPreviousCatalog() = runTest {
         sync.refresh(p, xtreamResponding(OK_CATALOG))
-        assertFailsWith<XtreamException> { sync.refresh(p, xtreamResponding(OK_CATALOG + ("get_vod_streams" to "<html/>"))) }
+        assertFailsWith<CatalogSyncException> { sync.refresh(p, xtreamResponding(OK_CATALOG + ("get_vod_streams" to "<html/>"))) }
         assertEquals(2, store.state(p, CatalogKind.MOVIE)!!.itemCount)
         assertEquals(2, store.items(p, CatalogKind.MOVIE, "3", 0, 10).size)
         assertEquals(0, t.count("SELECT COUNT(*) FROM CatalogItem WHERE kind = 'MOVIE' AND generation = 2"))
@@ -83,7 +82,7 @@ class CatalogSyncTest {
     @Test
     fun emptyListKeepsPreviousCatalog() = runTest {
         sync.refresh(p, xtreamResponding(OK_CATALOG))
-        assertFailsWith<XtreamException> { sync.refresh(p, xtreamResponding(OK_CATALOG + ("get_live_streams" to "[]"))) }
+        assertFailsWith<CatalogSyncException> { sync.refresh(p, xtreamResponding(OK_CATALOG + ("get_live_streams" to "[]"))) }
         assertEquals(2, store.state(p, CatalogKind.LIVE)!!.itemCount)
         assertEquals(1, store.items(p, CatalogKind.LIVE, "1", 0, 10).size)
     }
@@ -92,5 +91,39 @@ class CatalogSyncTest {
     fun emptyListAcceptedOnFirstSync() = runTest {
         sync.refresh(p, xtreamResponding(OK_CATALOG + ("get_series" to "[]")))
         assertEquals(0, store.state(p, CatalogKind.SERIES)!!.itemCount)
+    }
+
+    /** Phase 1c : l'échec d'une sorte n'empêche pas de recharger les suivantes ; l'erreur est relevée à la fin. */
+    @Test
+    fun failureOfOneKindDoesNotStopTheOthers() = runTest {
+        sync.refresh(p, xtreamResponding(OK_CATALOG))
+        val e = assertFailsWith<CatalogSyncException> {
+            sync.refresh(
+                p,
+                xtreamResponding(
+                    OK_CATALOG + ("get_vod_streams" to "<html/>") +
+                        ("get_series" to """[{"series_id":31,"name":"Nouvelle","category_id":"4"}]"""),
+                ),
+            )
+        }
+        assertEquals(setOf(CatalogKind.LIVE, CatalogKind.SERIES), e.reports.map { it.kind }.toSet())
+        assertEquals(setOf(CatalogKind.MOVIE), e.failures.keys)
+        assertEquals(listOf(31L), store.items(p, CatalogKind.SERIES, "4", 0, 10).map { it.id }) // séries rechargées malgré l'échec des films
+    }
+
+    @Test
+    fun progressEventsInOrder() = runTest {
+        val events = mutableListOf<SyncProgress>()
+        sync.refresh(p, xtreamResponding(OK_CATALOG), setOf(CatalogKind.LIVE, CatalogKind.MOVIE)) { events += it }
+        assertEquals(
+            listOf("Started LIVE", "Done LIVE", "Started MOVIE", "Done MOVIE"),
+            events.map { e ->
+                when (e) {
+                    is SyncProgress.Started -> "Started ${e.kind}"
+                    is SyncProgress.Done -> "Done ${e.report.kind}"
+                    is SyncProgress.Failed -> "Failed ${e.kind}"
+                }
+            },
+        )
     }
 }

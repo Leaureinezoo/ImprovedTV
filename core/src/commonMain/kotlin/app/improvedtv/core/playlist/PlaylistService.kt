@@ -18,9 +18,19 @@ class PlaylistService(
     private val userData: UserDataStore,
     private val epgStore: EpgStore,
 ) {
+    /** Si le trousseau refuse le mot de passe, la playlist n'est pas gardée (elle serait inutilisable) et l'erreur est relevée. */
     fun add(name: String, server: XtreamServer, username: String, password: String): Long {
         val id = repo.add(name, server, username)
-        secrets.put(secretKey(id), password)
+        try {
+            secrets.put(secretKey(id), password)
+        } catch (e: Throwable) {
+            try {
+                repo.delete(id)
+            } catch (cleanup: Throwable) {
+                e.addSuppressed(cleanup)
+            }
+            throw e
+        }
         return id
     }
 

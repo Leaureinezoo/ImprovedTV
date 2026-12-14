@@ -40,9 +40,13 @@ class AndroidKeystoreSecretStore(context: Context) : SecretStore {
         prefs.edit().remove(key).commit()
     }
 
-    private fun secretKey(): SecretKey {
+    /**
+     * Verrou commun à toutes les instances : deux premiers usages simultanés généreraient chacun une clé, la seconde
+     * remplaçant la première, et les secrets chiffrés avec la première deviendraient illisibles.
+     */
+    private fun secretKey(): SecretKey = synchronized(KEY_LOCK) {
         val keyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
-        (keyStore.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
+        (keyStore.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return@synchronized it.secretKey }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
         generator.init(
             KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
@@ -51,13 +55,14 @@ class AndroidKeystoreSecretStore(context: Context) : SecretStore {
                 .setKeySize(256)
                 .build(),
         )
-        return generator.generateKey()
+        generator.generateKey()
     }
 
     private fun encode(bytes: ByteArray) = Base64.encodeToString(bytes, Base64.NO_WRAP)
     private fun decode(text: String) = Base64.decode(text, Base64.NO_WRAP)
 
     private companion object {
+        val KEY_LOCK = Any()
         const val PREFS = "secrets"
         const val KEYSTORE = "AndroidKeyStore"
         const val ALIAS = "improvedtv.secrets"

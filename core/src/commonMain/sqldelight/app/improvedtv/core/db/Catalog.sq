@@ -168,3 +168,10 @@ WHERE i.playlist_id = :playlistId
   AND i.epg_channel_id IS NOT NULL
   AND trim(i.epg_channel_id) <> ''
   AND (d.visible = 1 OR (d.visible IS NULL AND c.language IN :keptLanguages));
+
+-- Playlists disparues dont il reste des données (suppression interrompue) : nettoyées au lancement.
+orphanPlaylistIds:
+SELECT playlist_id FROM CatalogState WHERE playlist_id NOT IN (SELECT id FROM Playlist)
+UNION SELECT playlist_id FROM Category WHERE playlist_id NOT IN (SELECT id FROM Playlist)
+UNION SELECT playlist_id FROM CategoryDecision WHERE playlist_id NOT IN (SELECT id FROM Playlist)
+UNION SELECT playlist_id FROM CatalogItem WHERE playlist_id NOT IN (SELECT id FROM Playlist);

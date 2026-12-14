@@ -8,11 +8,13 @@ import app.improvedtv.core.catalog.items
 import app.improvedtv.core.epg.EpgStore
 import app.improvedtv.core.epg.ProgrammeRow
 import app.improvedtv.core.secret.InMemorySecretStore
+import app.improvedtv.core.secret.SecretStore
 import app.improvedtv.core.userdata.UserDataStore
 import app.improvedtv.core.xtream.XtreamCredentials
 import app.improvedtv.core.xtream.XtreamServer
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -80,5 +82,18 @@ class PlaylistServiceTest {
         service.delete(id)
         assertNull(epg.state(id))
         assertEquals(0, t.count("SELECT COUNT(*) FROM Programme"))
+    }
+
+    /** Phase 1c : si le trousseau refuse le mot de passe, aucune playlist inutilisable ne reste enregistrée. */
+    @Test
+    fun addRollsBackWhenSecretFails() {
+        val failing = object : SecretStore {
+            override fun put(key: String, value: String) = throw IllegalStateException("trousseau")
+            override fun get(key: String): String? = null
+            override fun remove(key: String) {}
+        }
+        val s = PlaylistService(PlaylistRepository(t.db), failing, store, userData, epg)
+        assertFailsWith<IllegalStateException> { s.add("A", srv, "u", "p") }
+        assertTrue(PlaylistRepository(t.db).all().isEmpty())
     }
 }

@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Test
+import java.security.KeyStore
+import java.util.concurrent.CountDownLatch
+import kotlin.concurrent.thread
 import org.junit.runner.RunWith
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -24,5 +27,25 @@ class AndroidKeystoreSecretStoreTest {
         assertEquals("mot-de-passe-très-secret", AndroidKeystoreSecretStore(context).get("test.key"))
         store.remove("test.key")
         assertNull(store.get("test.key"))
+    }
+
+    /** Phase 1c : premiers usages simultanés (plusieurs instances) — une seule clé est créée, tous les secrets restent lisibles. */
+    @Test
+    fun concurrentFirstUseKeepsSecretsReadable() {
+        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry("improvedtv.secrets")
+        val start = CountDownLatch(1)
+        val workers = (0 until 8).map { i ->
+            thread {
+                start.await()
+                AndroidKeystoreSecretStore(context).put("concurrent.$i", "secret-$i")
+            }
+        }
+        start.countDown()
+        workers.forEach { it.join() }
+        val store = AndroidKeystoreSecretStore(context)
+        (0 until 8).forEach { i ->
+            assertEquals("secret-$i", store.get("concurrent.$i"))
+            store.remove("concurrent.$i")
+        }
     }
 }

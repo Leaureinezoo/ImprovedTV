@@ -79,3 +79,8 @@ SELECT id FROM Programme WHERE playlist_id = ? LIMIT ?;
 
 deleteByIds:
 DELETE FROM Programme WHERE id IN ?;
+
+-- Playlists disparues dont il reste un guide (suppression interrompue) : nettoyées au lancement.
+orphanPlaylistIds:
+SELECT playlist_id FROM EpgState WHERE playlist_id NOT IN (SELECT id FROM Playlist)
+UNION SELECT playlist_id FROM Programme WHERE playlist_id NOT IN (SELECT id FROM Playlist);

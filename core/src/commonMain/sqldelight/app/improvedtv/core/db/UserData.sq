@@ -45,3 +45,8 @@ DELETE FROM Favorite WHERE playlist_id = ?;
 
 deleteProgressForPlaylist:
 DELETE FROM Progress WHERE playlist_id = ?;
+
+-- Playlists disparues dont il reste des favoris ou des reprises (suppression interrompue) : nettoyées au lancement.
+orphanPlaylistIds:
+SELECT playlist_id FROM Favorite WHERE playlist_id NOT IN (SELECT id FROM Playlist)
+UNION SELECT playlist_id FROM Progress WHERE playlist_id NOT IN (SELECT id FROM Playlist);

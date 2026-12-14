@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 rootProject.name = "improvedtv"
 include(":core")
 include(":probe-android")
+include(":app-android")

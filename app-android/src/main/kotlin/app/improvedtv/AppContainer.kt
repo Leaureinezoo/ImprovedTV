@@ -1,0 +1,98 @@
+package app.improvedtv
+
+import android.content.Context
+import app.improvedtv.core.catalog.CatalogStore
+import app.improvedtv.core.catalog.CatalogSync
+import app.improvedtv.core.catalog.CategoryFilter
+import app.improvedtv.core.db.DriverFactory
+import app.improvedtv.core.db.ImprovedTVDatabase
+import app.improvedtv.core.db.createDatabase
+import app.improvedtv.core.epg.EpgStore
+import app.improvedtv.core.epg.EpgSync
+import app.improvedtv.core.language.LanguageSettings
+import app.improvedtv.core.playlist.Maintenance
+import app.improvedtv.core.playlist.PlaylistRepository
+import app.improvedtv.core.playlist.PlaylistService
+import app.improvedtv.core.playlist.SavedPlaylist
+import app.improvedtv.core.secret.AndroidKeystoreSecretStore
+import app.improvedtv.core.secret.SecretStore
+import app.improvedtv.core.sync.SyncCoordinator
+import app.improvedtv.core.userdata.UserDataStore
+import app.improvedtv.core.xtream.XtreamClient
+import app.improvedtv.core.xtream.XtreamCredentials
+import app.improvedtv.core.xtream.createHttpClient
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.io.files.Path
+import kotlin.time.Clock
+
+/**
+ * Injection de dépendances manuelle (spec 1c) : une instance par processus, créée par [ImprovedTvApp].
+ * Constructible sans Android (base JDBC, secrets en mémoire) pour les tests des ViewModels.
+ */
+class AppContainer(
+    val db: ImprovedTVDatabase,
+    secrets: SecretStore,
+    val cacheDir: Path,
+    clientFor: ((XtreamCredentials) -> XtreamClient)? = null,
+    val nowEpochSeconds: () -> Long = { Clock.System.now().epochSeconds },
+) {
+    private val http by lazy { createHttpClient() }
+    val clientFor: (XtreamCredentials) -> XtreamClient = clientFor ?: { XtreamClient(it, http) }
+
+    val playlistRepo = PlaylistRepository(db, nowEpochSeconds)
+    val catalogStore = CatalogStore(db)
+    val epgStore = EpgStore(db)
+    val languages = LanguageSettings(db)
+    val filter = CategoryFilter(catalogStore, languages)
+    val userData = UserDataStore(db, nowEpochSeconds)
+    val playlists = PlaylistService(playlistRepo, secrets, catalogStore, userData, epgStore)
+    val sync = SyncCoordinator(
+        playlists,
+        CatalogSync(catalogStore, languages, nowEpochSeconds),
+        EpgSync(db, epgStore, languages, cacheDir, nowEpochSeconds),
+        catalogStore,
+        epgStore,
+        this.clientFor,
+        nowEpochSeconds,
+    )
+
+    /** Travaux qui survivent aux écrans (rechargements, ménage) : jamais sur le fil principal. */
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val _playlistsState = MutableStateFlow<List<SavedPlaylist>?>(null)
+
+    /** Playlists enregistrées ; null tant qu'elles ne sont pas encore lues. */
+    val playlistsState: StateFlow<List<SavedPlaylist>?> = _playlistsState.asStateFlow()
+
+    suspend fun reloadPlaylists() = withContext(Dispatchers.IO) { _playlistsState.value = playlistRepo.all() }
+
+    /** Au lancement : ménage (données orphelines, guides temporaires), puis rechargement des parties périmées. */
+    fun startup(): Job = appScope.launch {
+        try {
+            Maintenance.cleanOrphans(db, cacheDir)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Ménage non bloquant : il sera retenté au prochain lancement.
+        }
+        reloadPlaylists()
+        playlistRepo.active()?.let { sync.refreshIfNeeded(it.id) }
+    }
+
+    companion object {
+        fun create(context: Context): AppContainer = AppContainer(
+            db = createDatabase(DriverFactory(context)),
+            secrets = AndroidKeystoreSecretStore(context),
+            cacheDir = Path(context.cacheDir.path),
+        )
+    }
+}

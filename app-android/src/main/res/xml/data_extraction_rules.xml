@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 et plus : mêmes exclusions que backup_rules.xml, pour la sauvegarde et le transfert d'appareil. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="secrets.xml" />
+        <exclude domain="database" path="improvedtv.db" />
+        <exclude domain="database" path="improvedtv.db-wal" />
+        <exclude domain="database" path="improvedtv.db-shm" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="secrets.xml" />
+        <exclude domain="database" path="improvedtv.db" />
+        <exclude domain="database" path="improvedtv.db-wal" />
+        <exclude domain="database" path="improvedtv.db-shm" />
+    </device-transfer>
+</data-extraction-rules>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 8 à 11. Le mot de passe chiffré n'est jamais sauvegardé (sa clé ne quitte pas l'appareil) ; la base
+     (catalogue de plusieurs dizaines de Mo, au-delà de la limite de sauvegarde) est rechargée depuis le fournisseur. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="secrets.xml" />
+    <exclude domain="database" path="improvedtv.db" />
+    <exclude domain="database" path="improvedtv.db-wal" />
+    <exclude domain="database" path="improvedtv.db-shm" />
+</full-backup-content>

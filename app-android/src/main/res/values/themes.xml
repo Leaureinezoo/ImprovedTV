@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fond sombre dès le lancement : pas d'éclair blanc avant que Compose dessine. -->
+    <style name="Theme.ImprovedTV" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/nuit_fond</item>
+    </style>
+</resources>

@@ -23,6 +23,8 @@ jobs:
         run: ./gradlew :core:jvmTest :core:testAndroidHostTest --console=plain
       - name: Sonde Android
         run: ./gradlew :probe-android:testDebugUnitTest :probe-android:assembleDebug --console=plain
+      - name: App Android
+        run: ./gradlew :app-android:testDebugUnitTest :app-android:assembleDebug :app-android:assembleRelease --console=plain
 
   apple:
     name: Tests iOS et tvOS + XCFramework (macOS)

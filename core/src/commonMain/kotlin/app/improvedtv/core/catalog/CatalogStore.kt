@@ -89,21 +89,30 @@ class CatalogStore(private val db: ImprovedTVDatabase) {
 
     fun items(playlistId: Long, kind: CatalogKind, categoryId: String, offset: Long, limit: Long): List<ItemRow> {
         val generation = state(playlistId, kind)?.generation ?: return emptyList()
-        return q.itemsByCategory(playlistId, kind.name, generation, categoryId, limit, offset).executeAsList().map {
-            ItemRow(
-                id = it.item_id,
-                name = it.name,
-                categoryId = it.category_id,
-                imageUrl = it.image_url,
-                epgChannelId = it.epg_channel_id,
-                hasArchive = it.has_archive == 1L,
-                archiveDays = it.archive_days?.toInt(),
-                containerExtension = it.container_ext,
-                tmdbId = it.tmdb_id,
-                position = it.position.toInt(),
-            )
-        }
+        return items(playlistId, kind, categoryId, offset, limit, generation)
     }
+
+    /**
+     * Page d'une catégorie dans une génération imposée : une liste paginée lit toutes ses pages dans la même génération.
+     * Une fois cette génération remplacée puis nettoyée, la lecture est vide : la liste doit alors être rechargée.
+     */
+    fun items(playlistId: Long, kind: CatalogKind, categoryId: String, offset: Long, limit: Long, generation: Long): List<ItemRow> =
+        q.itemsByCategory(playlistId, kind.name, generation, categoryId, limit, offset, ::itemRow).executeAsList()
+
+    /** Éléments de [ids] dans la génération courante, dans l'ordre de [ids] ; les ids disparus sont ignorés. */
+    fun itemsByIds(playlistId: Long, kind: CatalogKind, ids: List<Long>): List<ItemRow> {
+        val generation = state(playlistId, kind)?.generation ?: return emptyList()
+        val found = ids.distinct().chunked(ID_CHUNK.toInt())
+            .flatMap { chunk -> q.itemsByIds(playlistId, kind.name, generation, chunk, ::itemRow).executeAsList() }
+            .associateBy { it.id }
+        return ids.mapNotNull { found[it] }
+    }
+
+    @Suppress("LongParameterList")
+    private fun itemRow(
+        itemId: Long, name: String, categoryId: String?, imageUrl: String?, epgChannelId: String?, hasArchive: Long,
+        archiveDays: Long?, containerExt: String?, tmdbId: Long?, position: Long,
+    ) = ItemRow(itemId, name, categoryId, imageUrl, epgChannelId, hasArchive == 1L, archiveDays?.toInt(), containerExt, tmdbId, position.toInt())
 
     /** Décision de l'utilisateur : true = montrer, false = cacher, null = revenir à la règle automatique. */
     fun setDecision(playlistId: Long, kind: CatalogKind, categoryId: String, visible: Boolean?) {
@@ -154,5 +163,6 @@ class CatalogStore(private val db: ImprovedTVDatabase) {
 
     private companion object {
         const val DELETE_BATCH = 500L
+        const val ID_CHUNK = 500L
     }
 }

@@ -122,4 +122,22 @@ class CatalogStoreTest {
         assertEquals(2, t.count("SELECT COUNT(*) FROM CatalogSearch"))
         assertFalse(store.categories(q, live).isEmpty())
     }
+
+    /** Phase 1c : une liste paginée lit toutes ses pages dans la même génération, même si un rechargement bascule entre deux pages. */
+    @Test
+    fun pagesKeepTheirGenerationDuringRefresh() {
+        val g1 = commit(items(100))
+        val page1 = store.items(p, live, "c", 0, 50, generation = g1)
+        commit((1000L until 1100L).map { item(it, position = (it - 1000).toInt()) }) // génération 2, autres chaînes
+        val page2 = store.items(p, live, "c", 50, 50, generation = g1)
+        assertEquals((0L until 100L).toList(), (page1 + page2).map { it.id })
+    }
+
+    @Test
+    fun itemsByIdsKeepsRequestedOrder() {
+        commit(items(1200))
+        val ids = listOf(7L, 3L, 1100L, 42L) + (500L until 1000L) // plus de 500 ids : lecture par paquets
+        assertEquals(ids, store.itemsByIds(p, live, ids).map { it.id })
+        assertEquals(listOf(3L), store.itemsByIds(p, live, listOf(99_999L, 3L)).map { it.id }) // id disparu ignoré
+    }
 }

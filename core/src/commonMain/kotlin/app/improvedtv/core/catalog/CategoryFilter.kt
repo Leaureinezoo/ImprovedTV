@@ -21,6 +21,9 @@ class CategoryFilter(private val store: CatalogStore, private val settings: Lang
 
     fun toSort(playlistId: Long, kind: CatalogKind): List<CategoryView> = withVisibility(playlistId, kind, Visibility.TO_SORT)
 
+    /** Section « Masquées » : autres langues et catégories cachées par l'utilisateur, pour rattraper une erreur. */
+    fun hidden(playlistId: Long, kind: CatalogKind): List<CategoryView> = withVisibility(playlistId, kind, Visibility.HIDDEN)
+
     /** true = montrer, false = cacher, null = revenir à la règle automatique. */
     fun decide(playlistId: Long, kind: CatalogKind, categoryId: String, visible: Boolean?) =
         store.setDecision(playlistId, kind, categoryId, visible)

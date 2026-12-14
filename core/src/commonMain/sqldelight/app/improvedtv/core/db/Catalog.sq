@@ -114,6 +114,12 @@ WHERE playlist_id = ? AND kind = ? AND generation = ? AND category_id = ?
 ORDER BY position
 LIMIT ? OFFSET ?;
 
+-- Favoris, reprises : éléments d'une liste d'ids (par paquets de 500, sous la limite de 999 variables d'Android 8).
+itemsByIds:
+SELECT item_id, name, category_id, image_url, epg_channel_id, has_archive, archive_days, container_ext, tmdb_id, position
+FROM CatalogItem
+WHERE playlist_id = ? AND kind = ? AND generation = ? AND item_id IN ?;
+
 
 
 

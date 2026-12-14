@@ -30,11 +30,20 @@ internal val LIVE_CATALOG: Map<String, String> = mapOf(
         {"stream_id":13,"name":"Match du soir","category_id":"3"}]""",
 )
 
+/** Guide : « Le JT » en cours sur TF1 à [TEST_NOW], puis « Météo ». */
+internal val GUIDE: String = run {
+    fun t(epoch: Long) = java.time.format.DateTimeFormatter.ofPattern("yyyyMMddHHmmss").withZone(java.time.ZoneOffset.UTC)
+        .format(java.time.Instant.ofEpochSecond(epoch)) + " +0000"
+    fun prog(channel: String, title: String, start: Long, stop: Long) =
+        """<programme start="${t(start)}" stop="${t(stop)}" channel="$channel"><title>$title</title></programme>"""
+    "<tv>" + prog("tf1.fr", "Le JT", TEST_NOW - 1800, TEST_NOW + 900) + prog("tf1.fr", "Météo", TEST_NOW + 900, TEST_NOW + 1200) + "</tv>"
+}
+
 /**
  * Conteneur de l'app sur la JVM : base SQLite en mémoire, secrets en mémoire, client Xtream simulé qui répond
  * selon le paramètre `action` (clé "auth" sans action, "xmltv" pour le guide ; liste vide par défaut).
  */
-internal class TestApp(var bodies: Map<String, String> = LIVE_CATALOG) {
+internal class TestApp(var bodies: Map<String, String> = LIVE_CATALOG + ("xmltv" to GUIDE)) {
     val requests: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
     val container = AppContainer(
         db = ImprovedTVDatabase(
@@ -60,4 +69,12 @@ internal class TestApp(var bodies: Map<String, String> = LIVE_CATALOG) {
         },
         nowEpochSeconds = { TEST_NOW },
     )
+}
+
+/** Ajoute une playlist active et charge tout (direct, guide, films, séries), comme après le premier lancement. */
+internal suspend fun TestApp.loadedPlaylist(): Long {
+    val id = container.playlists.add("P", app.improvedtv.core.xtream.XtreamServer("http://d.tld"), "moi", "secret")
+    container.sync.refreshAll(id)
+    container.reloadPlaylists()
+    return id
 }

@@ -49,4 +49,12 @@ class CategoryFilterTest {
         assertEquals(emptyList(), filter.toSort(p, live))
         assertTrue("4K UHD" in shownNames())
     }
+
+    /** Phase 1c, section « Masquées » : autres langues et catégories cachées par l'utilisateur, pour rattraper une erreur. */
+    @Test
+    fun hiddenListsLanguageHiddenAndUserHidden() {
+        assertEquals(listOf("DE | Sport"), filter.hidden(p, live).map { it.name })
+        filter.decide(p, live, "fr", false)
+        assertEquals(listOf("FR | Infos", "DE | Sport"), filter.hidden(p, live).map { it.name })
+    }
 }

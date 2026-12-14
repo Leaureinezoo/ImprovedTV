@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import app.improvedtv.AppContainer
 import app.improvedtv.core.playlist.SavedPlaylist
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -33,6 +34,13 @@ class PlaylistsViewModel(private val c: AppContainer) : ViewModel() {
             c.reloadPlaylists()
             c.appScope.launch { c.sync.refreshIfNeeded(id) }
         }
+    }
+
+    /** Ressaisie du mot de passe (perdu après une restauration, ou changé chez le fournisseur), puis rechargement si besoin. */
+    fun updatePassword(id: Long, password: String): Job = viewModelScope.launch {
+        if (password.isEmpty()) return@launch
+        withContext(Dispatchers.IO) { c.playlists.updatePassword(id, password) }
+        c.appScope.launch { c.sync.refreshIfNeeded(id) }
     }
 
     fun requestDelete(id: Long) {

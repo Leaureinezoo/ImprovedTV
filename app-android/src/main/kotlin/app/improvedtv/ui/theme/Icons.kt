@@ -9,6 +9,7 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Forward10
@@ -58,6 +59,7 @@ object AppIcons {
     val Hide = Icons.Rounded.VisibilityOff
     val Warning = Icons.Rounded.Warning
     val Close = Icons.Rounded.Close
+    val Edit = Icons.Rounded.Edit
     val Expand = Icons.Rounded.ExpandMore
     val Info = Icons.Rounded.Info
 }

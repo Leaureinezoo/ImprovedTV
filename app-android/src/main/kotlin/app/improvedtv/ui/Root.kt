@@ -17,6 +17,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -29,6 +31,10 @@ import app.improvedtv.feature.playlist.AddPlaylistViewModel
 import app.improvedtv.feature.playlist.AddStatus
 import app.improvedtv.feature.playlist.PlaylistsScreen
 import app.improvedtv.feature.playlist.PlaylistsViewModel
+import app.improvedtv.feature.settings.LanguagesScreen
+import app.improvedtv.feature.settings.LanguagesViewModel
+import app.improvedtv.feature.settings.PlayerSettingsScreen
+import app.improvedtv.feature.settings.SettingsScreen
 import app.improvedtv.feature.live.tv.LiveTvScreen
 import app.improvedtv.player.phone.LivePlayerPhoneScreen
 import app.improvedtv.player.tv.LivePlayerTvScreen
@@ -61,6 +67,41 @@ private object Routes {
     const val PLAYER = "player"
     const val PLAYLISTS = "playlists"
     const val ADD_PLAYLIST = "addPlaylist"
+    const val SETTINGS = "settings"
+    const val LANGUAGES = "languages"
+    const val PLAYER_SETTINGS = "playerSettings"
+}
+
+/** Réglages, communs au téléphone et à la télé. [padded] : marges des barres système (téléphone). */
+private fun NavGraphBuilder.settingsRoutes(nav: NavHostController, container: AppContainer, padded: Boolean) {
+    val frame: Modifier = if (padded) Modifier.safeDrawingPadding() else Modifier
+    composable(Routes.SETTINGS) {
+        Box(frame) {
+            SettingsScreen(
+                syncState = container.sync.state,
+                onPlaylists = { nav.navigate(Routes.PLAYLISTS) },
+                onLanguages = { nav.navigate(Routes.LANGUAGES) },
+                onPlayer = { nav.navigate(Routes.PLAYER_SETTINGS) },
+                onRefreshNow = {
+                    container.playlistsState.value?.firstOrNull { it.isActive }?.let { active ->
+                        container.appScope.launch { container.sync.refreshAll(active.id) }
+                    }
+                },
+                onBack = { nav.popBackStack() },
+            )
+        }
+    }
+    composable(Routes.LANGUAGES) { Box(frame) { LanguagesScreen(viewModel { LanguagesViewModel(container) }, onBack = { nav.popBackStack() }) } }
+    composable(Routes.PLAYER_SETTINGS) { Box(frame) { PlayerSettingsScreen(container.playerSettings, onBack = { nav.popBackStack() }) } }
+    composable(Routes.PLAYLISTS) {
+        Box(frame) { PlaylistsScreen(viewModel { PlaylistsViewModel(container) }, onAdd = { nav.navigate(Routes.ADD_PLAYLIST) }, onBack = { nav.popBackStack() }) }
+    }
+    composable(Routes.ADD_PLAYLIST) {
+        val vm = viewModel { AddPlaylistViewModel(container) }
+        val status by vm.status.collectAsStateWithLifecycle()
+        LaunchedEffect(status) { if (status == AddStatus.Ready) nav.popBackStack(Routes.LIVE, inclusive = false) }
+        Box(frame) { AddPlaylistScreen(vm, onBack = { nav.popBackStack() }) }
+    }
 }
 
 @Composable
@@ -95,7 +136,7 @@ private fun PhoneRoot(container: AppContainer) {
                             container.appScope.launch { container.sync.refreshAll(active.id) }
                         }
                     },
-                    onOpenSettings = { nav.navigate(Routes.PLAYLISTS) },
+                    onOpenSettings = { nav.navigate(Routes.SETTINGS) },
                 )
             }
         }
@@ -110,17 +151,7 @@ private fun PhoneRoot(container: AppContainer) {
                 })
             }
         }
-        composable(Routes.PLAYLISTS) {
-            Box(Modifier.safeDrawingPadding()) {
-                PlaylistsScreen(viewModel { PlaylistsViewModel(container) }, onAdd = { nav.navigate(Routes.ADD_PLAYLIST) }, onBack = { nav.popBackStack() })
-            }
-        }
-        composable(Routes.ADD_PLAYLIST) {
-            val vm = viewModel { AddPlaylistViewModel(container) }
-            val status by vm.status.collectAsStateWithLifecycle()
-            LaunchedEffect(status) { if (status == AddStatus.Ready) nav.popBackStack(Routes.LIVE, inclusive = false) }
-            Box(Modifier.safeDrawingPadding()) { AddPlaylistScreen(vm, onBack = { nav.popBackStack() }) }
-        }
+        settingsRoutes(nav, container, padded = true)
     }
     Box(Modifier.fillMaxSize().safeDrawingPadding()) { SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)) }
 }
@@ -145,7 +176,7 @@ private fun TvRoot(container: AppContainer) {
                 },
                 onOpenSettings = {
                     container.player.stop() // l'aperçu s'arrête en quittant l'écran du direct
-                    nav.navigate(Routes.PLAYLISTS)
+                    nav.navigate(Routes.SETTINGS)
                 },
                 onMessage = { message -> scope.launch { snackbar.showSnackbar(message) } },
             )
@@ -158,15 +189,7 @@ private fun TvRoot(container: AppContainer) {
                 LivePlayerTvScreen(container.player, container.playerSettings, liveVm, row, container.nowEpochSeconds, onBack = { nav.popBackStack() })
             }
         }
-        composable(Routes.PLAYLISTS) {
-            PlaylistsScreen(viewModel { PlaylistsViewModel(container) }, onAdd = { nav.navigate(Routes.ADD_PLAYLIST) }, onBack = { nav.popBackStack() })
-        }
-        composable(Routes.ADD_PLAYLIST) {
-            val vm = viewModel { AddPlaylistViewModel(container) }
-            val status by vm.status.collectAsStateWithLifecycle()
-            LaunchedEffect(status) { if (status == AddStatus.Ready) nav.popBackStack(Routes.LIVE, inclusive = false) }
-            AddPlaylistScreen(vm, onBack = { nav.popBackStack() })
-        }
+        settingsRoutes(nav, container, padded = false)
     }
     Box(Modifier.fillMaxSize()) { SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)) }
 }

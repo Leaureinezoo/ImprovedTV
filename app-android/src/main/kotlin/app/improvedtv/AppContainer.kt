@@ -33,6 +33,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.io.files.Path
@@ -79,6 +80,13 @@ class AppContainer(
     val player: PlayerController by lazy {
         PlayerController(CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), engineFactory)
     }
+
+    private val _catalogVersion = MutableStateFlow(0L)
+
+    /** Change quand l'utilisateur montre ou cache des catégories, ou change de langues : les listes se relisent. */
+    val catalogVersion: StateFlow<Long> = _catalogVersion.asStateFlow()
+
+    fun notifyCatalogChanged() = _catalogVersion.update { it + 1 }
 
     private val _playlistsState = MutableStateFlow<List<SavedPlaylist>?>(null)
 

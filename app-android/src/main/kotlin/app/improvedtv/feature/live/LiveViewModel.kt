@@ -67,7 +67,8 @@ class LiveViewModel(private val c: AppContainer) : ViewModel() {
         c.playlistsState.map { list -> list?.firstOrNull { it.isActive }?.id }.distinctUntilChanged(),
         c.sync.state,
         dataVersion,
-    ) { id, _, _ -> id }
+        c.catalogVersion,
+    ) { id, _, _, _ -> id }
         .mapLatest { id -> id?.let { withContext(Dispatchers.IO) { load(it) } } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
@@ -131,7 +132,7 @@ class LiveViewModel(private val c: AppContainer) : ViewModel() {
         val id = snapshot.value?.playlistId ?: return
         viewModelScope.launch {
             withContext(Dispatchers.IO) { c.filter.decide(id, CatalogKind.LIVE, categoryId, visible) }
-            dataVersion.value++
+            c.notifyCatalogChanged()
         }
     }
 

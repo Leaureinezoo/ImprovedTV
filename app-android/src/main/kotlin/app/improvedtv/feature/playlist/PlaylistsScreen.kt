@@ -19,7 +19,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import app.improvedtv.core.playlist.SavedPlaylist
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -31,6 +42,7 @@ import app.improvedtv.ui.theme.NuitBleutee
 fun PlaylistsScreen(vm: PlaylistsViewModel, onAdd: () -> Unit, onBack: () -> Unit) {
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     val pending by vm.pendingDelete.collectAsStateWithLifecycle()
+    var editing by remember { mutableStateOf<SavedPlaylist?>(null) }
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(AppIcons.Back, contentDescription = "Retour") }
@@ -52,6 +64,7 @@ fun PlaylistsScreen(vm: PlaylistsViewModel, onAdd: () -> Unit, onBack: () -> Uni
                         Text(p.name, style = MaterialTheme.typography.titleMedium)
                         Text(p.server.baseUrl.substringAfter("://"), color = NuitBleutee.TextSecondary)
                     }
+                    IconButton(onClick = { editing = p }) { Icon(AppIcons.Edit, contentDescription = "Modifier le mot de passe de ${p.name}") }
                     IconButton(onClick = { vm.requestDelete(p.id) }) { Icon(AppIcons.Delete, contentDescription = "Supprimer ${p.name}") }
                 }
             }
@@ -68,6 +81,31 @@ fun PlaylistsScreen(vm: PlaylistsViewModel, onAdd: () -> Unit, onBack: () -> Uni
             text = { Text("Son catalogue, son guide, ses favoris et ses reprises de lecture seront effacés.") },
             confirmButton = { TextButton(onClick = vm::confirmDelete) { Text("Supprimer") } },
             dismissButton = { TextButton(onClick = vm::cancelDelete) { Text("Annuler") } },
+        )
+    }
+    editing?.let { p ->
+        var password by remember(p.id) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text("Mot de passe de « ${p.name} »") },
+            text = {
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Nouveau mot de passe") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.semantics { contentType = ContentType.Password },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.updatePassword(p.id, password)
+                    editing = null
+                }, enabled = password.isNotEmpty()) { Text("Enregistrer") }
+            },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("Annuler") } },
         )
     }
 }

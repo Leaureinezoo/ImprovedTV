@@ -46,4 +46,12 @@ class PlaylistsViewModelTest {
         vm.playlists.first { list -> list.singleOrNull { it.isActive }?.id == b }
         assertEquals(b, c.playlistRepo.active()?.id)
     }
+
+    /** Spec 1c : Réglages > Playlists permet de modifier une playlist — ici, ressaisir un mot de passe perdu ou changé. */
+    @Test
+    fun updatePasswordReplacesSecret() = runTest {
+        val vm = PlaylistsViewModel(c)
+        vm.updatePassword(b, "nouveau").join()
+        assertEquals("nouveau", c.playlists.credentials(b)?.password)
+    }
 }

@@ -21,6 +21,10 @@ import app.improvedtv.core.userdata.UserDataStore
 import app.improvedtv.core.xtream.XtreamClient
 import app.improvedtv.core.xtream.XtreamCredentials
 import app.improvedtv.core.xtream.createHttpClient
+import app.improvedtv.player.ExoPlayerEngine
+import app.improvedtv.player.PlaybackEngine
+import app.improvedtv.player.PlayerController
+import app.improvedtv.player.PlayerSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +48,7 @@ class AppContainer(
     val cacheDir: Path,
     clientFor: ((XtreamCredentials) -> XtreamClient)? = null,
     val nowEpochSeconds: () -> Long = { Clock.System.now().epochSeconds },
+    private val engineFactory: () -> PlaybackEngine = { error("Aucun lecteur vidéo dans ce conteneur") },
 ) {
     private val http by lazy { createHttpClient() }
     val clientFor: (XtreamCredentials) -> XtreamClient = clientFor ?: { XtreamClient(it, http) }
@@ -67,6 +72,13 @@ class AppContainer(
 
     /** Travaux qui survivent aux écrans (rechargements, ménage) : jamais sur le fil principal. */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    val playerSettings = PlayerSettings(db, appScope)
+
+    /** Lecteur unique (aperçu et plein écran) ; utilisé depuis le fil principal. */
+    val player: PlayerController by lazy {
+        PlayerController(CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), engineFactory)
+    }
 
     private val _playlistsState = MutableStateFlow<List<SavedPlaylist>?>(null)
 
@@ -93,6 +105,7 @@ class AppContainer(
             db = createDatabase(DriverFactory(context)),
             secrets = AndroidKeystoreSecretStore(context),
             cacheDir = Path(context.cacheDir.path),
+            engineFactory = { ExoPlayerEngine(context.applicationContext) },
         )
     }
 }

@@ -1,0 +1,33 @@
+package app.improvedtv.player
+
+import android.view.SurfaceView
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * Ce dont [PlayerController] a besoin du lecteur : ouvrir un flux, changer de surface sans le rouvrir, et être prévenu
+ * de la première image, des erreurs et des pistes audio. ExoPlayer en production ([ExoPlayerEngine]), simulé en test.
+ */
+interface PlaybackEngine {
+    interface Listener {
+        fun onFirstFrame()
+
+        /** [code] : nom du code d'erreur seulement — le message peut contenir l'URL, donc les identifiants. */
+        fun onError(code: String)
+        fun onAudioSupport(hasAudio: Boolean, anySupported: Boolean)
+    }
+
+    var listener: Listener?
+    fun load(url: String)
+    fun play()
+    fun pause()
+    fun stop()
+    fun attach(surface: SurfaceView?)
+
+    /** Retire [surface] si c'est encore elle qui affiche la vidéo (une autre a pu prendre le relais entre-temps). */
+    fun detach(surface: SurfaceView?)
+
+    /** Cadence du contenu : déclarée par le flux, sinon mesurée sur les images (le TS ne la déclare pas). */
+    fun estimatedFps(): Float?
+
+    val techInfo: StateFlow<TechInfo>
+}

@@ -14,6 +14,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.improvedtv.AppContainer
 import app.improvedtv.R
+import app.improvedtv.feature.playlist.AddPlaylistScreen
+import app.improvedtv.feature.playlist.AddPlaylistViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import app.improvedtv.ui.theme.ImprovedTvTheme
 import app.improvedtv.ui.theme.ImprovedTvTvTheme
 import app.improvedtv.ui.theme.NuitBleutee
@@ -27,7 +30,7 @@ fun Root(container: AppContainer, television: Boolean) {
             val playlists by container.playlistsState.collectAsStateWithLifecycle()
             val loaded = playlists ?: return@Box // lecture en cours : fond seul, sans clignotement
             if (loaded.none { it.isActive }) {
-                Text(stringResource(R.string.add_playlist), Modifier.align(Alignment.Center), style = MaterialTheme.typography.headlineSmall)
+                AddPlaylistScreen(viewModel { AddPlaylistViewModel(container) })
             } else {
                 Text(stringResource(R.string.app_name), Modifier.align(Alignment.Center))
             }

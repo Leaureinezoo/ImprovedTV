@@ -1,0 +1,63 @@
+package app.improvedtv
+
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import app.improvedtv.core.db.ImprovedTVDatabase
+import app.improvedtv.core.secret.InMemorySecretStore
+import app.improvedtv.core.xtream.XtreamClient
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import kotlinx.io.files.Path
+import java.nio.file.Files
+import java.util.Properties
+
+internal const val TEST_NOW = 1_797_190_200L // 13/12/2026 20:30 (Paris)
+
+internal const val AUTH_OK =
+    """{"user_info":{"auth":1,"status":"Active","exp_date":"1800000000","max_connections":"1","active_cons":"0","allowed_output_formats":["m3u8","ts"]},"server_info":{}}"""
+internal const val AUTH_ZERO = """{"user_info":{"auth":0}}"""
+
+/** Direct : une catégorie française (TF1, France 2) et une allemande (ZDF), plus une catégorie non reconnue. */
+internal val LIVE_CATALOG: Map<String, String> = mapOf(
+    "auth" to AUTH_OK,
+    "get_live_categories" to """[{"category_id":"1","category_name":"FR | Généraliste"},{"category_id":"2","category_name":"DE | Sport"},{"category_id":"3","category_name":"Événements"}]""",
+    "get_live_streams" to """[{"stream_id":10,"name":"FR| TF1 FHD","category_id":"1","epg_channel_id":"tf1.fr"},
+        {"stream_id":12,"name":"FR| France 2 HD","category_id":"1","epg_channel_id":"france2.fr"},
+        {"stream_id":11,"name":"DE| ZDF","category_id":"2","epg_channel_id":"zdf.de"},
+        {"stream_id":13,"name":"Match du soir","category_id":"3"}]""",
+)
+
+/**
+ * Conteneur de l'app sur la JVM : base SQLite en mémoire, secrets en mémoire, client Xtream simulé qui répond
+ * selon le paramètre `action` (clé "auth" sans action, "xmltv" pour le guide ; liste vide par défaut).
+ */
+internal class TestApp(var bodies: Map<String, String> = LIVE_CATALOG) {
+    val requests: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
+    val container = AppContainer(
+        db = ImprovedTVDatabase(
+            JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties().apply { setProperty("limit_variable_number", "999") })
+                .also { ImprovedTVDatabase.Schema.create(it) },
+        ),
+        secrets = InMemorySecretStore(),
+        cacheDir = Path(Files.createTempDirectory("improvedtv-test").toString()),
+        clientFor = { creds ->
+            XtreamClient(
+                creds,
+                HttpClient(
+                    MockEngine { request ->
+                        val key = when {
+                            request.url.encodedPath.endsWith("/xmltv.php") -> "xmltv"
+                            else -> request.url.parameters["action"] ?: "auth"
+                        }
+                        requests += key
+                        respond((bodies[key] ?: "[]").encodeToByteArray(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+                    },
+                ),
+            )
+        },
+        nowEpochSeconds = { TEST_NOW },
+    )
+}

@@ -120,4 +120,16 @@ class LiveViewModelTest {
         val categories = vm.categories.first { list -> list.none { it is LiveCategory.ToSort } }
         assertEquals(listOf("FR | Généraliste", "Événements"), names(categories))
     }
+
+    /** Fiche de la chaîne (télé) : programme en cours et suivant. */
+    @Test
+    fun sheetShowsNowAndNext() = runTest {
+        app.loadedPlaylist()
+        val vm = LiveViewModel(c)
+        vm.selected.first { it is LiveCategory.Normal }
+        val tf1 = vm.channels.asSnapshot().first()
+        val programme = vm.nowNext(tf1)
+        assertEquals("Le JT", programme?.now?.title)
+        assertEquals("Météo", programme?.next?.title)
+    }
 }

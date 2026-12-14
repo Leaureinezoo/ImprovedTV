@@ -15,6 +15,7 @@ import app.improvedtv.core.catalog.Zapper
 import app.improvedtv.core.xtream.StreamUrls
 import app.improvedtv.player.NowPlaying
 import app.improvedtv.core.epg.EpgIds
+import app.improvedtv.core.epg.NowNext
 import app.improvedtv.core.language.LanguageRules
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -142,6 +143,13 @@ class LiveViewModel(private val c: AppContainer) : ViewModel() {
         val ids = zapIds(snap, category, generation)
         val target = (if (forward) Zapper.next(ids, fromItemId) else Zapper.previous(ids, fromItemId)) ?: return@withContext null
         rows(snap, c.catalogStore.itemsByIds(snap.playlistId, CatalogKind.LIVE, listOf(target))).firstOrNull()
+    }
+
+    /** Programme en cours et suivant d'une chaîne (fiche télé, bandeau du lecteur). */
+    suspend fun nowNext(row: ChannelRow): NowNext? = withContext(Dispatchers.IO) {
+        val id = snapshot.value?.playlistId ?: return@withContext null
+        val epgId = row.item.epgChannelId ?: return@withContext null
+        c.epgStore.nowNext(id, listOf(epgId), c.nowEpochSeconds())[EpgIds.normalize(epgId)]
     }
 
     /** Ce qu'il faut ouvrir pour [row] : flux TS par défaut (réglable), titre nettoyé. Null si le mot de passe a disparu. */

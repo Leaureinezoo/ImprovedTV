@@ -1,0 +1,70 @@
+package app.improvedtv.feature.live.tv
+
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.improvedtv.DeviceTestApp
+import app.improvedtv.ui.Root
+import kotlinx.coroutines.runBlocking
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import kotlin.test.assertTrue
+
+/** Direct sur télé (rendu télé forcé) : touches de la télécommande simulées, lecteur simulé. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(AndroidJUnit4::class)
+class LiveTvScreenTest {
+    @get:Rule val compose = createComposeRule()
+    private val app = DeviceTestApp("live-tv-test.db")
+
+    private fun show() {
+        runBlocking { app.load() }
+        compose.setContent { Root(app.container, television = true) }
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText("TF1")).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
+    }
+
+    private fun press(key: Key) {
+        compose.onRoot().performKeyInput { pressKey(key) }
+        compose.waitForIdle()
+    }
+
+    /** Point de vigilance n° 1 : le focus reste sur la même chaîne quand les lignes « en ce moment » sont relues. */
+    @Test
+    fun focusStaysOnSameChannelWhenNowLinesUpdate() {
+        show()
+        press(Key.DirectionDown)
+        compose.onNode(hasText("France 2") and isFocused(), useUnmergedTree = false).assertExists()
+        runBlocking { app.container.playlistsState.value!!.first { it.isActive }.let { app.container.sync.refreshGuide(it.id) } }
+        compose.waitForIdle()
+        compose.onNode(hasText("France 2") and isFocused()).assertExists()
+    }
+
+    @Test
+    fun firstOkPreviewsSecondOkGoesFullscreenWithOneStream() {
+        show()
+        press(Key.DirectionCenter)
+        compose.waitUntil(5_000) { app.engine.loads.isNotEmpty() }
+        press(Key.DirectionCenter)
+        compose.waitForIdle()
+        assertTrue(app.engine.loads.size == 1 && app.engine.loads.single().endsWith("/10.ts"))
+    }
+
+    @Test
+    fun toSortEntryListsUnsortedCategoriesWithShowHide() {
+        show()
+        press(Key.DirectionLeft)
+        repeat(3) { press(Key.DirectionDown) }
+        compose.onNodeWithText("Événements").assertExists()
+        compose.onNodeWithText("Montrer").assertExists()
+        compose.onNodeWithText("Cacher").assertExists()
+    }
+}

@@ -29,7 +29,9 @@ import app.improvedtv.feature.playlist.AddPlaylistViewModel
 import app.improvedtv.feature.playlist.AddStatus
 import app.improvedtv.feature.playlist.PlaylistsScreen
 import app.improvedtv.feature.playlist.PlaylistsViewModel
+import app.improvedtv.feature.live.tv.LiveTvScreen
 import app.improvedtv.player.phone.LivePlayerPhoneScreen
+import app.improvedtv.player.tv.LivePlayerTvScreen
 import app.improvedtv.ui.theme.ImprovedTvTheme
 import app.improvedtv.ui.theme.ImprovedTvTvTheme
 import app.improvedtv.ui.theme.NuitBleutee
@@ -45,6 +47,8 @@ fun Root(container: AppContainer, television: Boolean) {
             val loaded = playlists ?: return@Box // lecture en cours : fond seul, sans clignotement
             if (loaded.none { it.isActive }) {
                 Box(Modifier.safeDrawingPadding()) { AddPlaylistScreen(viewModel { AddPlaylistViewModel(container) }) }
+            } else if (television) {
+                TvRoot(container)
             } else {
                 PhoneRoot(container)
             }
@@ -119,4 +123,50 @@ private fun PhoneRoot(container: AppContainer) {
         }
     }
     Box(Modifier.fillMaxSize().safeDrawingPadding()) { SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)) }
+}
+
+@Composable
+private fun TvRoot(container: AppContainer) {
+    val nav = rememberNavController()
+    val liveVm = viewModel { LiveViewModel(container) }
+    var playing by remember { mutableStateOf<ChannelRow?>(null) }
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    NavHost(nav, startDestination = Routes.LIVE) {
+        composable(Routes.LIVE) {
+            LiveTvScreen(
+                vm = liveVm,
+                player = container.player,
+                settings = container.playerSettings,
+                onOpenFullscreen = { row ->
+                    playing = row
+                    nav.navigate(Routes.PLAYER)
+                },
+                onOpenSettings = {
+                    container.player.stop() // l'aperçu s'arrête en quittant l'écran du direct
+                    nav.navigate(Routes.PLAYLISTS)
+                },
+                onMessage = { message -> scope.launch { snackbar.showSnackbar(message) } },
+            )
+        }
+        composable(Routes.PLAYER) {
+            val row = playing
+            if (row == null) {
+                LaunchedEffect(Unit) { nav.popBackStack() }
+            } else {
+                LivePlayerTvScreen(container.player, container.playerSettings, liveVm, row, onBack = { nav.popBackStack() })
+            }
+        }
+        composable(Routes.PLAYLISTS) {
+            PlaylistsScreen(viewModel { PlaylistsViewModel(container) }, onAdd = { nav.navigate(Routes.ADD_PLAYLIST) }, onBack = { nav.popBackStack() })
+        }
+        composable(Routes.ADD_PLAYLIST) {
+            val vm = viewModel { AddPlaylistViewModel(container) }
+            val status by vm.status.collectAsStateWithLifecycle()
+            LaunchedEffect(status) { if (status == AddStatus.Ready) nav.popBackStack(Routes.LIVE, inclusive = false) }
+            AddPlaylistScreen(vm, onBack = { nav.popBackStack() })
+        }
+    }
+    Box(Modifier.fillMaxSize()) { SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)) }
 }

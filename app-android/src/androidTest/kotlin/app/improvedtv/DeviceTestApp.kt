@@ -46,9 +46,10 @@ internal class DeviceTestApp(dbName: String) {
     val engine = RecordingEngine()
     private val bodies = mapOf(
         "auth" to """{"user_info":{"auth":1,"status":"Active"}}""",
-        "get_live_categories" to """[{"category_id":"1","category_name":"FR | Généraliste"}]""",
+        "get_live_categories" to """[{"category_id":"1","category_name":"FR | Généraliste"},{"category_id":"3","category_name":"Événements"}]""",
         "get_live_streams" to """[{"stream_id":10,"name":"FR| TF1 FHD","category_id":"1","epg_channel_id":"tf1.fr"},
-            {"stream_id":12,"name":"FR| France 2 HD","category_id":"1","epg_channel_id":"france2.fr"}]""",
+            {"stream_id":12,"name":"FR| France 2 HD","category_id":"1","epg_channel_id":"france2.fr"},
+            {"stream_id":13,"name":"Match du soir","category_id":"3"}]""",
         "xmltv" to """<tv><programme start="20261213190000 +0000" stop="20261213201500 +0000" channel="tf1.fr"><title>Le JT</title></programme></tv>""",
     )
 

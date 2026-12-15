@@ -188,16 +188,3 @@ private fun ControlIcon(icon: ImageVector, label: String, onClick: () -> Unit, e
         Icon(icon, contentDescription = label, tint = if (enabled) Color.White else Color(0x66FFFFFF), modifier = Modifier.size(size.dp))
     }
 }
-
-/** Plein écran : barres système masquées, rétablies en quittant le lecteur. La rotation suit le réglage du téléphone. */
-@Composable
-private fun ImmersiveMode() {
-    val activity = LocalContext.current as? Activity ?: return
-    val view = LocalView.current
-    DisposableEffect(activity) {
-        val controller = WindowCompat.getInsetsController(activity.window, view)
-        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller.hide(WindowInsetsCompat.Type.systemBars())
-        onDispose { controller.show(WindowInsetsCompat.Type.systemBars()) }
-    }
-}

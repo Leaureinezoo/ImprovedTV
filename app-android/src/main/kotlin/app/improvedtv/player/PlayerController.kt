@@ -88,6 +88,9 @@ class PlayerController(
         if (engine.playing.value) engine.pause() else engine.play()
     }
 
+    /** Déplacement absolu (barre de progression). */
+    fun seekTo(positionMs: Long) = engine.seekTo(positionMs.coerceAtLeast(0))
+
     /** Déplacement relatif (±10 s…), borné au début et à la fin du titre. */
     fun seekBy(deltaMs: Long) {
         val duration = engine.durationMs()

@@ -44,43 +44,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Accueil téléphone : le direct, dans la dernière catégorie utilisée, favoris en tête. Onglets Films et Séries
- * (plan 1c-2). Tirer vers le bas recharge la playlist. Un appui sur une chaîne lance le plein écran.
+ * Onglet Direct du téléphone : le direct, dans la dernière catégorie utilisée, favoris en tête. Tirer vers le bas
+ * recharge la playlist. Un appui sur une chaîne lance le plein écran ; un appui long l'ajoute aux favoris.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LivePhoneScreen(
-    vm: LiveViewModel,
-    syncState: StateFlow<SyncState>,
-    nowEpochSeconds: () -> Long,
-    onPlay: (ChannelRow) -> Unit,
-    onRefresh: () -> Unit,
-    onSearch: () -> Unit,
-    onOpenSettings: () -> Unit,
-) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("ImprovedTV", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            IconButton(onClick = onSearch) { Icon(AppIcons.Search, contentDescription = "Rechercher") }
-            IconButton(onClick = onOpenSettings) { Icon(AppIcons.Settings, contentDescription = "Réglages") }
-        }
-        PrimaryTabRow(selectedTabIndex = tab, containerColor = NuitBleutee.Background) {
-            listOf("Direct", "Films", "Séries").forEachIndexed { index, title ->
-                Tab(selected = tab == index, onClick = { tab = index }, text = { Text(title) })
-            }
-        }
-        if (tab != 0) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Bientôt", color = NuitBleutee.TextSecondary) }
-            return@Column
-        }
-        LiveList(vm, syncState, nowEpochSeconds, onPlay, onRefresh)
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun LiveList(
     vm: LiveViewModel,
     syncState: StateFlow<SyncState>,
     nowEpochSeconds: () -> Long,

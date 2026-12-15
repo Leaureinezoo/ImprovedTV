@@ -27,7 +27,11 @@ import androidx.navigation.compose.rememberNavController
 import app.improvedtv.AppContainer
 import app.improvedtv.feature.live.ChannelRow
 import app.improvedtv.feature.live.LiveViewModel
-import app.improvedtv.feature.live.phone.LivePhoneScreen
+import app.improvedtv.core.catalog.CatalogKind
+import app.improvedtv.feature.home.PhoneHome
+import app.improvedtv.feature.vod.VodViewModel
+import app.improvedtv.player.NowPlaying
+import app.improvedtv.player.phone.VodPlayerPhoneScreen
 import app.improvedtv.feature.playlist.AddPlaylistScreen
 import app.improvedtv.feature.playlist.AddPlaylistViewModel
 import app.improvedtv.feature.playlist.AddStatus
@@ -74,6 +78,7 @@ private object Routes {
     const val PLAYLISTS = "playlists"
     const val ADD_PLAYLIST = "addPlaylist"
     const val SETTINGS = "settings"
+    const val VOD_PLAYER = "vodPlayer"
     const val LANGUAGES = "languages"
     const val PLAYER_SETTINGS = "playerSettings"
 }
@@ -110,7 +115,10 @@ private fun NavGraphBuilder.settingsRoutes(nav: NavHostController, container: Ap
 private fun PhoneRoot(container: AppContainer) {
     val nav = rememberNavController()
     val liveVm = viewModel { LiveViewModel(container) }
+    val moviesVm = viewModel(key = "vod-MOVIE") { VodViewModel(container, CatalogKind.MOVIE) }
+    val seriesVm = viewModel(key = "vod-SERIES") { VodViewModel(container, CatalogKind.SERIES) }
     var playing by remember { mutableStateOf<ChannelRow?>(null) }
+    var vodPlaying by remember { mutableStateOf<NowPlaying?>(null) }
     val scope = rememberCoroutineScope { Dispatchers.Main.immediate }
     val snackbar = remember { SnackbarHostState() }
 
@@ -125,11 +133,13 @@ private fun PhoneRoot(container: AppContainer) {
     ) {
         composable(Routes.LIVE) {
             Box(Modifier.safeDrawingPadding()) {
-                LivePhoneScreen(
-                    vm = liveVm,
+                PhoneHome(
+                    live = liveVm,
+                    movies = moviesVm,
+                    series = seriesVm,
                     syncState = container.sync.state,
                     nowEpochSeconds = container.nowEpochSeconds,
-                    onPlay = { row ->
+                    onPlayChannel = { row ->
                         scope.launch {
                             val item = liveVm.nowPlaying(row)
                             if (item == null) {
@@ -141,10 +151,28 @@ private fun PhoneRoot(container: AppContainer) {
                             }
                         }
                     },
+                    onPlayVod = { item ->
+                        container.player.play(item)
+                        vodPlaying = item
+                        nav.navigate(Routes.VOD_PLAYER)
+                    },
+                    onOpenSeries = { scope.launch { snackbar.showSnackbar("Saisons et épisodes : à la prochaine étape.") } },
                     onRefresh = { container.reloadNow() },
                     onSearch = { scope.launch { snackbar.showSnackbar("La recherche arrive avec les films et les séries, à la prochaine étape.") } },
                     onOpenSettings = { nav.navigate(Routes.SETTINGS) },
+                    onMessage = { message -> scope.launch { snackbar.showSnackbar(message) } },
                 )
+            }
+        }
+        composable(Routes.VOD_PLAYER) {
+            val item = vodPlaying
+            if (item == null) {
+                LaunchedEffect(Unit) { nav.popBackStack() }
+            } else {
+                VodPlayerPhoneScreen(container.player, container.playerSettings, item, onBack = {
+                    container.player.stop()
+                    nav.popBackStack()
+                })
             }
         }
         composable(Routes.PLAYER) {

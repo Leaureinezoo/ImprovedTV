@@ -67,6 +67,14 @@ internal class DeviceTestApp(dbName: String, extraHiddenCategories: Int = 0) {
         "get_live_streams" to """[{"stream_id":10,"name":"FR| TF1 FHD","category_id":"1","epg_channel_id":"tf1.fr"},
             {"stream_id":12,"name":"FR| France 2 HD","category_id":"1","epg_channel_id":"france2.fr"},
             {"stream_id":13,"name":"Match du soir","category_id":"3"}]""",
+        "get_vod_categories" to """[{"category_id":"3","category_name":"FR | Films"}]""",
+        "get_vod_streams" to """[{"stream_id":20,"name":"Les Misérables","category_id":"3","container_extension":"mkv","added":"100"},
+            {"stream_id":21,"name":"Intouchables","category_id":"3","container_extension":"mp4","added":"300"}]""",
+        "get_series_categories" to """[{"category_id":"4","category_name":"FR | Séries"}]""",
+        "get_series" to """[{"series_id":30,"name":"Lupin","category_id":"4","last_modified":"200"}]""",
+        "get_series_info" to """{"episodes":{"1":[{"id":"3001","episode_num":1,"title":"Chapitre 1","container_extension":"mkv","season":1},
+            {"id":"3002","episode_num":2,"title":"Chapitre 2","container_extension":"mkv","season":1}],
+            "2":[{"id":"3101","episode_num":1,"title":"Chapitre 6","container_extension":"mkv","season":2}]}}""",
         "xmltv" to """<tv><programme start="20261213190000 +0000" stop="20261213201500 +0000" channel="tf1.fr"><title>Le JT</title></programme></tv>""",
     )
 
@@ -89,6 +97,7 @@ internal class DeviceTestApp(dbName: String, extraHiddenCategories: Int = 0) {
         engineFactory = { engine },
     )
 
+    /** Id de la playlist chargée par [load]. */
     suspend fun load(): Long {
         val id = container.playlists.add("P", XtreamServer("http://d.tld"), "moi", "secret")
         container.sync.refreshAll(id)

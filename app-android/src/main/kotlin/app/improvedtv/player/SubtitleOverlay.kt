@@ -1,5 +1,10 @@
 package app.improvedtv.player
 
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -21,29 +26,36 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.text.Cue
 
+/** Réglages des sous-titres en cours (fournis par Root depuis Réglages > Lecteur). */
+val LocalSubtitlePrefs = compositionLocalOf { SubtitlePrefs() }
+
 /**
  * Sous-titres dessinés par-dessus la vidéo (retour du Pixel, 15/12 : sans PlayerView, rien ne les affichait).
- * Texte : en bas, centré, sur fond sombre, à une taille proportionnelle à l'image (comme Media3 par défaut).
+ * Texte : en bas, centré ; taille, couleur et fond selon Réglages > Lecteur > Sous-titres ([LocalSubtitlePrefs]) ;
+ * sans fond, un contour sombre garde les lettres lisibles.
  * Images (DVB, PGS) : à la place et à la taille données par le flux, en fractions de l'image.
  */
 @Composable
 fun SubtitleOverlay(cues: List<Cue>, widthPx: Int, heightPx: Int, modifier: Modifier = Modifier) {
     if (cues.isEmpty() || widthPx <= 0 || heightPx <= 0) return
     val density = LocalDensity.current
+    val prefs = LocalSubtitlePrefs.current
     Box(modifier.fillMaxSize()) {
         cues.filter { it.bitmap != null }.forEach { cue -> BitmapCue(cue, widthPx, heightPx) }
         val text = cues.mapNotNull { it.text?.toString()?.trim()?.takeIf(String::isNotEmpty) }.joinToString("\n")
         if (text.isNotEmpty()) {
-            val fontSize = with(density) { (heightPx * TEXT_SIZE_FRACTION).toSp() }
+            val fontSize = with(density) { (heightPx * prefs.size.fraction).toSp() }
+            val background = prefs.background.argb?.let(::Color)
             Text(
                 text,
-                color = Color.White,
+                color = Color(prefs.color.argb),
                 fontSize = fontSize,
                 lineHeight = fontSize * 1.2f,
                 textAlign = TextAlign.Center,
+                style = if (background == null) TextStyle(shadow = Shadow(Color.Black, Offset(2f, 2f), blurRadius = 6f)) else TextStyle.Default,
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .padding(bottom = with(density) { (heightPx * BOTTOM_MARGIN_FRACTION).toDp() }, start = 16.dp, end = 16.dp)
-                    .background(Color(0xAA000000), RoundedCornerShape(4.dp))
+                    .then(if (background != null) Modifier.testTag("subtitleBackground").background(background, RoundedCornerShape(4.dp)) else Modifier)
                     .padding(horizontal = 8.dp, vertical = 2.dp),
             )
         }
@@ -76,6 +88,4 @@ private fun BitmapCue(cue: Cue, widthPx: Int, heightPx: Int) {
     )
 }
 
-/** Taille du texte : 5,33 % de la hauteur de l'image (valeur par défaut de Media3). */
-private const val TEXT_SIZE_FRACTION = 0.0533f
 private const val BOTTOM_MARGIN_FRACTION = 0.08f

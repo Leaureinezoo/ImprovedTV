@@ -25,4 +25,16 @@ class PlayerSettingsTest {
         second.loaded.await()
         assertEquals(PlayerPrefs(previewEnabled = true, frameRateMatching = false, liveFormat = OutputFormat.M3U8, aspect = AspectMode.FILL), second.prefs.first())
     }
+
+    /** Retour du Pixel (15/12) : taille, couleur des lettres et fond des sous-titres, retenus d'un lancement à l'autre. */
+    @Test
+    fun subtitleStyleIsPersisted() = runTest {
+        val first = PlayerSettings(c.db, c.appScope)
+        first.loaded.await()
+        assertEquals(SubtitlePrefs(SubtitleSize.MEDIUM, SubtitleColor.WHITE, SubtitleBackground.TRANSLUCENT), first.prefs.value.subtitles)
+        first.update { it.copy(subtitles = SubtitlePrefs(SubtitleSize.LARGE, SubtitleColor.YELLOW, SubtitleBackground.NONE)) }.join()
+        val second = PlayerSettings(c.db, c.appScope)
+        second.loaded.await()
+        assertEquals(SubtitlePrefs(SubtitleSize.LARGE, SubtitleColor.YELLOW, SubtitleBackground.NONE), second.prefs.value.subtitles)
+    }
 }

@@ -1,5 +1,7 @@
 package app.improvedtv.ui
 
+import app.improvedtv.player.LocalSubtitlePrefs
+import androidx.compose.runtime.CompositionLocalProvider
 import app.improvedtv.feature.settings.AppearanceScreen
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.platform.LocalView
@@ -91,7 +93,9 @@ fun Root(container: AppContainer, television: Boolean) {
         }
     }
     val theme: @Composable (@Composable () -> Unit) -> Unit = if (television) { c -> ImprovedTvTvTheme(dark, c) } else { c -> ImprovedTvTheme(dark, c) }
+    val playerPrefs by container.playerSettings.prefs.collectAsStateWithLifecycle()
     theme {
+    CompositionLocalProvider(LocalSubtitlePrefs provides playerPrefs.subtitles) {
         Box(Modifier.fillMaxSize().background(NuitBleutee.Background)) {
             val playlists by container.playlistsState.collectAsStateWithLifecycle()
             val reloading by container.manualReload.collectAsStateWithLifecycle()
@@ -106,6 +110,7 @@ fun Root(container: AppContainer, television: Boolean) {
                 PhoneRoot(container)
             }
         }
+    }
     }
 }
 

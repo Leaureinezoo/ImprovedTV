@@ -1,5 +1,6 @@
 package app.improvedtv.security
 
+import androidx.compose.ui.test.assertIsFocused
 import android.view.WindowManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -117,6 +118,22 @@ class PlaylistProtectionScreensTest {
         compose.runOnUiThread { app.container.protection.unprotect(id, "1234") }
         runBlocking { app.container.reloadPlaylists() }
         compose.waitUntil(5_000) { !secure() }
+    }
+
+    /** Relecture finale M1 : télécommande sans touches chiffres (box Xiaomi, Fire TV) : flèches et OK suffisent. */
+    @Test
+    fun tvArrowsAndOkEnterTheCode() {
+        loadWith(ProtectionLevel.PARENTAL)
+        compose.setContent { TvInputMode { Root(app.container, television = true) } }
+        compose.waitUntil(5_000) { has("Entre le code") }
+        compose.waitUntil(5_000) { runCatching { compose.onNodeWithTag("pinKey1").assertIsFocused() }.isSuccess }
+        compose.onAllNodes(isRoot())[0].performKeyInput {
+            pressKey(Key.DirectionCenter) // 1
+            pressKey(Key.DirectionRight); pressKey(Key.DirectionCenter) // 2
+            pressKey(Key.DirectionRight); pressKey(Key.DirectionCenter) // 3
+            pressKey(Key.DirectionDown); pressKey(Key.DirectionLeft); pressKey(Key.DirectionLeft); pressKey(Key.DirectionCenter) // 4
+        }
+        compose.waitUntil(10_000) { has("TF1") }
     }
 
     @Test

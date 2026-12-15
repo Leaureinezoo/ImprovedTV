@@ -70,6 +70,7 @@ internal class TestApp(var bodies: Map<String, String> = LIVE_CATALOG + ("xmltv"
     val secrets = CountingSecretStore()
     @Volatile var now = TEST_NOW
     @Volatile var delayMs = 0L
+    @Volatile var elapsedMs = 0L
     val engine = app.improvedtv.player.FakeEngine()
     val container = AppContainer(
         db = ImprovedTVDatabase(
@@ -95,6 +96,7 @@ internal class TestApp(var bodies: Map<String, String> = LIVE_CATALOG + ("xmltv"
             )
         },
         nowEpochSeconds = { now },
+        elapsedMillis = { elapsedMs },
         engineFactory = { engine },
     )
 }

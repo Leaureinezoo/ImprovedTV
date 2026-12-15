@@ -1,5 +1,6 @@
 package app.improvedtv.feature.playlist
 
+import androidx.activity.compose.BackHandler
 import app.improvedtv.security.PinSetupScreen
 import app.improvedtv.security.PinScreen
 import app.improvedtv.core.playlist.ProtectionLevel
@@ -64,6 +65,8 @@ fun PlaylistsScreen(vm: PlaylistsViewModel, onAdd: () -> Unit, onBack: (() -> Un
     var gate by remember { mutableStateOf<SavedPlaylist?>(null) }
     var currentPin by remember { mutableStateOf<String?>(null) }
     var settingUp by remember { mutableStateOf<Pair<SavedPlaylist, ProtectionLevel>?>(null) }
+    // Retour système (geste, télécommande) : comme la flèche (relecture finale I4).
+    BackHandler(enabled = onBack != null) { onBack?.invoke() }
     TitledScreen("Playlists", onBack) {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (rows.isEmpty()) {
@@ -71,14 +74,21 @@ fun PlaylistsScreen(vm: PlaylistsViewModel, onAdd: () -> Unit, onBack: (() -> Un
         }
         LazyColumn(Modifier.weight(1f, fill = rows.isNotEmpty()).widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             items(rows, key = { it.id }) { row ->
+                // La zone « ouvrir » et les boutons sont voisins : au pavé directionnel (télé), droite passe de l'une
+                // aux autres (un bouton dans une zone cliquable ne reçoit jamais le focus, relecture finale I5).
                 Row(
-                    Modifier.fillMaxWidth().clickable {
-                        vm.open(row.id)
-                        onOpened()
-                    }.padding(horizontal = 8.dp, vertical = 12.dp),
+                    Modifier.fillMaxWidth().padding(end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
+                    Row(
+                        Modifier.weight(1f).clickable {
+                            vm.open(row.id)
+                            onOpened()
+                        }.padding(horizontal = 8.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
                     if (row.active) {
                         Icon(AppIcons.Check, contentDescription = "Active", tint = NuitBleutee.Accent)
                     } else {
@@ -95,6 +105,7 @@ fun PlaylistsScreen(vm: PlaylistsViewModel, onAdd: () -> Unit, onBack: (() -> Un
                             if (row.id in deleting) "Suppression… (après le rechargement en cours)" else row.status,
                             color = if (row.incomplete) MaterialTheme.colorScheme.error else NuitBleutee.TextSecondary,
                         )
+                    }
                     }
                     if (row.incomplete) TextButton(onClick = { vm.retry(row.id) }) { Text("Réessayer") }
                     IconButton(onClick = {

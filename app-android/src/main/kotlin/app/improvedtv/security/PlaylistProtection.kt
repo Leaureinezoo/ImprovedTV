@@ -32,9 +32,16 @@ class PlaylistProtection(
     fun check(id: Long, pin: String): PinCheck {
         val now = nowEpochSeconds()
         val (failures, lockedUntil) = attempts(id)
-        if (lockedUntil > now) return PinCheck.Locked(lockedUntil - now)
-        val stored = secrets.get(PlaylistSecrets.pinKey(id)) ?: return PinCheck.Ok
-        if (PinHasher.verify(pin, stored)) {
+        if (lockedUntil > now) {
+            // Heure système revenue en arrière (redémarrage d'une box sans horloge) : l'attente ne dépasse pas 30 s.
+            if (lockedUntil - now <= LOCK_SECONDS) return PinCheck.Locked(lockedUntil - now)
+            saveAttempts(id, 0, now + LOCK_SECONDS)
+            return PinCheck.Locked(LOCK_SECONDS)
+        }
+        val stored = secrets.get(PlaylistSecrets.pinKey(id))
+        // Empreinte illisible alors que la playlist est protégée : refus (jamais d'accès sans code, relecture finale I6).
+        if (stored == null && repo.all().firstOrNull { it.id == id }?.protection == ProtectionLevel.NONE) return PinCheck.Ok
+        if (stored != null && PinHasher.verify(pin, stored)) {
             secrets.remove(PlaylistSecrets.attemptsKey(id))
             return PinCheck.Ok
         }

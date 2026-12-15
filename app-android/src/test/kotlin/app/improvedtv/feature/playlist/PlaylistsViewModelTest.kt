@@ -64,6 +64,8 @@ class PlaylistsViewModelTest {
     /** Revue finale I3 : supprimer la playlist active en rend une autre active (sinon retour forcé au premier lancement). */
     @Test
     fun deletingActivePlaylistActivatesAnother() = runTest {
+        c.sync.refreshAll(b) // complète : elle peut devenir active
+        c.reloadPlaylists()
         val vm = PlaylistsViewModel(c)
         vm.playlists.first { it.size == 2 }
         vm.requestDelete(a)
@@ -115,6 +117,41 @@ class PlaylistsViewModelTest {
         c.playlistsState.first { list -> list?.firstOrNull { it.isActive }?.id == b }
         waitIdle()
         kotlin.test.assertTrue(seen.none { it != null }, "chargement bloquant inattendu : $seen")
+    }
+
+    /** Relecture finale I3 : une playlist incomplète ne devient active qu'une fois chargée en entier. */
+    @Test
+    fun openIncompleteFailingPlaylistKeepsThePreviousActive() = runTest {
+        c.sync.refreshAll(a)
+        c.reloadPlaylists()
+        app.bodies = app.bodies + ("get_series" to "<html/>")
+        PlaylistsViewModel(c).open(b).join()
+        c.manualLoad.first { it?.failure != null }
+        assertEquals(a, c.playlistRepo.active()?.id)
+    }
+
+    /** Relecture finale I3 : la flèche de retour de l'écran Playlists suppose une playlist active complète. */
+    @Test
+    fun backNeedsACompleteActivePlaylist() = runTest {
+        val vm = PlaylistsViewModel(c)
+        c.reloadPlaylists()
+        kotlin.test.assertFalse(vm.canGoBack.first { true }) // A active mais jamais chargée
+        c.sync.refreshAll(a)
+        c.reloadPlaylists()
+        vm.canGoBack.first { it }
+    }
+
+    /** Relecture finale I3 : supprimer l'active ne rend active la suivante que si elle est complète. */
+    @Test
+    fun deletingActiveDoesNotActivateAnIncompletePlaylist() = runTest {
+        c.sync.refreshAll(a)
+        c.reloadPlaylists()
+        val vm = PlaylistsViewModel(c)
+        vm.playlists.first { it.size == 2 }
+        vm.requestDelete(a)
+        vm.confirmDelete()
+        vm.playlists.first { list -> list.map { it.id } == listOf(b) }
+        assertNull(c.playlistRepo.active())
     }
 
     @Test

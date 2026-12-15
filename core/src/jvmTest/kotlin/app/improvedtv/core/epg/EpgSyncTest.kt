@@ -75,8 +75,18 @@ class EpgSyncTest {
     fun emptyGuideKeepsPreviousGuide() = runTest {
         prepareCatalog()
         sync.refresh(p, guide(EVENING))
-        assertFailsWith<XtreamException> { sync.refresh(p, guide(xmltv(xmlProgramme("zdf.de", "ZDF", T0, T0 + H)))) }
+        // Relecture finale (M8) : « indisponible », pas un échec (sinon « Réessayer » ne pourrait jamais aboutir).
+        assertTrue(sync.refresh(p, guide(xmltv(xmlProgramme("zdf.de", "ZDF", T0, T0 + H)))).unavailable)
         assertEquals(listOf("20h", "21h"), titles())
+    }
+
+    /** Relecture finale (I1) : un fichier XMLTV vide (réponse 200 sans contenu) = guide indisponible. */
+    @Test
+    fun emptyFileIsUnavailable() = runTest {
+        prepareCatalog()
+        assertTrue(sync.refresh(p, guide("")).unavailable)
+        assertTrue(sync.refresh(p, guide("  \n ")).unavailable)
+        assertEquals(0, store.state(p)!!.programmeCount)
     }
 
     @Test

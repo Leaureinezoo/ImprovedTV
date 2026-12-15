@@ -23,6 +23,11 @@ class ParentalLock(private val nowMillis: () -> Long) {
 
     fun lock(id: Long) = unlocked.update { it - id }
 
+    /** Tout reverrouiller (l'utilisateur quitte l'app). */
+    fun lockAll() {
+        unlocked.value = emptySet()
+    }
+
     fun onAppBackground() {
         backgroundSince = nowMillis()
     }

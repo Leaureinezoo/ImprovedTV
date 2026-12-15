@@ -65,6 +65,8 @@ class EpgSync(
             } catch (e: GuideUnavailableException) {
                 return unavailable(playlistId, now, started)
             }
+            // Réponse sans contenu (fichier vide ou seulement des espaces) : guide indisponible, pas une erreur.
+            if (isBlank(file)) return unavailable(playlistId, now, started)
             val generation = store.beginGeneration(playlistId)
             var count = 0
             val skipped: Int
@@ -103,7 +105,10 @@ class EpgSync(
                 if (batch.isNotEmpty()) store.insertProgrammes(playlistId, generation, batch)
                 coroutine.ensureActive() // annulé pendant la lecture : ne pas basculer
                 if (count == 0 && previousCount > 0) {
-                    throw XtreamException("Guide TV vide pour les chaînes montrées : le guide précédent est conservé")
+                    // Aucun programme pour les chaînes montrées : le guide précédent est gardé, étape « indisponible »
+                    // (un échec ne pourrait jamais être réessayé avec succès).
+                    store.discardGeneration(playlistId, generation)
+                    return unavailable(playlistId, now, started)
                 }
             } catch (e: Throwable) {
                 try {
@@ -126,6 +131,15 @@ class EpgSync(
         } finally {
             fileSystem.delete(file, mustExist = false)
         }
+    }
+
+    /** Vrai si [file] est vide ou ne contient que des espaces (lecture jusqu'au premier autre octet). */
+    private fun isBlank(file: Path): Boolean = fileSystem.source(file).buffered().use { source ->
+        while (!source.exhausted()) {
+            val byte = source.readByte().toInt()
+            if (byte != ' '.code && byte != '\n'.code && byte != '\r'.code && byte != '\t'.code) return@use false
+        }
+        true
     }
 
     /** Guide indisponible : un guide vide est enregistré s'il n'y en a aucun (un guide précédent est gardé). */

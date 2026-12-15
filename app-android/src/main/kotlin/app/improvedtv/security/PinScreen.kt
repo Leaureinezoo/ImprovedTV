@@ -118,8 +118,9 @@ private fun PinPad(
     onComplete: (String) -> Unit,
 ) {
     var digits by remember(resetKey) { mutableStateOf("") }
+    // Focus sur la touche 1 (télé sans touches chiffres : flèches puis OK) ; redemandé après chaque vérification.
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    LaunchedEffect(resetKey, enabled) { if (enabled) runCatching { focus.requestFocus() } }
     BackHandler(onBack = onCancel)
 
     fun type(digit: Char) {
@@ -134,7 +135,6 @@ private fun PinPad(
 
     Box(
         Modifier.fillMaxSize().background(NuitBleutee.Background)
-            .focusRequester(focus).focusable()
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val digit = DIGIT_KEYS[event.key]
@@ -161,7 +161,9 @@ private fun PinPad(
             }
             message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             listOf("123", "456", "789").forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) { row.forEach { PadKey(it, enabled) { type(it) } } }
+                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    row.forEach { PadKey(it, enabled, if (it == '1') Modifier.focusRequester(focus) else Modifier) { type(it) } }
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(64.dp))
@@ -176,8 +178,8 @@ private fun PinPad(
 }
 
 @Composable
-private fun PadKey(digit: Char, enabled: Boolean, onClick: () -> Unit) {
-    FilledTonalButton(onClick = onClick, enabled = enabled, shape = CircleShape, modifier = Modifier.size(64.dp).testTag("pinKey$digit")) {
+private fun PadKey(digit: Char, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    FilledTonalButton(onClick = onClick, enabled = enabled, shape = CircleShape, modifier = modifier.size(64.dp).testTag("pinKey$digit")) {
         Text(digit.toString(), style = MaterialTheme.typography.titleLarge)
     }
 }

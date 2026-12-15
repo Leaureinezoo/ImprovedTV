@@ -26,6 +26,7 @@ import app.improvedtv.core.epg.EpgSync
 import app.improvedtv.core.language.LanguageSettings
 import app.improvedtv.core.playlist.Maintenance
 import app.improvedtv.core.playlist.PlaylistRepository
+import app.improvedtv.core.playlist.ProtectionLevel
 import app.improvedtv.core.playlist.PlaylistService
 import app.improvedtv.core.playlist.SavedPlaylist
 import app.improvedtv.core.secret.AndroidKeystoreSecretStore
@@ -68,6 +69,8 @@ class AppContainer(
     val cacheDir: Path,
     clientFor: ((XtreamCredentials) -> XtreamClient)? = null,
     val nowEpochSeconds: () -> Long = { Clock.System.now().epochSeconds },
+    /** Horloge monotone (ms) : elle ne recule jamais, même si l'heure du système change. */
+    elapsedMillis: () -> Long = { android.os.SystemClock.elapsedRealtime() },
     private val engineFactory: () -> PlaybackEngine = { error("Aucun lecteur vidéo dans ce conteneur") },
     appearanceStore: AppearanceStore = InMemoryAppearanceStore(),
 ) {
@@ -90,7 +93,35 @@ class AppContainer(
     val protection = PlaylistProtection(playlistRepo, secrets, nowEpochSeconds)
 
     /** Contrôle parental : playlists déverrouillées pendant cette session. */
-    val parentalLock = ParentalLock { System.currentTimeMillis() }
+    val parentalLock = ParentalLock(elapsedMillis)
+
+    /**
+     * Retour au premier plan. Contrôle parental reverrouillé : la chaîne en cours ne reprend pas (sinon son son
+     * passerait derrière l'écran du code, relecture finale C1).
+     */
+    fun onAppForeground() {
+        parentalLock.onAppForeground()
+        if (activeParentalLocked()) player.stop()
+        player.onAppForeground()
+    }
+
+    /**
+     * Passage en arrière-plan ; [finishing] : l'utilisateur quitte l'app (retour). Dans ce cas, tout est reverrouillé
+     * aussitôt (Android 8 à 11 relancent l'app sans passer par l'arrière-plan, relecture finale M13).
+     */
+    fun onAppBackground(finishing: Boolean) {
+        if (finishing) {
+            player.stop()
+            parentalLock.lockAll()
+        }
+        player.onAppBackground()
+        parentalLock.onAppBackground()
+    }
+
+    private fun activeParentalLocked(): Boolean {
+        val active = playlistsState.value?.firstOrNull { it.isActive } ?: return false
+        return active.protection == ProtectionLevel.PARENTAL && !parentalLock.isUnlocked(active.id)
+    }
     val sync = SyncCoordinator(
         playlists,
         CatalogSync(catalogStore, languages, nowEpochSeconds),
@@ -107,9 +138,15 @@ class AppContainer(
     val playerSettings = PlayerSettings(db, appScope)
 
     /** Lecteur unique (aperçu et plein écran) ; utilisé depuis le fil principal. */
-    val player: PlayerController by lazy {
+    private val playerHolder = lazy {
         val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         PlayerController(mainScope, engineFactory).also { ProgressSaver(mainScope, it, ::saveProgress) }
+    }
+    val player: PlayerController by playerHolder
+
+    /** Arrête la lecture s'il y en a une (sans créer de lecteur). */
+    fun stopPlayback() {
+        if (playerHolder.isInitialized()) player.stop()
     }
 
     private val _resumeVersion = MutableStateFlow(0L)
@@ -163,7 +200,8 @@ class AppContainer(
         try {
             sync.deletePlaylist(playlist.id)
             forgetCredentials(playlist.id)
-            val next = if (playlist.isActive) playlistRepo.all().firstOrNull() else null
+            // Seulement une playlist complète : jamais d'accueil à moitié vide (relecture finale I3).
+            val next = if (playlist.isActive) playlistRepo.all().firstOrNull { sync.isComplete(it.id) } else null
             next?.let { playlistRepo.setActive(it.id) }
             reloadPlaylists()
             next?.let { sync.refreshIfNeeded(it.id) }
@@ -196,14 +234,17 @@ class AppContainer(
      * Chargement manuel des étapes [steps] de la playlist : rien d'autre n'est accessible pendant ce temps. Reste
      * affiché en cas d'échec. Null si un chargement manuel est déjà en cours.
      */
-    fun startManualLoad(playlistId: Long, steps: Set<SyncStep> = SyncStep.entries.toSet()): Job? {
+    fun startManualLoad(playlistId: Long, steps: Set<SyncStep> = SyncStep.entries.toSet(), activate: Boolean = false): Job? {
         if (manualJob?.isActive == true) return null
         val previous = _manualLoad.value?.takeIf { it.playlistId == playlistId }
         val title = playlistsState.value?.firstOrNull { it.id == playlistId }?.name
             ?: previous?.title
             ?: playlistRepo.all().firstOrNull { it.id == playlistId }?.name.orEmpty()
         val merged = previous?.progress.orEmpty() + steps.associateWith { StepProgress(StepStatus.PENDING) }
-        _manualLoad.value = ManualLoad(playlistId, title, SyncStep.entries.filter { it in merged }.associateWith { merged.getValue(it) })
+        _manualLoad.value = ManualLoad(
+            playlistId, title, SyncStep.entries.filter { it in merged }.associateWith { merged.getValue(it) },
+            activate = activate || previous?.activate == true,
+        )
         return appScope.launch {
             val observer = launch { sync.state.collect { state -> mergeProgress(steps, state) } }
             try {
@@ -212,13 +253,17 @@ class AppContainer(
                 observer.cancel()
             }
             mergeProgress(steps, sync.state.value)
-            val failed = _manualLoad.value?.progress?.filterKeys { it in steps }?.values?.filter { it.status == StepStatus.FAILED }.orEmpty()
+            val load = _manualLoad.value
+            val failed = load?.progress?.filterKeys { it in steps }?.values?.filter { it.status == StepStatus.FAILED }.orEmpty()
+            if (failed.isEmpty() && load?.activate == true) withContext(Dispatchers.IO) { playlistRepo.setActive(playlistId) }
+            reloadPlaylists()
+            // Publié en dernier : « Réessayer » est possible dès que l'échec s'affiche.
             if (failed.isEmpty()) {
+                if (load?.activate == true) closePlaylists()
                 _manualLoad.value = null
             } else {
                 _manualLoad.update { it?.copy(failure = failed.mapNotNull { f -> f.reason }.distinct().joinToString(" ; ")) }
             }
-            reloadPlaylists()
         }.also { manualJob = it }
     }
 
@@ -237,7 +282,7 @@ class AppContainer(
     fun retryManualLoad(): Job? {
         val load = _manualLoad.value ?: return null
         val failed = load.failedSteps.takeIf { it.isNotEmpty() } ?: return null
-        return startManualLoad(load.playlistId, failed)
+        return startManualLoad(load.playlistId, failed, load.activate)
     }
 
     /** « Playlists » depuis un chargement en échec. */
@@ -326,7 +371,7 @@ class AppContainer(
         if (withContext(Dispatchers.IO) { sync.isComplete(active.id) }) {
             sync.refreshIfNeeded(active.id)
         } else {
-            startManualLoad(active.id, missingSteps(active.id))?.join()
+            startManualLoad(active.id, withContext(Dispatchers.IO) { missingSteps(active.id) })?.join()
         }
     }
 
@@ -344,11 +389,15 @@ class AppContainer(
      */
     fun openPlaylist(playlistId: Long): Job = appScope.launch {
         val complete = withContext(Dispatchers.IO) { sync.isComplete(playlistId) }
-        if (!complete) startManualLoad(playlistId, withContext(Dispatchers.IO) { missingSteps(playlistId) })
+        if (!complete) {
+            // Active seulement une fois tout chargé ; en échec, la playlist précédente reste active (relecture finale I3).
+            startManualLoad(playlistId, withContext(Dispatchers.IO) { missingSteps(playlistId) }, activate = true)
+            return@launch
+        }
         withContext(Dispatchers.IO) { playlistRepo.setActive(playlistId) }
         reloadPlaylists()
         closePlaylists()
-        if (complete) sync.refreshIfNeeded(playlistId)
+        sync.refreshIfNeeded(playlistId)
     }
 
     companion object {

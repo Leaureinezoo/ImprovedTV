@@ -1,5 +1,6 @@
 package app.improvedtv.ui
 
+import androidx.activity.compose.BackHandler
 import app.improvedtv.feature.settings.CategoryList
 import app.improvedtv.feature.settings.CategoryListScreen
 import app.improvedtv.feature.settings.LanguageListScreen
@@ -110,12 +111,16 @@ fun Root(container: AppContainer, television: Boolean) {
             var addingFromPlaylists by remember { mutableStateOf(false) }
             val loaded = playlists ?: return@Box // lecture en cours : fond seul, sans clignotement
             val current = load
+            // Un chargement manuel commence (ajout validé) : le formulaire est terminé ; après un échec, « Playlists »
+            // mène à l'écran Playlists, pas de nouveau au formulaire (relecture finale C2).
+            LaunchedEffect(current != null) { if (current != null) addingFromPlaylists = false }
             // Contrôle parental (révision du 15/12) : code à chaque accès ; écran sécurisé (pas d'aperçu dans les apps récentes).
             val active = loaded.firstOrNull { it.isActive }
             val unlocked by container.parentalLock.unlockedPlaylists.collectAsStateWithLifecycle()
             val parental = active?.protection == ProtectionLevel.PARENTAL
             SecureWindow(parental)
             if (current != null) {
+                StopPlayback(container)
                 Box(Modifier.safeDrawingPadding()) {
                     ReloadScreen(current, onRetry = { container.retryManualLoad() }, onPlaylists = container::leaveManualLoadToPlaylists)
                 }
@@ -123,25 +128,27 @@ fun Root(container: AppContainer, television: Boolean) {
                 Box(Modifier.phoneScreenPadding()) {
                     val vm = viewModel(key = "add-from-playlists") { AddPlaylistViewModel(container) }
                     val status by vm.status.collectAsStateWithLifecycle()
-                    LaunchedEffect(status) {
-                        if (status == AddStatus.Ready) {
-                            addingFromPlaylists = false
-                            container.closePlaylists()
-                        }
-                    }
+                    LaunchedEffect(status) { if (status == AddStatus.Ready) addingFromPlaylists = false }
+                    // Formulaire quitté : vidé (mot de passe compris) ; la prochaine visite repart de zéro.
+                    DisposableEffect(vm) { onDispose { vm.reset() } }
+                    BackHandler { addingFromPlaylists = false }
                     AddPlaylistScreen(vm, onBack = { addingFromPlaylists = false })
                 }
             } else if (showPlaylists || loaded.none { it.isActive }) {
                 // Écran Playlists central (révision du 15/12) : premier lancement, échec de chargement, code annulé.
+                StopPlayback(container)
                 Box(Modifier.phoneScreenPadding()) {
-                    val hasOpenPlaylist = loaded.any { it.isActive }
+                    val hub = viewModel(key = "playlists-hub") { PlaylistsViewModel(container) }
+                    // Retour vers l'accueil seulement si la playlist active est complète (relecture finale I3).
+                    val canGoBack by hub.canGoBack.collectAsStateWithLifecycle()
                     PlaylistsScreen(
-                        viewModel(key = "playlists-hub") { PlaylistsViewModel(container) },
+                        hub,
                         onAdd = { addingFromPlaylists = true },
-                        onBack = if (hasOpenPlaylist) container::closePlaylists else null,
+                        onBack = if (canGoBack) container::closePlaylists else null,
                     )
                 }
             } else if (parental && active != null && active.id !in unlocked) {
+                StopPlayback(container)
                 Box(Modifier.safeDrawingPadding()) {
                     PinScreen(
                         title = active.name,
@@ -617,4 +624,13 @@ private fun SecureWindow(secure: Boolean) {
         if (secure) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         onDispose { if (secure) window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
     }
+}
+
+/**
+ * Écran qui remplace l'app (code parental, chargement, écran Playlists central) : plus aucune chaîne ne joue derrière
+ * (relecture finale C1).
+ */
+@Composable
+private fun StopPlayback(container: AppContainer) {
+    LaunchedEffect(Unit) { container.stopPlayback() }
 }

@@ -190,6 +190,20 @@ class SyncCoordinatorTest {
         assertTrue(coordinator.isComplete(p))
     }
 
+    /** Relecture finale (I2) : direct en échec au premier chargement → le guide attend le direct (à réessayer). */
+    @Test
+    fun guideFailsWhenLiveIsMissing() = runTest {
+        bodies = bodies + ("get_live_streams" to "<html/>")
+        coordinator.refreshAll(p)
+        val failed = assertIs<SyncState.Failed>(coordinator.state.value)
+        assertEquals(setOf(SyncStep.LIVE, SyncStep.GUIDE), failed.failedSteps)
+        assertEquals(null, epgStore.state(p)) // rien d'enregistré : « Réessayer » le refera
+        bodies = bodies - "get_live_streams" + ("get_live_streams" to EPG_CATALOG.getValue("get_live_streams"))
+        coordinator.refresh(p, failed.failedSteps)
+        assertEquals(SyncState.Idle, coordinator.state.value)
+        assertTrue(epgStore.state(p)!!.programmeCount > 0)
+    }
+
     @Test
     fun noGuideChannelIsUnavailable() = runTest {
         bodies = bodies + ("get_live_streams" to """[{"stream_id":10,"name":"FR| TF1","category_id":"1"}]""")

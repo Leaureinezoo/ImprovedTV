@@ -47,6 +47,23 @@ class PlaylistProtectionTest {
         assertEquals(PinCheck.Locked(30), restarted.check(id, "1234"))
     }
 
+    /** I6 : empreinte illisible (trousseau en panne) → refus, jamais d'accès sans code. */
+    @Test
+    fun missingStoredCodeRefuses() {
+        protection.protect(id, ProtectionLevel.PARENTAL, "1234")
+        secrets.remove(PlaylistSecrets.pinKey(id))
+        assertEquals(PinCheck.Wrong(4), protection.check(id, "0000"))
+    }
+
+    /** M5 : une heure système qui recule ne prolonge pas l'attente au-delà de 30 s. */
+    @Test
+    fun clockGoingBackDoesNotLockLonger() {
+        protection.protect(id, ProtectionLevel.PROTECTED, "1234")
+        repeat(5) { protection.check(id, "0000") }
+        now -= 86_400 // redémarrage, horloge revenue en arrière
+        assertEquals(PinCheck.Locked(30), protection.check(id, "1234"))
+    }
+
     @Test
     fun unprotectNeedsTheCode() {
         protection.protect(id, ProtectionLevel.PROTECTED, "1234")

@@ -119,7 +119,12 @@ class SyncCoordinator(
                         var status = StepStatus.DONE
                         when (step) {
                             SyncStep.LIVE -> catalogSync.refresh(playlistId, client, setOf(CatalogKind.LIVE))
-                            SyncStep.GUIDE -> if (epgSync.refresh(playlistId, client).unavailable) status = StepStatus.UNAVAILABLE
+                            SyncStep.GUIDE -> {
+                                // Sans direct, aucune chaîne n'est connue : un guide « indisponible » serait faux et
+                                // daté du jour ; l'étape échoue pour être refaite avec le direct.
+                                if (!liveReady) throw XtreamException("Le direct doit d'abord être chargé")
+                                if (epgSync.refresh(playlistId, client).unavailable) status = StepStatus.UNAVAILABLE
+                            }
                             SyncStep.MOVIES -> catalogSync.refresh(playlistId, client, setOf(CatalogKind.MOVIE))
                             SyncStep.SERIES -> catalogSync.refresh(playlistId, client, setOf(CatalogKind.SERIES))
                         }

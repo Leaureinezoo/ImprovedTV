@@ -9,6 +9,13 @@ import app.improvedtv.core.sync.SyncStep
  * état (les étapes réussies restent acquises quand on réessaie) ; [failure] non nul : échec, en attente de
  * « Réessayer » ou « Playlists ».
  */
-data class ManualLoad(val playlistId: Long, val title: String, val progress: Map<SyncStep, StepProgress>, val failure: String? = null) {
+data class ManualLoad(
+    val playlistId: Long,
+    val title: String,
+    val progress: Map<SyncStep, StepProgress>,
+    val failure: String? = null,
+    /** Vrai : la playlist devient active (et l'app s'ouvre) seulement quand tout est chargé (relecture finale I3). */
+    val activate: Boolean = false,
+) {
     val failedSteps: Set<SyncStep> get() = progress.filterValues { it.status == StepStatus.FAILED }.keys
 }

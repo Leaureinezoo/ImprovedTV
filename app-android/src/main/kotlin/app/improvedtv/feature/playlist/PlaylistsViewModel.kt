@@ -51,10 +51,13 @@ class PlaylistsViewModel(private val c: AppContainer) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** Contrôle parental : ouvrir depuis cet écran redemande toujours le code. */
-    fun open(id: Long) {
+    fun open(id: Long): Job {
         if (playlists.value.firstOrNull { it.id == id }?.protection == ProtectionLevel.PARENTAL) c.parentalLock.lock(id)
-        c.openPlaylist(id)
+        return c.openPlaylist(id)
     }
+
+    /** Flèche de retour de l'écran Playlists central : seulement vers une playlist active complète (relecture finale I3). */
+    val canGoBack: StateFlow<Boolean> = rows.map { list -> list.any { it.active && !it.incomplete } }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     fun checkPin(id: Long, pin: String): PinCheck = c.protection.check(id, pin)
 

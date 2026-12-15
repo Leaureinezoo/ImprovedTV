@@ -49,6 +49,12 @@ class AddPlaylistViewModel(private val c: AppContainer) : ViewModel() {
         if (_status.value is AddStatus.Rejected) _status.value = AddStatus.Editing
     }
 
+    /** Écran quitté ou resservi : formulaire vidé (mot de passe compris), retour à la saisie (relecture finale C2). */
+    fun reset() {
+        _form.value = PlaylistFormState()
+        _status.value = AddStatus.Editing
+    }
+
     fun submit() {
         if (_status.value is AddStatus.Checking) return
         val state = _form.value
@@ -77,9 +83,8 @@ class AddPlaylistViewModel(private val c: AppContainer) : ViewModel() {
         val id = withContext(Dispatchers.IO) {
             c.playlists.add(PlaylistForm.displayName(state, credentials.server), credentials.server, credentials.username, credentials.password)
         }
-        // L'écran de chargement couvre l'app avant que la playlist devienne active : jamais d'accueil à moitié vide.
-        c.startManualLoad(id)
-        withContext(Dispatchers.IO) { c.playlistRepo.setActive(id) }
+        // L'écran de chargement couvre l'app ; la playlist ne devient active qu'une fois tout chargé (relecture finale I3).
+        c.startManualLoad(id, activate = true)
         c.reloadPlaylists()
         return AddStatus.Ready
     }

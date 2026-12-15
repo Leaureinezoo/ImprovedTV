@@ -57,7 +57,7 @@ class ExoPlayerEngine(context: Context) : PlaybackEngine {
             addAnalyticsListener(analytics())
         }
 
-    override fun load(url: String) {
+    override fun load(url: String, playWhenReady: Boolean) {
         estimator.reset()
         declaredFps = null
         _videoAspect.value = null
@@ -66,7 +66,7 @@ class ExoPlayerEngine(context: Context) : PlaybackEngine {
         loadStartedAt = SystemClock.elapsedRealtime()
         player.setMediaItem(MediaItem.fromUri(url))
         player.prepare()
-        player.playWhenReady = true
+        player.playWhenReady = playWhenReady
     }
 
     override fun play() = player.play()

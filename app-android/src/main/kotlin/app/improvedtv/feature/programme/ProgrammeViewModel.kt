@@ -56,7 +56,9 @@ class ProgrammeViewModel(private val c: AppContainer, private val channel: Chann
         }
         if (programmes.isEmpty()) return ProgrammeUi.Empty(NOTHING)
         val today = dateOf(now)
+        // Un même horaire en double (guide court, guide importé avant la déduplication) : gardé une fois.
         val days = programmes.sortedBy { it.startEpochSeconds }
+            .distinctBy { it.startEpochSeconds }
             .groupBy { dateOf(it.startEpochSeconds) }
             .map { (date, list) -> ProgrammeDay(label(date, today), list) }
         val current = programmes.firstOrNull { it.startEpochSeconds <= now && now < it.stopEpochSeconds }

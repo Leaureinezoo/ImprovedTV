@@ -85,7 +85,13 @@ class PlayerController(
     fun durationMs(): Long = engine.durationMs()
 
     fun togglePause() {
-        if (engine.playing.value) engine.pause() else engine.play()
+        if (engine.playing.value) {
+            userPaused = true
+            engine.pause()
+        } else {
+            userPaused = false
+            engine.play()
+        }
     }
 
     /** Déplacement absolu (barre de progression). */
@@ -110,6 +116,8 @@ class PlayerController(
     private var pending: Job? = null
     /** Film ou épisode : position où rouvrir après une coupure ou un retour au premier plan. */
     private var reopenAt = 0L
+    /** Mis en pause par l'utilisateur : une réouverture (retour au premier plan, coupure) reste en pause. */
+    private var userPaused = false
     private var fpsPolling: Job? = null
 
     fun play(item: NowPlaying) {
@@ -118,6 +126,7 @@ class PlayerController(
         triedOtherFormat = false
         reconnections = 0
         everPlayed = false
+        userPaused = false
         open(item.url, item.startPositionMs)
     }
 
@@ -169,7 +178,7 @@ class PlayerController(
         reopenAt = startAt
         _error.value = null
         if (inBackground) return // ouvert au retour (onAppForeground) : jamais de son quand l'app n'est pas visible
-        engine.load(url)
+        engine.load(url, playWhenReady = !userPaused)
         if (startAt > 0) engine.seekTo(startAt)
         startFpsPolling()
     }
@@ -201,8 +210,15 @@ class PlayerController(
         override fun onEnded() {
             val item = _nowPlaying.value ?: return
             if (item.isVod) {
+                val duration = engine.durationMs()
+                val url = currentUrl
+                // Un serveur qui ferme la connexion peut ressembler à une fin : loin de la fin, c'est une coupure.
+                if (url != null && duration > 0 && engine.positionMs() < duration - PREMATURE_END_MARGIN_MS && everPlayed && reconnections < MAX_RECONNECTIONS) {
+                    reconnectVod(url)
+                    return
+                }
                 pending?.cancel()
-                reportProgress(atEnd = true)
+                if (duration > 0) reportProgress(atEnd = true) // durée inconnue : la reprise enregistrée est gardée
                 _ended.tryEmit(item)
             } else {
                 onError("STREAM_ENDED") // un direct qui s'arrête est une coupure
@@ -213,15 +229,7 @@ class PlayerController(
             val url = currentUrl ?: return
             val vod = _nowPlaying.value?.isVod == true
             when {
-                vod && everPlayed && reconnections < MAX_RECONNECTIONS -> {
-                    reconnections++
-                    val position = engine.positionMs()
-                    pending?.cancel()
-                    pending = scope.launch {
-                        delay(RECONNECT_DELAY_MS)
-                        open(url, position)
-                    }
-                }
+                vod && everPlayed && reconnections < MAX_RECONNECTIONS -> reconnectVod(url)
                 vod -> _error.value = code
                 !everPlayed && !triedOtherFormat -> {
                     triedOtherFormat = true
@@ -239,6 +247,17 @@ class PlayerController(
             }
         }
 
+        /** Film ou épisode coupé : rouvert à la même position après un court délai. */
+        private fun reconnectVod(url: String) {
+            reconnections++
+            val position = engine.positionMs()
+            pending?.cancel()
+            pending = scope.launch {
+                delay(RECONNECT_DELAY_MS)
+                open(url, position)
+            }
+        }
+
         override fun onAudioSupport(hasAudio: Boolean, anySupported: Boolean) {
             if (hasAudio && !anySupported) _error.value = AUDIO_UNSUPPORTED
         }
@@ -250,6 +269,8 @@ class PlayerController(
         const val AUDIO_UNSUPPORTED = "AUDIO_UNSUPPORTED"
         const val MAX_RECONNECTIONS = 3
         const val RECONNECT_DELAY_MS = 2_000L
+        /** Une « fin » à plus de 30 s de la durée annoncée est traitée comme une coupure. */
+        const val PREMATURE_END_MARGIN_MS = 30_000L
         private const val FPS_POLL_MS = 2_000L
 
         fun otherFormat(url: String): String = when {

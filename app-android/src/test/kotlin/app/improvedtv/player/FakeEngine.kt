@@ -12,7 +12,7 @@ internal class FakeEngine : PlaybackEngine {
     var duration = 6_000_000L
     override var listener: PlaybackEngine.Listener? = null
     override val playing = MutableStateFlow(false)
-    override fun load(url: String) { loads += url; paused = false }
+    override fun load(url: String, playWhenReady: Boolean) { loads += url; paused = !playWhenReady }
     override fun play() { paused = false; playing.value = true }
     override fun pause() { paused = true; playing.value = false }
     override fun stop() { stops++; playing.value = false }

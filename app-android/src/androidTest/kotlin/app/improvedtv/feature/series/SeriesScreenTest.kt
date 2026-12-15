@@ -41,6 +41,7 @@ class SeriesScreenTest {
         compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag("vodPlayer")).fetchSemanticsNodes().isNotEmpty() }
         compose.runOnUiThread {
             app.engine.listener?.onFirstFrame()
+            app.engine.position = app.engine.duration // une vraie fin arrive à la durée de l'épisode
             app.engine.listener?.onEnded()
         }
         compose.waitUntil(5_000) { has("Épisode suivant") }

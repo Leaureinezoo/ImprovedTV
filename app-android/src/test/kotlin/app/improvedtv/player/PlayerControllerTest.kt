@@ -148,12 +148,59 @@ class PlayerControllerTest {
         assertTrue(engine.loads.none { it.endsWith(".m3u8") })
     }
 
+    /** Relecture finale : un serveur qui ferme la connexion peut ressembler à une fin ; le film doit reprendre là. */
+    @Test
+    fun prematureEndReopensAtPosition() = scope.runTest {
+        val ended = mutableListOf<NowPlaying>()
+        val saved = mutableListOf<Pair<Long, Long>>()
+        controller.progressSink = ProgressSink { _, position, duration -> saved += position to duration }
+        backgroundScope.launch(kotlinx.coroutines.Dispatchers.Unconfined) { controller.ended.collect { ended += it } }
+        controller.play(movie)
+        engine.firstFrame()
+        engine.position = 2_400_000 // 40 min sur 1 h 40
+        engine.listener!!.onEnded()
+        advanceTimeBy(2_000); runCurrent()
+        assertTrue(ended.isEmpty())
+        assertEquals(listOf(movie.url, movie.url), engine.loads)
+        assertEquals(2_400_000L, engine.seeks.last())
+        assertTrue(saved.none { it.first == it.second }, "film enregistré comme fini : $saved")
+    }
+
+    @Test
+    fun endWithUnknownDurationKeepsResumePoint() = scope.runTest {
+        val saved = mutableListOf<Pair<Long, Long>>()
+        controller.progressSink = ProgressSink { _, position, duration -> saved += position to duration }
+        controller.play(movie)
+        engine.firstFrame()
+        engine.duration = 0
+        engine.position = 0
+        engine.listener!!.onEnded()
+        runCurrent()
+        assertTrue(saved.isEmpty(), "reprise effacée : $saved")
+    }
+
+    /** Relecture finale : un film en pause ne repart pas tout seul au retour dans l'app (« aucune vidéo sans action »). */
+    @Test
+    fun foregroundKeepsPausedMovie() {
+        controller.play(movie)
+        engine.firstFrame()
+        engine.playing.value = true
+        controller.togglePause()
+        engine.position = 600_000
+        controller.onAppBackground()
+        controller.onAppForeground()
+        assertEquals(2, engine.loads.size)
+        assertEquals(600_000L, engine.seeks.last())
+        assertTrue(engine.paused, "le film a repris tout seul")
+    }
+
     @Test
     fun endOfMovieIsNotAnError() = scope.runTest {
         val ended = mutableListOf<NowPlaying>()
         backgroundScope.launch(kotlinx.coroutines.Dispatchers.Unconfined) { controller.ended.collect { ended += it } }
         controller.play(movie)
         engine.firstFrame()
+        engine.position = engine.duration // une vraie fin arrive à la durée du titre
         engine.listener!!.onEnded()
         advanceTimeBy(10_000); runCurrent()
         assertEquals(listOf(movie), ended)

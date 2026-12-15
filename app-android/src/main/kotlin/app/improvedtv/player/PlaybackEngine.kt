@@ -25,7 +25,8 @@ interface PlaybackEngine {
     }
 
     var listener: Listener?
-    fun load(url: String)
+    /** [playWhenReady] faux : ouvert en pause (film mis en pause avant le passage en arrière-plan). */
+    fun load(url: String, playWhenReady: Boolean = true)
     fun play()
     fun pause()
     fun stop()

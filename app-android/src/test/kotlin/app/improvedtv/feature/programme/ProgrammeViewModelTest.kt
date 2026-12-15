@@ -75,6 +75,16 @@ class ProgrammeViewModelTest {
         assertNotNull(ui.nowId)
     }
 
+    /** Relecture finale : deux programmes au même horaire (guide court, ancien guide) faisaient planter la liste. */
+    @Test
+    fun duplicateProgrammesKeptOnce() = runTest {
+        fun b64(text: String) = Base64.getEncoder().encodeToString(text.toByteArray())
+        val entry = """{"title":"${b64("Journal")}","start_timestamp":"${TEST_NOW - 600}","stop_timestamp":"${TEST_NOW + 1200}"}"""
+        val app = TestApp(LIVE_CATALOG + ("xmltv" to GUIDE) + ("get_short_epg" to """{"epg_listings":[$entry,$entry]}"""))
+        val ui = ProgrammeViewModel(app.container, channel(app, 12), paris).settled()
+        assertEquals(listOf("Aujourd'hui" to listOf("Journal")), titles(ui))
+    }
+
     @Test
     fun noGuideShowsMessage() = runTest {
         val app = TestApp() // « Match du soir » : pas d'epg_channel_id ; get_short_epg répond n'importe quoi

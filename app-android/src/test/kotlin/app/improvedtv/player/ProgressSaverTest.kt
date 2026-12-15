@@ -55,6 +55,7 @@ class ProgressSaverTest {
     fun endSavesAsFinished() = scope.runTest {
         player.play(movie)
         engine.firstFrame()
+        engine.position = engine.duration // une vraie fin arrive à la durée du titre
         engine.listener!!.onEnded(); runCurrent()
         assertEquals(Triple(21L, 6_000_000L, 6_000_000L), saved.last())
     }

@@ -42,7 +42,7 @@ internal class RecordingEngine : PlaybackEngine {
     @Volatile var position = 0L
     @Volatile var duration = 6_000_000L
     override val playing = MutableStateFlow(false)
-    override fun load(url: String) { loads += url }
+    override fun load(url: String, playWhenReady: Boolean) { loads += url }
     override fun play() { playing.value = true }
     override fun pause() { playing.value = false }
     override fun stop() { playing.value = false }

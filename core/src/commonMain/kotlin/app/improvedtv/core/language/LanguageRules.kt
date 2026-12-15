@@ -25,7 +25,9 @@ data class LanguageRules(val languages: List<Language>) {
         val DEFAULT = LanguageRules(
             listOf(
                 lang("fr", "Français", "fr", "fra", "fre", "france", "francais", "french", "vf", "vff", "vfq", "vostfr", "quebec", "qc"),
-                lang("en", "Anglais", "en", "eng", "english", "uk", "gb", "us", "usa", "ie", "au", "nz"),
+                lang("en", "Anglais", "en", "eng", "english", "uk", "gb", "ie", "au", "nz"),
+                // À part de l'anglais (retour du Pixel, 15/12) : garder les États-Unis sans le Royaume-Uni.
+                lang("us", "États-Unis", "us", "usa", "american"),
                 lang("de", "Allemand", "de", "ger", "deu", "germany", "deutsch", "allemagne"),
                 lang("it", "Italien", "it", "ita", "italia", "italy"),
                 lang("es", "Espagnol", "es", "esp", "spa", "spain", "espana", "latino"),

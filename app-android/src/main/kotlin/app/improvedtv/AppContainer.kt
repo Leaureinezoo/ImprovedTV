@@ -250,6 +250,13 @@ class AppContainer(
         } catch (e: Exception) {
             // Ménage non bloquant : il sera retenté au prochain lancement.
         }
+        // Règles de langue changées avec l'app (États-Unis à part, 15/12) : langue des catégories enregistrées recalculée.
+        withContext(Dispatchers.IO) {
+            if (languages.consumeReclassifyPending()) {
+                playlistRepo.all().forEach { filter.reclassify(it.id) }
+                notifyCatalogChanged()
+            }
+        }
         reloadPlaylists()
         playlistRepo.active()?.let { sync.refreshIfNeeded(it.id) }
     }

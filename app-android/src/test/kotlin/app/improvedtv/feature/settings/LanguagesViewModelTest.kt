@@ -72,7 +72,7 @@ class LanguagesViewModelTest {
         app.loadedPlaylist()
         app.requests.clear()
         val vm = LanguagesViewModel(c)
-        assertEquals(setOf("fr", "en"), vm.kept.first { it.isNotEmpty() })
+        assertEquals(setOf("fr", "en", "us"), vm.kept.first { it.isNotEmpty() }) // États-Unis à part depuis le 15/12
         vm.setKept(setOf("fr", "en", "de"))
         vm.kept.first { "de" in it }
         withContext(Dispatchers.IO) { repeat(300) { if ("xmltv" in app.requests) return@withContext; Thread.sleep(10) } }

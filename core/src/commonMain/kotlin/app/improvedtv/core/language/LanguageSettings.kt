@@ -45,19 +45,51 @@ class LanguageSettings(private val db: ImprovedTVDatabase) {
         q.deleteAlias(code, TextNormalizer.normalize(alias))
     }
 
+    /**
+     * Les langues ont changé de règles depuis la dernière ouverture : la langue des catégories déjà enregistrées doit
+     * être recalculée (CategoryFilter.reclassify). Vrai une seule fois.
+     */
+    fun consumeReclassifyPending(): Boolean {
+        ensureSeeded()
+        if (q.getSetting(RECLASSIFY_KEY).executeAsOneOrNull() != "1") return false
+        q.putSetting(RECLASSIFY_KEY, "0")
+        return true
+    }
+
     private fun ensureSeeded() {
-        if (q.getSetting(SEEDED_KEY).executeAsOneOrNull() != null) return
-        db.transaction {
-            for (language in LanguageRules.DEFAULT.languages) {
-                for (alias in language.aliases) q.insertAlias(language.code, language.label, alias)
+        when (q.getSetting(SEEDED_KEY).executeAsOneOrNull()) {
+            SEED_VERSION -> return
+            null -> db.transaction {
+                for (language in LanguageRules.DEFAULT.languages) {
+                    for (alias in language.aliases) q.insertAlias(language.code, language.label, alias)
+                }
+                DEFAULT_KEPT.forEach(q::insertKept)
+                q.putSetting(SEEDED_KEY, SEED_VERSION)
             }
-            DEFAULT_KEPT.forEach(q::insertKept)
-            q.putSetting(SEEDED_KEY, "1")
+            "1" -> upgradeFromFirstRules()
         }
+    }
+
+    /**
+     * Règles des versions jusqu'à 0.2.0 : « US », « USA » étaient de l'anglais. Les États-Unis deviennent une langue
+     * à part ; s'ils étaient gardés (avec l'anglais), ils le restent : rien ne disparaît à la mise à jour.
+     */
+    private fun upgradeFromFirstRules() = db.transaction {
+        val keptEnglish = "en" in q.keptLanguages().executeAsList()
+        val us = LanguageRules.DEFAULT.languages.first { it.code == "us" }
+        for (alias in us.aliases) {
+            q.deleteAlias("en", alias)
+            q.insertAlias(us.code, us.label, alias)
+        }
+        if (keptEnglish) q.insertKept(us.code)
+        q.putSetting(SEEDED_KEY, SEED_VERSION)
+        q.putSetting(RECLASSIFY_KEY, "1")
     }
 
     private companion object {
         const val SEEDED_KEY = "language.seeded"
-        val DEFAULT_KEPT = listOf("fr", "en")
+        const val RECLASSIFY_KEY = "language.reclassify"
+        const val SEED_VERSION = "2"
+        val DEFAULT_KEPT = listOf("fr", "en", "us")
     }
 }

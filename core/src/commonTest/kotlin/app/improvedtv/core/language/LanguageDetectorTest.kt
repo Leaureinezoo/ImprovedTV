@@ -11,8 +11,14 @@ class LanguageDetectorTest {
     @Test fun leadingPipe() = assertEquals("fr", d("|FR| NEWS"))
     @Test fun englishAliases() {
         assertEquals("en", d("UK| SPORTS"))
-        assertEquals("en", d("US: ENTERTAINMENT"))
         assertEquals("en", d("[EN] KIDS"))
+    }
+
+    /** Retour du Pixel (15/12) : garder le français et les États-Unis, sans le Royaume-Uni. */
+    @Test fun unitedStatesIsItsOwnLanguage() {
+        assertEquals("us", d("US: ENTERTAINMENT"))
+        assertEquals("us", d("USA | Netflix"))
+        assertEquals("en", d("UK | Sky Cinema"))
     }
     @Test fun otherLanguage() = assertEquals("de", d("DE ★ SPORT"))
     @Test fun middleSegment() = assertEquals("fr", d("VOD - FR - Action"))

@@ -9,6 +9,7 @@ import androidx.paging.cachedIn
 import app.improvedtv.AppContainer
 import app.improvedtv.core.catalog.CatalogKind
 import app.improvedtv.core.catalog.CategoryView
+import app.improvedtv.core.catalog.DisplayName
 import app.improvedtv.core.catalog.DisplayNames
 import app.improvedtv.core.catalog.ItemRow
 import app.improvedtv.core.catalog.Zapper
@@ -16,6 +17,8 @@ import app.improvedtv.core.xtream.StreamUrls
 import app.improvedtv.player.NowPlaying
 import app.improvedtv.core.epg.EpgIds
 import app.improvedtv.core.epg.NowNext
+import app.improvedtv.core.epg.ProgrammeRow
+import app.improvedtv.ui.PinnedPagingSource
 import app.improvedtv.core.language.LanguageRules
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -35,6 +38,9 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** Ligne de la liste du direct : chaîne, nom nettoyé + badge, programme en cours, favori. */
+data class ChannelRow(val item: ItemRow, val name: DisplayName, val now: ProgrammeRow?, val isFavorite: Boolean)
 
 /** Entrées de la colonne des catégories du direct. */
 sealed interface LiveCategory {
@@ -82,7 +88,7 @@ class LiveViewModel(private val c: AppContainer) : ViewModel() {
     val selected: StateFlow<LiveCategory?> = combine(snapshot, chosen) { snap, choice -> snap?.let { resolveSelection(it, choice) } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    private var currentSource: ChannelPagingSource? = null
+    private var currentSource: PinnedPagingSource<ChannelRow>? = null
 
     /**
      * Pager recréé seulement quand la playlist ou la catégorie change : une nouvelle génération, un favori ou le guide
@@ -95,8 +101,8 @@ class LiveViewModel(private val c: AppContainer) : ViewModel() {
                 emptyFlow()
             } else {
                 Pager(PagingConfig(pageSize = PAGE_SIZE, initialLoadSize = PAGE_SIZE * 2, enablePlaceholders = false)) {
-                    ChannelPagingSource({ c.catalogStore.state(playlistId, CatalogKind.LIVE)?.generation }) { gen, offset, limit ->
-                        val snap = snapshot.value ?: return@ChannelPagingSource emptyList()
+                    PinnedPagingSource<ChannelRow>({ c.catalogStore.state(playlistId, CatalogKind.LIVE)?.generation }, { it.item.id }) { gen, offset, limit ->
+                        val snap = snapshot.value ?: return@PinnedPagingSource emptyList()
                         rows(snap, fetchItems(playlistId, sel, gen, offset, limit))
                     }.also { currentSource = it }
                 }.flow

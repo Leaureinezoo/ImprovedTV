@@ -30,6 +30,16 @@ internal val LIVE_CATALOG: Map<String, String> = mapOf(
         {"stream_id":13,"name":"Match du soir","category_id":"3"}]""",
 )
 
+/** Films et séries : deux films français datés, un film dans une catégorie non reconnue, une série française. */
+internal val VOD_CATALOG: Map<String, String> = mapOf(
+    "get_vod_categories" to """[{"category_id":"3","category_name":"FR | Films"},{"category_id":"5","category_name":"Inconnu"}]""",
+    "get_vod_streams" to """[{"stream_id":20,"name":"Les Misérables","category_id":"3","container_extension":"mkv","added":"100"},
+        {"stream_id":21,"name":"Intouchables","category_id":"3","container_extension":"mp4","added":"300"},
+        {"stream_id":22,"name":"Film mystère","category_id":"5","container_extension":"mp4","added":"400"}]""",
+    "get_series_categories" to """[{"category_id":"4","category_name":"FR | Séries"}]""",
+    "get_series" to """[{"series_id":30,"name":"Lupin","category_id":"4","last_modified":"200"}]""",
+)
+
 /** Guide : « Le JT » en cours sur TF1 à [TEST_NOW], puis « Météo ». */
 internal val GUIDE: String = run {
     fun t(epoch: Long) = java.time.format.DateTimeFormatter.ofPattern("yyyyMMddHHmmss").withZone(java.time.ZoneOffset.UTC)

@@ -1,23 +1,24 @@
-package app.improvedtv.feature.live
+package app.improvedtv.ui
 
 import androidx.paging.PagingConfig
 import androidx.paging.PagingSource
 import androidx.paging.testing.TestPager
 import app.improvedtv.core.catalog.DisplayName
 import app.improvedtv.core.catalog.ItemRow
+import app.improvedtv.feature.live.ChannelRow
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
-class ChannelPagingSourceTest {
+class PinnedPagingSourceTest {
     private fun row(id: Long) = ChannelRow(ItemRow(id, "C$id", "c", null, null, false, null, null, null, id.toInt()), DisplayName("C$id", null), null, false)
 
     private var current: Long? = 1L
     private var total = 120
     private var idOf: (Int) -> Long = { it.toLong() }
     private val fetched = mutableListOf<Triple<Long, Int, Int>>()
-    private fun source() = ChannelPagingSource(currentGeneration = { current }) { generation, offset, limit ->
+    private fun source() = PinnedPagingSource<ChannelRow>(currentGeneration = { current }, idOf = { it.item.id }) { generation, offset, limit ->
         fetched += Triple(generation, offset, limit)
         (offset until minOf(offset + limit, total)).map { row(idOf(it)) }
     }

@@ -97,4 +97,40 @@ class EpgSyncTest {
         assertEquals(listOf("20h", "21h"), titles())
         assertEquals(2, t.count("SELECT COUNT(*) FROM Programme"))
     }
+
+    private fun noStop(channel: String, title: String, start: Long) =
+        """<programme start="${xmltvTime(start)}" channel="$channel"><title lang="fr">$title</title></programme>"""
+
+    /** Phase 1c-2 : un programme sans heure de fin se termine au début du suivant sur la même chaîne. */
+    @Test
+    fun missingStopUsesNextProgrammeStart() = runTest {
+        prepareCatalog()
+        sync.refresh(p, guide(xmltv(noStop("tf1.fr", "JT", T0), xmlProgramme("tf1.fr", "Météo", T0 + 45 * 60, T0 + H))))
+        val jt = store.programmes(p, "tf1.fr", T0 - H, T0 + 2 * H).first { it.title == "JT" }
+        assertEquals(T0 + 45 * 60, jt.stopEpochSeconds)
+    }
+
+    @Test
+    fun missingStopOnLastProgrammeIsOneHour() = runTest {
+        prepareCatalog()
+        sync.refresh(p, guide(xmltv(noStop("tf1.fr", "Film", T0))))
+        assertEquals(T0 + H, store.programmes(p, "tf1.fr", T0 - H, T0 + 2 * H).single().stopEpochSeconds)
+    }
+
+    @Test
+    fun duplicateProgrammeKeptOnce() = runTest {
+        prepareCatalog()
+        sync.refresh(p, guide(xmltv(xmlProgramme("tf1.fr", "20h", T0, T0 + H), xmlProgramme("tf1.fr", "20h", T0, T0 + H))))
+        assertEquals(listOf("20h"), titles())
+    }
+
+    /** Phase 1c-2 : le titre suit les langues gardées (ici l'allemand seul), pas toujours le français. */
+    @Test
+    fun titleFollowsKeptLanguages() = runTest {
+        settings.setKeptLanguages(setOf("de"))
+        prepareCatalog()
+        val both = """<programme start="${xmltvTime(T0)}" stop="${xmltvTime(T0 + H)}" channel="zdf.de"><title lang="de">Tagesschau</title><title lang="fr">Journal</title></programme>"""
+        sync.refresh(p, guide(xmltv(both)))
+        assertEquals("Tagesschau", store.programmes(p, "zdf.de", T0 - H, T0 + 2 * H).single().title)
+    }
 }

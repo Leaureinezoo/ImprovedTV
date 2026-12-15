@@ -63,6 +63,11 @@ class EpgStore(private val db: ImprovedTVDatabase) {
     fun nowNext(playlistId: Long, epgChannelIds: Collection<String>, nowEpochSeconds: Long): Map<String, NowNext> {
         val ids = epgChannelIds.map(EpgIds::normalize).distinct()
         val result = ids.associateWith { NowNext(null, null) }.toMutableMap()
+        // Une seule transaction : tous les paquets lisent la même génération, même si un rechargement bascule entre-temps.
+        return db.transactionWithResult { nowNextLocked(playlistId, ids, result, nowEpochSeconds) }
+    }
+
+    private fun nowNextLocked(playlistId: Long, ids: List<String>, result: MutableMap<String, NowNext>, nowEpochSeconds: Long): Map<String, NowNext> {
         val generation = state(playlistId)?.generation ?: return result
         for (chunk in ids.chunked(ID_CHUNK)) {
             val current = q.currentFor(playlistId, generation, chunk, nowEpochSeconds, ::toRow).executeAsList()

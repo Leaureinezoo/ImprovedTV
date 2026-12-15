@@ -136,4 +136,13 @@ class XmltvParserTest {
         val bytes = """<tv><programme start="20261213200000 +0100" channel="c"><title>Caf""".encodeToByteArray() + byteArrayOf(0xC3.toByte())
         assertFailsWith<XmltvException> { XmltvParser().parse(Buffer().apply { write(bytes) }) {} }
     }
+
+    /** Phase 1c-2 : le guide doit savoir si l'heure de fin était donnée, pour la déduire du programme suivant. */
+    @Test
+    fun stopDeclaredOnlyWhenGiven() {
+        val missing = parseAll(prog("<title>A</title>")).single()
+        kotlin.test.assertFalse(missing.stopDeclared)
+        val given = parseAll("""<tv><programme start="20261213200000 +0100" stop="20261213210000 +0100" channel="c"><title>B</title></programme></tv>""").single()
+        kotlin.test.assertTrue(given.stopDeclared)
+    }
 }

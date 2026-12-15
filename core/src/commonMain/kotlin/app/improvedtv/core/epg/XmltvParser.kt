@@ -10,6 +10,8 @@ data class XmltvProgramme(
     val subTitle: String?,
     val description: String?,
     val category: String?,
+    /** Faux si le guide ne donnait pas d'heure de fin valable (fin provisoire : début + 1 h, à préciser par le suivant). */
+    val stopDeclared: Boolean = true,
 )
 
 /**
@@ -94,8 +96,12 @@ class XmltvParser(private val preferredLanguages: List<String> = listOf("fr", "e
         val channel = attributes["channel"]?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val start = attributes["start"]?.let(XmltvTime::parse) ?: return null
         val title = pick(fields["title"]) ?: return null
-        val stop = attributes["stop"]?.let(XmltvTime::parse)?.takeIf { it > start } ?: (start + DEFAULT_DURATION_SECONDS)
-        return XmltvProgramme(channel, start, stop, title, pick(fields["sub-title"]), pick(fields["desc"]), pick(fields["category"]))
+        val declaredStop = attributes["stop"]?.let(XmltvTime::parse)?.takeIf { it > start }
+        val stop = declaredStop ?: (start + DEFAULT_DURATION_SECONDS)
+        return XmltvProgramme(
+            channel, start, stop, title, pick(fields["sub-title"]), pick(fields["desc"]), pick(fields["category"]),
+            stopDeclared = declaredStop != null,
+        )
     }
 
     private fun pick(values: List<Localized>?): String? {

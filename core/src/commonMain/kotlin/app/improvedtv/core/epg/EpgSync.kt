@@ -1,6 +1,7 @@
 package app.improvedtv.core.epg
 
 import app.improvedtv.core.db.ImprovedTVDatabase
+import app.improvedtv.core.language.LanguageRules
 import app.improvedtv.core.language.LanguageSettings
 import app.improvedtv.core.xtream.XtreamClient
 import app.improvedtv.core.xtream.XtreamException
@@ -63,25 +64,36 @@ class EpgSync(
             val skipped: Int
             try {
                 val batch = ArrayList<ProgrammeRow>(BATCH_SIZE)
+                // Programme sans heure de fin, par chaîne : il se termine au début du suivant (à défaut, 1 h après).
+                val awaitingStop = HashMap<String, XmltvProgramme>()
+                // Programmes déjà gardés (chaîne, début) : un doublon du guide n'est enregistré qu'une fois.
+                val kept = HashSet<Pair<String, Long>>()
+                fun keep(channel: String, programme: XmltvProgramme) {
+                    if (programme.stopEpochSeconds <= now - PAST_SECONDS || programme.startEpochSeconds >= now + FUTURE_SECONDS) return
+                    if (!kept.add(channel to programme.startEpochSeconds)) return
+                    batch += ProgrammeRow(
+                        channel, programme.startEpochSeconds, programme.stopEpochSeconds,
+                        programme.title, programme.subTitle, programme.description, programme.category,
+                    )
+                    count++
+                    if (batch.size >= BATCH_SIZE) {
+                        store.insertProgrammes(playlistId, generation, batch)
+                        batch.clear()
+                    }
+                }
                 skipped = fileSystem.source(file).buffered().use { source ->
-                    XmltvParser().parse(source, checkpoint = { coroutine.ensureActive() }) { programme ->
+                    XmltvParser(titleLanguages()).parse(source, checkpoint = { coroutine.ensureActive() }) { programme ->
                         val channel = EpgIds.normalize(programme.channelId)
-                        if (channel in shown &&
-                            programme.stopEpochSeconds > now - PAST_SECONDS &&
-                            programme.startEpochSeconds < now + FUTURE_SECONDS
-                        ) {
-                            batch += ProgrammeRow(
-                                channel, programme.startEpochSeconds, programme.stopEpochSeconds,
-                                programme.title, programme.subTitle, programme.description, programme.category,
-                            )
-                            count++
-                            if (batch.size >= BATCH_SIZE) {
-                                store.insertProgrammes(playlistId, generation, batch)
-                                batch.clear()
+                        if (channel in shown) {
+                            awaitingStop.remove(channel)?.let { previous ->
+                                val stop = programme.startEpochSeconds.takeIf { it > previous.startEpochSeconds } ?: previous.stopEpochSeconds
+                                keep(channel, previous.copy(stopEpochSeconds = stop))
                             }
+                            if (programme.stopDeclared) keep(channel, programme) else awaitingStop[channel] = programme
                         }
                     }
                 }
+                awaitingStop.forEach { (channel, programme) -> keep(channel, programme) }
                 if (batch.isNotEmpty()) store.insertProgrammes(playlistId, generation, batch)
                 coroutine.ensureActive() // annulé pendant la lecture : ne pas basculer
                 if (count == 0 && previousCount > 0) {
@@ -108,6 +120,13 @@ class EpgSync(
         } finally {
             fileSystem.delete(file, mustExist = false)
         }
+    }
+
+    /** Langue des titres : celles gardées par l'utilisateur, dans l'ordre des règles (français et anglais d'abord). */
+    private fun titleLanguages(): List<String> {
+        val kept = settings.keptLanguages()
+        val ordered = LanguageRules.DEFAULT.languages.map { it.code }.filter { it in kept }
+        return (ordered + kept.sorted().filter { it !in ordered }).ifEmpty { listOf("fr", "en") }
     }
 
     companion object {

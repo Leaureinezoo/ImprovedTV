@@ -30,7 +30,6 @@ class VodViewModelTest {
             VodCategory.Resume -> "Reprendre"
             VodCategory.Recent -> "Ajoutés récemment"
             is VodCategory.Normal -> it.view.name
-            is VodCategory.ToSort -> "À trier (${it.count})"
         }
     }
 
@@ -49,14 +48,14 @@ class VodViewModelTest {
         val p = app.loadedPlaylist()
         c.userData.saveMovieProgress(p, 21, 50_000, 100_000)
         val vm = VodViewModel(c, CatalogKind.MOVIE)
-        assertEquals(listOf("Reprendre", "Ajoutés récemment", "FR | Films", "À trier (1)"), names(vm.categories.first { it.isNotEmpty() }))
+        assertEquals(listOf("Reprendre", "Ajoutés récemment", "FR | Films"), names(vm.categories.first { it.isNotEmpty() }))
     }
 
     @Test
     fun noResumeEntryWhenNothingStarted() = runTest {
         app.loadedPlaylist()
         val vm = VodViewModel(c, CatalogKind.MOVIE)
-        assertEquals(listOf("Ajoutés récemment", "FR | Films", "À trier (1)"), names(vm.categories.first { it.isNotEmpty() }))
+        assertEquals(listOf("Ajoutés récemment", "FR | Films"), names(vm.categories.first { it.isNotEmpty() }))
         assertEquals(VodCategory.Recent, vm.selected.first { it != null })
     }
 

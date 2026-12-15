@@ -21,7 +21,7 @@ class EpgSchemaTest {
         store.insertCategories(1, CatalogKind.LIVE, g, listOf(CategoryRow("fr", "FR | Infos", 0, "fr"), CategoryRow("de", "DE | Sport", 1, "de")))
         store.insertItems(1, CatalogKind.LIVE, g, listOf(channel(1, "fr", "tf1.fr"), channel(2, "de", "zdf.de"), channel(3, "fr", null), channel(4, "fr", "  "), channel(5, "fr", "tf1.fr")))
         store.commitGeneration(1, CatalogKind.LIVE, g, 1, 5)
-        val ids = t.db.catalogQueries.shownEpgChannelIds(1, listOf("fr", "en")).executeAsList()
+        val ids = t.db.catalogQueries.shownEpgChannelIds(1, listOf("fr", "en"), 0L).executeAsList()
         assertEquals(listOf("tf1.fr"), ids)
     }
 

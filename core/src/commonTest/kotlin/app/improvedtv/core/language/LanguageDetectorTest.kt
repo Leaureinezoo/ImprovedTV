@@ -26,7 +26,8 @@ class LanguageDetectorTest {
     @Test fun longAliasAnywhere() = assertEquals("fr", d("Made in France"))
     @Test fun vostfrIsFrench() = assertEquals("fr", d("VOSTFR | Séries"))
     @Test fun quebecIsFrench() = assertEquals("fr", d("Québec | TVA"))
-    @Test fun ambiguousCanadaIsUnknown() = assertNull(d("CA | Sports"))
+    /** Décision de l'utilisateur (15/12) : le Canada n'est ni FR ni US, c'est un pays reconnu (caché d'office). */
+    @Test fun canadaIsACountry() = assertEquals("pays:ca", d("CA | Sports"))
     @Test fun noLanguageIsUnknown() = assertNull(d("4K UHD"))
     @Test fun shortWordInsideTitleIgnored() = assertNull(d("Live in Concert"))
 
@@ -40,12 +41,12 @@ class LanguageDetectorTest {
         assertEquals("pays:pk", d("PK| Geo News"))
     }
 
-    /** Pays aux langues mêlées (ou « AF » pour l'Afrique) : à l'utilisateur de trancher. */
-    @Test fun ambiguousCountriesStayToSort() {
-        assertNull(d("BE | RTBF"))
-        assertNull(d("CH | RTS"))
-        assertNull(d("CAN | Sports"))
-        assertNull(d("AF | Nollywood"))
+    /** Décision de l'utilisateur (15/12) : Belgique, Suisse, Canada, Luxembourg, « AF » sont des pays comme les autres. */
+    @Test fun ambiguousCountriesAreCountriesNow() {
+        assertEquals("pays:be", d("BE | RTBF"))
+        assertEquals("pays:ch", d("CH | RTS"))
+        assertEquals("pays:can", d("CAN | Sports"))
+        assertEquals("pays:af", d("AF | Nollywood"))
     }
 
     @Test fun wordsAreNotCountries() {

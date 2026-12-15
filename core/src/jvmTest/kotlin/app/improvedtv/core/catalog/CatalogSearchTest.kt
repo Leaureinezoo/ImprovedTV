@@ -76,4 +76,25 @@ class CatalogSearchTest {
     }
 
     @Test fun emptyQueryGivesEmptyGroups() = assertTrue(catalogSearch.searchGrouped(p, "  ").isEmpty)
+
+    /** Review Focus 5 : recherche et guide suivent le réglage « Catégories sans langue » (cachées par défaut). */
+    @Test
+    fun searchAndGuideFollowNoLanguageSetting() {
+        assertTrue(search("uhd").isEmpty(), "catégorie sans langue cachée par défaut")
+        settings.setNoLanguageShown(true)
+        assertEquals(listOf("UHD Sport"), search("uhd").map { it.name })
+        // Guide : seules les chaînes montrées gardent leurs programmes.
+        val r = 3L
+        val g = store.beginGeneration(r, CatalogKind.LIVE)
+        store.insertCategories(r, CatalogKind.LIVE, g, listOf(CategoryRow("fr", "FR | Infos", 0, "fr"), CategoryRow("ev", "Événements", 1, null)))
+        store.insertItems(r, CatalogKind.LIVE, g, listOf(
+            item(1, "fr").copy(epgChannelId = "tf1.fr"),
+            item(2, "ev").copy(epgChannelId = "match.ev"),
+        ))
+        store.commitGeneration(r, CatalogKind.LIVE, g, 1, 2)
+        fun guideChannels() = t.db.catalogQueries.shownEpgChannelIds(r, settings.keptLanguages(), if (settings.noLanguageShown()) 1L else 0L).executeAsList().toSet()
+        assertEquals(setOf("tf1.fr", "match.ev"), guideChannels())
+        settings.setNoLanguageShown(false)
+        assertEquals(setOf("tf1.fr"), guideChannels())
+    }
 }

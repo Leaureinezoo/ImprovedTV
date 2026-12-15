@@ -48,7 +48,7 @@ class EpgSync(
     private suspend fun refreshLocked(playlistId: Long, client: XtreamClient): EpgSyncReport {
         val started = TimeSource.Monotonic.markNow()
         val now = nowEpochSeconds()
-        val shown = db.catalogQueries.shownEpgChannelIds(playlistId, settings.keptLanguages().toList())
+        val shown = db.catalogQueries.shownEpgChannelIds(playlistId, settings.keptLanguages().toList(), if (settings.noLanguageShown()) 1L else 0L)
             .executeAsList()
             .map(EpgIds::normalize)
             .toSet()

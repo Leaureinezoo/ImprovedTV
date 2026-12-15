@@ -45,6 +45,20 @@ class LanguageSettings(private val db: ImprovedTVDatabase) {
         q.deleteAlias(code, TextNormalizer.normalize(alias))
     }
 
+    /** Révision du 15/12 : catégories sans langue montrées ou cachées (cachées par défaut). */
+    fun noLanguageShown(): Boolean = q.getSetting(NO_LANGUAGE_KEY).executeAsOneOrNull() == "1"
+
+    fun setNoLanguageShown(shown: Boolean) = q.putSetting(NO_LANGUAGE_KEY, if (shown) "1" else "0")
+
+    /** « Tout cocher » / « Tout décocher » : toutes les langues des règles, ou aucune. */
+    fun setAllKept(all: Boolean) = setKeptLanguages(if (all) rules().languages.map { it.code }.toSet() else emptySet())
+
+    /** « Revenir aux langues par défaut » : français, anglais, États-Unis ; catégories sans langue cachées. */
+    fun resetToDefaults() {
+        setKeptLanguages(DEFAULT_KEPT.toSet())
+        setNoLanguageShown(false)
+    }
+
     /**
      * Les langues ont changé de règles depuis la dernière ouverture : la langue des catégories déjà enregistrées doit
      * être recalculée (CategoryFilter.reclassify). Vrai une seule fois.
@@ -96,9 +110,10 @@ class LanguageSettings(private val db: ImprovedTVDatabase) {
         const val SEEDED_KEY = "language.seeded"
         const val RECLASSIFY_KEY = "language.reclassify"
         const val SEED_VERSION = "2"
-        /** Version de LanguageDetector : 2 = codes de pays reconnus (15/12). */
+        /** Version de LanguageDetector : 2 = codes de pays reconnus ; 3 = BE, CH, CA, LU, AF aussi (15/12). */
         const val DETECTOR_KEY = "language.detector"
-        const val DETECTOR_VERSION = "2"
+        const val DETECTOR_VERSION = "3"
+        const val NO_LANGUAGE_KEY = "language.noLanguageShown"
         val DEFAULT_KEPT = listOf("fr", "en", "us")
     }
 }

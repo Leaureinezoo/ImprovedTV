@@ -49,7 +49,7 @@ fun ChannelOverlay(vm: LiveViewModel, playingId: Long?, onPick: (ChannelRow) -> 
     val firstId = if (channels.itemCount > 0) channels.peek(0)?.item?.id else null
     LaunchedEffect(firstId) { if (firstId != null) runCatching { focus.requestFocus() } }
     fun shift(step: Int) {
-        val browsable = categories.filter { it !is LiveCategory.ToSort }
+        val browsable = categories
         if (browsable.isEmpty()) return
         val index = browsable.indexOf(selected).coerceAtLeast(0)
         vm.select(browsable[(index + step).mod(browsable.size)])

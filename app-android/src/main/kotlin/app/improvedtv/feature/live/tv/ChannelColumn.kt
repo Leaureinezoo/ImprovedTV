@@ -36,7 +36,7 @@ import app.improvedtv.ui.theme.NuitBleutee
 
 /**
  * Colonne du milieu : chaînes de la catégorie (clé stable : le focus reste sur la même chaîne quand les lignes
- * « en ce moment » se mettent à jour), ou catégories « À trier » avec Montrer / Cacher.
+ * « en ce moment » se mettent à jour).
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -52,10 +52,6 @@ fun ChannelColumn(
 ) {
     val selected by vm.selected.collectAsStateWithLifecycle()
     val listModifier = modifier.focusRequester(focusRequester).focusRestorer()
-    if (selected is LiveCategory.ToSort) {
-        ToSortColumn(vm, listModifier)
-        return
-    }
     val channels = vm.channels.collectAsLazyPagingItems()
     // Focus initial (ouverture de l'app) : seulement une fois les premières chaînes affichées, sinon il ne va nulle part.
     val firstId = if (channels.itemCount > 0) channels.peek(0)?.item?.id else null
@@ -86,25 +82,3 @@ fun ChannelColumn(
     }
 }
 
-@Composable
-private fun ToSortColumn(vm: LiveViewModel, modifier: Modifier) {
-    val toSort by vm.toSortCategories.collectAsStateWithLifecycle()
-    LazyColumn(modifier, contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        item {
-            Text(
-                "Langue non reconnue : OK pour regarder la catégorie, puis Montrer ou Cacher.",
-                color = NuitBleutee.TextSecondary,
-                modifier = Modifier.padding(8.dp),
-            )
-        }
-        items(toSort, key = { it.id }) { category ->
-            Column(Modifier.padding(vertical = 4.dp)) {
-                ListItem(selected = false, onClick = { vm.select(LiveCategory.Normal(category)) }, headlineContent = { Text(category.name) })
-                Row(Modifier.padding(start = 16.dp, top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { vm.decide(category.id, true) }) { Text("Montrer") }
-                    Button(onClick = { vm.decide(category.id, false) }) { Text("Cacher") }
-                }
-            }
-        }
-    }
-}

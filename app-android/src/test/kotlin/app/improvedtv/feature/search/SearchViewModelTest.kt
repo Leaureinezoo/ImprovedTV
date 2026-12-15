@@ -1,5 +1,6 @@
 package app.improvedtv.feature.search
 
+import app.improvedtv.core.catalog.CatalogKind
 import app.improvedtv.GUIDE
 import app.improvedtv.LIVE_CATALOG
 import app.improvedtv.MainDispatcherRule
@@ -59,11 +60,13 @@ class SearchViewModelTest {
 
     @Test
     fun openingChannelSelectsItsCategory() = runTest {
-        app.loadedPlaylist()
+        val p = app.loadedPlaylist()
+        c.filter.decide(p, CatalogKind.LIVE, "3", true) // « Événements » montrée à la main
+        c.notifyCatalogChanged()
         val live = LiveViewModel(c)
-        val toSort = live.categories.first { list -> list.any { it is LiveCategory.ToSort } }.first { it is LiveCategory.ToSort }
-        live.select(toSort)
-        live.selected.first { it is LiveCategory.ToSort }
+        val events = live.categories.first { list -> list.size == 2 }.first { it is LiveCategory.Normal && it.view.name == "Événements" }
+        live.select(events)
+        live.selected.first { it is LiveCategory.Normal && it.view.name == "Événements" }
         val vm = SearchViewModel(c)
         vm.onQuery("tf1")
         val hit = vm.settled("tf1").channels.single().hit

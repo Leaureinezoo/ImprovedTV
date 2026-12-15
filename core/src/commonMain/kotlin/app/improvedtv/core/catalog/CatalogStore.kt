@@ -101,9 +101,15 @@ class CatalogStore(private val db: ImprovedTVDatabase) {
     fun items(playlistId: Long, kind: CatalogKind, categoryId: String, offset: Long, limit: Long, generation: Long): List<ItemRow> =
         q.itemsByCategory(playlistId, kind.name, generation, categoryId, limit, offset, ::itemRow).executeAsList()
 
-    /** « Ajoutés récemment » : catégories montrées seulement, plus récents d'abord, dans une génération imposée (pagination). */
-    fun recentlyAdded(playlistId: Long, kind: CatalogKind, keptLanguages: Set<String>, offset: Long, limit: Long, generation: Long): List<ItemRow> =
-        q.recentlyAdded(playlistId, kind.name, generation, keptLanguages, limit, offset, ::itemRow).executeAsList()
+    /**
+     * « Ajoutés récemment » : catégories montrées seulement (choix manuels, langues, réglage « sans langue »), plus
+     * récents d'abord, dans une génération imposée (pagination).
+     */
+    fun recentlyAdded(
+        playlistId: Long, kind: CatalogKind, keptLanguages: Set<String>, offset: Long, limit: Long, generation: Long,
+        noLanguageShown: Boolean = false,
+    ): List<ItemRow> =
+        q.recentlyAdded(playlistId, kind.name, generation, keptLanguages, if (noLanguageShown) 1L else 0L, limit, offset, ::itemRow).executeAsList()
 
     /** Éléments de [ids] dans la génération courante, dans l'ordre de [ids] ; les ids disparus sont ignorés. */
     fun itemsByIds(playlistId: Long, kind: CatalogKind, ids: List<Long>): List<ItemRow> {

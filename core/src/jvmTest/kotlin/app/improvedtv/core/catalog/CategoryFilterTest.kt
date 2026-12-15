@@ -1,5 +1,7 @@
 package app.improvedtv.core.catalog
 
+import app.improvedtv.core.language.VisibilitySource
+import app.improvedtv.core.language.Visibility
 import app.improvedtv.core.language.LanguageDetector
 import app.improvedtv.core.language.LanguageSettings
 import kotlin.test.Test
@@ -26,14 +28,15 @@ class CategoryFilterTest {
     @Test
     fun shownExcludesOtherLanguagesAndUnknown() {
         assertEquals(listOf("FR | Infos"), shownNames())
-        assertEquals(listOf("4K UHD"), filter.toSort(p, live).map { it.name })
+        // Sans langue : suit le réglage, cachée par défaut (révision du 15/12).
+        assertEquals(listOf("DE | Sport", "4K UHD"), filter.list(p, live, Visibility.HIDDEN, VisibilitySource.AUTO).map { it.name })
     }
 
     @Test
     fun userDecisionMovesCategory() {
         filter.decide(p, live, "4k", true)
         assertTrue("4K UHD" in shownNames())
-        assertTrue(filter.toSort(p, live).isEmpty())
+        assertEquals(listOf("4K UHD"), filter.list(p, live, Visibility.SHOWN, VisibilitySource.MANUAL).map { it.name })
     }
 
     @Test
@@ -46,16 +49,15 @@ class CategoryFilterTest {
     fun newAliasReclassifies() {
         settings.addAlias("fr", "uhd")
         filter.reclassify(p)
-        assertEquals(emptyList(), filter.toSort(p, live))
         assertTrue("4K UHD" in shownNames())
     }
 
     /** Phase 1c, section « Masquées » : autres langues et catégories cachées par l'utilisateur, pour rattraper une erreur. */
     @Test
     fun hiddenListsLanguageHiddenAndUserHidden() {
-        assertEquals(listOf("DE | Sport"), filter.hidden(p, live).map { it.name })
+        assertEquals(listOf("DE | Sport", "4K UHD"), filter.hidden(p, live).map { it.name })
         filter.decide(p, live, "fr", false)
-        assertEquals(listOf("FR | Infos", "DE | Sport"), filter.hidden(p, live).map { it.name })
+        assertEquals(listOf("FR | Infos", "DE | Sport", "4K UHD"), filter.hidden(p, live).map { it.name })
     }
 
     /** Retour du Pixel (15/12) : un bouton remet tous les choix « Montrer / Cacher » en automatique. */
@@ -66,6 +68,7 @@ class CategoryFilterTest {
         assertEquals(listOf("4K UHD"), shownNames())
         filter.resetDecisions(p)
         assertEquals(listOf("FR | Infos"), shownNames())
-        assertEquals(listOf("4K UHD"), filter.toSort(p, live).map { it.name })
+        // Sans langue : suit le réglage, cachée par défaut (révision du 15/12).
+        assertEquals(listOf("DE | Sport", "4K UHD"), filter.list(p, live, Visibility.HIDDEN, VisibilitySource.AUTO).map { it.name })
     }
 }

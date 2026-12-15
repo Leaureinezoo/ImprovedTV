@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import app.improvedtv.AppContainer
 import app.improvedtv.core.catalog.CatalogKind
 import app.improvedtv.core.catalog.CategoryView
+import app.improvedtv.core.language.VisibilitySource
 import app.improvedtv.core.language.Language
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -85,7 +86,9 @@ class LanguagesViewModel(private val c: AppContainer) : ViewModel() {
         val kept = c.languages.keptLanguages()
         val available = c.languages.rules().languages.sortedBy { it.label }
         if (playlistId == null) return Data(kept, available)
-        val toSort = CatalogKind.entries.flatMap { kind -> c.filter.toSort(playlistId, kind).map { CategoryEntry(kind, it) } }
+        val toSort = CatalogKind.entries.flatMap { kind ->
+            c.filter.all(playlistId, kind).filter { it.source == VisibilitySource.AUTO && it.category.language == null }.map { CategoryEntry(kind, it.category) }
+        }
         val hidden = CatalogKind.entries.flatMap { kind -> c.filter.hidden(playlistId, kind).map { CategoryEntry(kind, it) } }
         return Data(kept, available, toSort, hidden)
     }

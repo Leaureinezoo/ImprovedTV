@@ -48,13 +48,10 @@ data class ChannelRow(val item: ItemRow, val name: DisplayName, val now: Program
 sealed interface LiveCategory {
     data object Favorites : LiveCategory
     data class Normal(val view: CategoryView) : LiveCategory
-
-    /** « À trier (n) » : catégories dont la langue n'est pas reconnue, regardables avant toute décision. */
-    data class ToSort(val count: Int) : LiveCategory
 }
 
 /**
- * Données du direct (téléphone et télé) : catégories (Favoris, montrées, « À trier »), chaînes paginées avec leur
+ * Données du direct (téléphone et télé) : catégories (Favoris, montrées), chaînes paginées avec leur
  * programme en cours, favoris. La dernière catégorie choisie est retrouvée au lancement suivant.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -64,7 +61,6 @@ class LiveViewModel(private val c: AppContainer) : ViewModel() {
         val playlistId: Long,
         val generation: Long?,
         val categories: List<LiveCategory>,
-        val toSort: List<CategoryView>,
         val saved: String?,
         val rules: LanguageRules,
     )
@@ -84,9 +80,6 @@ class LiveViewModel(private val c: AppContainer) : ViewModel() {
     val categories: StateFlow<List<LiveCategory>> =
         snapshot.map { it?.categories.orEmpty() }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    val toSortCategories: StateFlow<List<CategoryView>> =
-        snapshot.map { it?.toSort.orEmpty() }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-
     val selected: StateFlow<LiveCategory?> = combine(snapshot, chosen) { snap, choice -> snap?.let { resolveSelection(it, choice) } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
@@ -99,7 +92,7 @@ class LiveViewModel(private val c: AppContainer) : ViewModel() {
     val channels: Flow<PagingData<ChannelRow>> = combine(snapshot.filterNotNull(), selected) { snap, sel -> snap.playlistId to sel }
         .distinctUntilChanged { a, b -> a.first == b.first && key(a.second) == key(b.second) }
         .flatMapLatest { (playlistId, sel) ->
-            if (sel == null || sel is LiveCategory.ToSort) {
+            if (sel == null) {
                 emptyFlow()
             } else {
                 Pager(PagingConfig(pageSize = PAGE_SIZE, initialLoadSize = PAGE_SIZE * 2, enablePlaceholders = false)) {
@@ -160,7 +153,7 @@ class LiveViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
-    /** Montrer ou cacher une catégorie (entrée « À trier ») ; elle quitte « À trier » aussitôt. */
+    /** Montrer ou cacher une catégorie (choix manuel). */
     fun decide(categoryId: String, visible: Boolean) {
         val id = snapshot.value?.playlistId ?: return
         viewModelScope.launch {
@@ -204,7 +197,6 @@ class LiveViewModel(private val c: AppContainer) : ViewModel() {
             LiveCategory.Favorites -> c.catalogStore.itemsByIds(snap.playlistId, CatalogKind.LIVE, c.userData.favorites(snap.playlistId, CatalogKind.LIVE))
             is LiveCategory.Normal ->
                 c.catalogStore.items(snap.playlistId, CatalogKind.LIVE, category.view.id, 0, Int.MAX_VALUE.toLong(), generation)
-            is LiveCategory.ToSort -> emptyList()
         }
         if (category !is LiveCategory.Favorites) zapCache = cacheKey to items
         return items
@@ -223,28 +215,24 @@ class LiveViewModel(private val c: AppContainer) : ViewModel() {
 
     private fun load(playlistId: Long): Snapshot {
         val shown = c.filter.shown(playlistId, CatalogKind.LIVE)
-        val toSort = c.filter.toSort(playlistId, CatalogKind.LIVE)
         val hasFavorites = c.userData.favorites(playlistId, CatalogKind.LIVE).isNotEmpty()
         val categories = buildList {
             if (hasFavorites) add(LiveCategory.Favorites)
             shown.forEach { add(LiveCategory.Normal(it)) }
-            if (toSort.isNotEmpty()) add(LiveCategory.ToSort(toSort.size))
         }
         return Snapshot(
             playlistId = playlistId,
             generation = c.catalogStore.state(playlistId, CatalogKind.LIVE)?.generation,
             categories = categories,
-            toSort = toSort,
             saved = c.db.languageQueries.getSetting(settingKey(playlistId)).executeAsOneOrNull(),
             rules = c.languages.rules(),
         )
     }
 
-    /** Choix explicite, sinon la catégorie enregistrée, sinon la première. Une catégorie « À trier » choisie reste valable. */
+    /** Choix explicite, sinon la catégorie enregistrée, sinon la première. */
     private fun resolveSelection(snap: Snapshot, choice: LiveCategory?): LiveCategory? {
         val wanted = choice?.let(::key) ?: snap.saved
         snap.categories.firstOrNull { key(it) == wanted }?.let { return it }
-        if (choice is LiveCategory.Normal && snap.toSort.any { it.id == choice.view.id }) return choice
         return snap.categories.firstOrNull()
     }
 
@@ -256,7 +244,6 @@ class LiveViewModel(private val c: AppContainer) : ViewModel() {
             }
             is LiveCategory.Normal ->
                 c.catalogStore.items(playlistId, CatalogKind.LIVE, category.view.id, offset.toLong(), limit.toLong(), generation)
-            is LiveCategory.ToSort -> emptyList()
         }
 
     private fun rows(snap: Snapshot, items: List<ItemRow>): List<ChannelRow> {
@@ -285,7 +272,6 @@ class LiveViewModel(private val c: AppContainer) : ViewModel() {
             null -> null
             LiveCategory.Favorites -> "favorites"
             is LiveCategory.Normal -> "category:${category.view.id}"
-            is LiveCategory.ToSort -> "tosort"
         }
     }
 }

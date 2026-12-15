@@ -60,16 +60,6 @@ class LiveTvScreenTest {
         assertTrue(app.engine.loads.size == 1 && app.engine.loads.single().endsWith("/10.ts"))
     }
 
-    @Test
-    fun toSortEntryListsUnsortedCategoriesWithShowHide() {
-        show()
-        press(Key.DirectionLeft)
-        repeat(3) { press(Key.DirectionDown) }
-        compose.onNodeWithText("Événements").assertExists()
-        compose.onNodeWithText("Montrer").assertExists()
-        compose.onNodeWithText("Cacher").assertExists()
-    }
-
     /** Revue finale C1 : l'engrenage répond à OK même après avoir parcouru les chaînes ; « haut » ne l'y fait pas perdre. */
     @Test
     fun okOnGearOpensSettings() {
@@ -80,20 +70,6 @@ class LiveTvScreenTest {
         press(Key.DirectionCenter)
         compose.waitUntil(5_000) { compose.onAllNodes(hasText("Recharger maintenant")).fetchSemanticsNodes().isNotEmpty() }
         assertTrue(app.engine.loads.isEmpty()) // aucun aperçu lancé
-    }
-
-    /** Revue finale C1 : OK sur « Montrer » montre la catégorie, sans lancer d'aperçu. */
-    @Test
-    fun okOnShowMovesTheCategoryOutOfToSort() {
-        show()
-        press(Key.DirectionDown)                // une chaîne a été surlignée
-        press(Key.DirectionLeft)
-        repeat(3) { press(Key.DirectionDown) }  // « À trier (1) »
-        press(Key.DirectionRight)
-        repeat(2) { press(Key.DirectionDown) }  // bouton « Montrer »
-        press(Key.DirectionCenter)
-        compose.waitUntil(5_000) { compose.onAllNodes(hasText("À trier (1)")).fetchSemanticsNodes().isEmpty() }
-        assertTrue(app.engine.loads.isEmpty())
     }
 
     /** Revue finale I6 : retour (gestionnaire d'Android, retour prédictif) depuis la fiche revient à la liste, aperçu en cours. */

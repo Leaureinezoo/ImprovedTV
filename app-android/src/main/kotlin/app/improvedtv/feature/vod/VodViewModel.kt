@@ -44,15 +44,13 @@ sealed interface VodCategory {
     data object Recent : VodCategory
     data class Normal(val view: CategoryView) : VodCategory
 
-    /** « À trier (n) » : catégories dont la langue n'est pas reconnue, regardables avant toute décision. */
-    data class ToSort(val count: Int) : VodCategory
 }
 
 /** Affiche de la grille : film ou série, nom nettoyé + badge, reprise (pour une série : son dernier épisode entamé). */
 data class PosterRow(val item: ItemRow, val name: DisplayName, val resume: ResumePoint?)
 
 /**
- * Films ([kind] = MOVIE) ou séries ([kind] = SERIES) : catégories (Reprendre, Ajoutés récemment, montrées, À trier),
+ * Films ([kind] = MOVIE) ou séries ([kind] = SERIES) : catégories (Reprendre, Ajoutés récemment, montrées),
  * grille d'affiches paginée, reprises. La dernière catégorie choisie est retrouvée au lancement suivant.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -62,7 +60,6 @@ class VodViewModel(private val c: AppContainer, val kind: CatalogKind) : ViewMod
         val playlistId: Long,
         val generation: Long?,
         val categories: List<VodCategory>,
-        val toSort: List<CategoryView>,
         val saved: String?,
         val rules: LanguageRules,
     )
@@ -83,8 +80,6 @@ class VodViewModel(private val c: AppContainer, val kind: CatalogKind) : ViewMod
     val categories: StateFlow<List<VodCategory>> =
         snapshot.map { it?.categories.orEmpty() }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    val toSortCategories: StateFlow<List<CategoryView>> =
-        snapshot.map { it?.toSort.orEmpty() }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val selected: StateFlow<VodCategory?> = combine(snapshot, chosen) { snap, choice -> snap?.let { resolveSelection(it, choice) } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -95,7 +90,7 @@ class VodViewModel(private val c: AppContainer, val kind: CatalogKind) : ViewMod
     val posters: Flow<PagingData<PosterRow>> = combine(snapshot.filterNotNull(), selected) { snap, sel -> snap.playlistId to sel }
         .distinctUntilChanged { a, b -> a.first == b.first && key(a.second) == key(b.second) }
         .flatMapLatest { (playlistId, sel) ->
-            if (sel == null || sel is VodCategory.ToSort) {
+            if (sel == null) {
                 emptyFlow()
             } else {
                 Pager(PagingConfig(pageSize = PAGE_SIZE, initialLoadSize = PAGE_SIZE * 2, enablePlaceholders = false)) {
@@ -125,7 +120,7 @@ class VodViewModel(private val c: AppContainer, val kind: CatalogKind) : ViewMod
         chosen.value = category
     }
 
-    /** Montrer ou cacher une catégorie « À trier ». */
+    /** Montrer ou cacher une catégorie (choix manuel). */
     fun decide(categoryId: String, visible: Boolean) {
         val id = snapshot.value?.playlistId ?: return
         viewModelScope.launch {
@@ -139,7 +134,6 @@ class VodViewModel(private val c: AppContainer, val kind: CatalogKind) : ViewMod
 
     private fun load(playlistId: Long): Snapshot {
         val shown = c.filter.shown(playlistId, kind)
-        val toSort = c.filter.toSort(playlistId, kind)
         val hasResume = c.userData.continueWatching(playlistId, resumeKind, limit = 1).isNotEmpty()
         val hasFavorites = c.userData.favorites(playlistId, kind).isNotEmpty()
         val categories = buildList {
@@ -147,13 +141,11 @@ class VodViewModel(private val c: AppContainer, val kind: CatalogKind) : ViewMod
             if (hasResume) add(VodCategory.Resume)
             add(VodCategory.Recent)
             shown.forEach { add(VodCategory.Normal(it)) }
-            if (toSort.isNotEmpty()) add(VodCategory.ToSort(toSort.size))
         }
         return Snapshot(
             playlistId = playlistId,
             generation = c.catalogStore.state(playlistId, kind)?.generation,
             categories = categories,
-            toSort = toSort,
             saved = c.db.languageQueries.getSetting(settingKey(playlistId)).executeAsOneOrNull(),
             rules = c.languages.rules(),
         )
@@ -163,7 +155,6 @@ class VodViewModel(private val c: AppContainer, val kind: CatalogKind) : ViewMod
     private fun resolveSelection(snap: Snapshot, choice: VodCategory?): VodCategory? {
         val wanted = choice?.let(::key) ?: snap.saved
         snap.categories.firstOrNull { key(it) == wanted }?.let { return it }
-        if (choice is VodCategory.Normal && snap.toSort.any { it.id == choice.view.id }) return choice
         return snap.categories.firstOrNull()
     }
 
@@ -178,10 +169,9 @@ class VodViewModel(private val c: AppContainer, val kind: CatalogKind) : ViewMod
                 c.catalogStore.itemsByIds(playlistId, kind, ids)
             }
             VodCategory.Recent ->
-                c.catalogStore.recentlyAdded(playlistId, kind, c.languages.keptLanguages(), offset.toLong(), limit.toLong(), generation)
+                c.catalogStore.recentlyAdded(playlistId, kind, c.languages.keptLanguages(), offset.toLong(), limit.toLong(), generation, c.languages.noLanguageShown())
             is VodCategory.Normal ->
                 c.catalogStore.items(playlistId, kind, category.view.id, offset.toLong(), limit.toLong(), generation)
-            is VodCategory.ToSort -> emptyList()
         }
 
     private fun rows(snap: Snapshot, items: List<ItemRow>): List<PosterRow> {
@@ -209,7 +199,6 @@ class VodViewModel(private val c: AppContainer, val kind: CatalogKind) : ViewMod
             VodCategory.Resume -> "resume"
             VodCategory.Recent -> "recent"
             is VodCategory.Normal -> "category:${category.view.id}"
-            is VodCategory.ToSort -> "tosort"
         }
     }
 }

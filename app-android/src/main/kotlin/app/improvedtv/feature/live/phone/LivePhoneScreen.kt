@@ -74,9 +74,7 @@ fun LivePhoneScreen(
     }
     // Pas de « tirer pour recharger » (retour du Pixel, 15/12) : remonter dans la liste ne doit rien relancer ;
     // le rechargement se demande dans Réglages.
-    if (selected is LiveCategory.ToSort) {
-        ToSortList(vm)
-    } else {
+    run {
         val channels = vm.channels.collectAsLazyPagingItems()
         LazyColumn(Modifier.fillMaxSize().testTag("channelList"), contentPadding = listPadding()) {
             items(channels.itemCount, key = channels.itemKey { it.item.id }) { index ->
@@ -86,25 +84,3 @@ fun LivePhoneScreen(
     }
 }
 
-/** « À trier » : catégories non reconnues, regardables avant toute décision, avec Montrer / Cacher. */
-@Composable
-private fun ToSortList(vm: LiveViewModel) {
-    val toSort by vm.toSortCategories.collectAsStateWithLifecycle()
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding()) {
-        item {
-            Text("Langue non reconnue : ouvre une catégorie pour la regarder, puis montre-la ou cache-la.",
-                color = NuitBleutee.TextSecondary, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(16.dp))
-        }
-        items(toSort, key = { it.id }) { category ->
-            Row(
-                Modifier.fillMaxWidth().clickable { vm.select(LiveCategory.Normal(category)) }.padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(category.name, modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = { vm.decide(category.id, true) }) { Text("Montrer") }
-                OutlinedButton(onClick = { vm.decide(category.id, false) }) { Text("Cacher") }
-            }
-        }
-    }
-}

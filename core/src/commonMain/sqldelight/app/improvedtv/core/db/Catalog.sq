@@ -133,7 +133,7 @@ FROM CatalogItem i
 JOIN Category c ON c.playlist_id = i.playlist_id AND c.kind = i.kind AND c.generation = i.generation AND c.category_id = i.category_id
 LEFT JOIN CategoryDecision d ON d.playlist_id = c.playlist_id AND d.kind = c.kind AND d.category_id = c.category_id
 WHERE i.playlist_id = :playlistId AND i.kind = :kind AND i.generation = :generation
-  AND (d.visible = 1 OR (d.visible IS NULL AND c.language IN :keptLanguages))
+  AND (d.visible = 1 OR (d.visible IS NULL AND (c.language IN :keptLanguages OR (c.language IS NULL AND :noLanguageShown = 1))))
 ORDER BY i.added_at DESC
 LIMIT :limit OFFSET :offset;
 
@@ -177,7 +177,7 @@ LEFT JOIN CategoryDecision d ON d.playlist_id = c.playlist_id AND d.kind = c.kin
 WHERE CatalogSearch MATCH :match
   AND i.playlist_id = :playlistId
   AND i.kind IN :kinds
-  AND (d.visible = 1 OR (d.visible IS NULL AND c.language IN :keptLanguages))
+  AND (d.visible = 1 OR (d.visible IS NULL AND (c.language IN :keptLanguages OR (c.language IS NULL AND :noLanguageShown = 1))))
 GROUP BY i.kind, i.item_id
 ORDER BY length(i.name), i.name
 LIMIT :limit;
@@ -193,7 +193,7 @@ WHERE i.playlist_id = :playlistId
   AND i.kind = 'LIVE'
   AND i.epg_channel_id IS NOT NULL
   AND trim(i.epg_channel_id) <> ''
-  AND (d.visible = 1 OR (d.visible IS NULL AND c.language IN :keptLanguages));
+  AND (d.visible = 1 OR (d.visible IS NULL AND (c.language IN :keptLanguages OR (c.language IS NULL AND :noLanguageShown = 1))));
 
 -- Playlists disparues dont il reste des données (suppression interrompue) : nettoyées au lancement.
 orphanPlaylistIds:

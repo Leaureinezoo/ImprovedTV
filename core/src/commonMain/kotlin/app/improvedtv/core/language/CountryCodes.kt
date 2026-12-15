@@ -3,11 +3,10 @@ package app.improvedtv.core.language
 /**
  * Codes de pays officiels (ISO 3166-1, deux et trois lettres) : une catégorie qui commence par l'un d'eux en
  * majuscules (« AFG| AFGANISTAN », « IR | … ») est d'un pays identifié, donc masquée si sa langue n'est pas gardée,
- * au lieu de rester « à trier » (retour du Pixel, 15/12). Les pays aux langues mêlées restent à trier.
+ * au lieu de rester « à trier » (retour du Pixel, 15/12). Belgique, Suisse, Canada, Luxembourg, « AF » compris
+ * (décision de l'utilisateur : ni FR ni US).
  */
 internal object CountryCodes {
-    /** Canada, Belgique, Suisse, Luxembourg (plusieurs langues) ; « AF » sert souvent pour l'Afrique. */
-    private val AMBIGUOUS = setOf("CA", "CAN", "BE", "BEL", "CH", "CHE", "LU", "LUX", "AF")
 
     private val CODES: Set<String> = listOf(
         "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI",
@@ -32,7 +31,7 @@ internal object CountryCodes {
         "SDN SEN SGP SGS SHN SJM SLB SLE SLV SMR SOM SPM SRB SSD STP SUR SVK SVN SWE SWZ SXM SYC SYR TCA",
         "TCD TGO THA TJK TKL TKM TLS TON TTO TUN TUR TUV TWN TZA UGA UKR UMI URY USA UZB VAT VCT VEN VGB",
         "VIR VNM VUT WLF WSM YEM ZAF ZMB ZWE",
-    ).flatMap { it.split(' ') }.toSet() - AMBIGUOUS
+    ).flatMap { it.split(' ') }.toSet()
 
     /** Langue « pays:xxx » si [word] est un code de pays (déjà en majuscules), sinon null. */
     fun languageOf(word: String): String? = if (word in CODES) "pays:" + word.lowercase() else null

@@ -53,7 +53,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Films ou séries sur télé (spec 1c, version A) : catégories à gauche (Reprendre, Ajoutés récemment, montrées,
- * À trier ; une catégorie s'affiche dès qu'elle reçoit le focus), grille d'affiches à droite. En ouvrant l'onglet, le
+ * une catégorie s'affiche dès qu'elle reçoit le focus), grille d'affiches à droite. En ouvrant l'onglet, le
  * focus va sur la première affiche.
  */
 @OptIn(ExperimentalComposeUiApi::class)
@@ -66,7 +66,7 @@ fun VodTvScreen(vm: VodViewModel, onOpenMovie: (PosterRow) -> Unit, onOpenSeries
     val categoriesFocus = remember { FocusRequester() }
     var contentHasFocus by remember { mutableStateOf(false) }
 
-    // Retour : de la grille (ou de « À trier ») aux catégories, puis des catégories à l'onglet Direct ; jamais hors de l'app.
+    // Retour : de la grille aux catégories, puis des catégories à l'onglet Direct ; jamais hors de l'app.
     BackHandler {
         if (contentHasFocus) runCatching { categoriesFocus.requestFocus() } else onBack()
     }
@@ -89,9 +89,7 @@ fun VodTvScreen(vm: VodViewModel, onOpenMovie: (PosterRow) -> Unit, onOpenSeries
                 )
             }
         }
-        if (selected is VodCategory.ToSort) {
-            ToSortColumn(vm, Modifier.weight(0.76f).fillMaxHeight().onFocusChanged { contentHasFocus = it.hasFocus })
-        } else {
+        run {
             val posters = vm.posters.collectAsLazyPagingItems()
             val firstId = if (posters.itemCount > 0) posters.peek(0)?.item?.id else null
             LaunchedEffect(firstId) {
@@ -124,19 +122,3 @@ fun VodTvScreen(vm: VodViewModel, onOpenMovie: (PosterRow) -> Unit, onOpenSeries
     }
 }
 
-@Composable
-private fun ToSortColumn(vm: VodViewModel, modifier: Modifier) {
-    val toSort by vm.toSortCategories.collectAsStateWithLifecycle()
-    LazyColumn(modifier, contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        item { Text("Langue non reconnue : OK pour parcourir la catégorie, puis Montrer ou Cacher.", color = NuitBleutee.TextSecondary, modifier = Modifier.padding(8.dp)) }
-        items(toSort, key = { it.id }) { category ->
-            Column(Modifier.padding(vertical = 4.dp)) {
-                ListItem(selected = false, onClick = { vm.select(VodCategory.Normal(category)) }, headlineContent = { Text(category.name) })
-                Row(Modifier.padding(start = 16.dp, top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { vm.decide(category.id, true) }) { Text("Montrer") }
-                    Button(onClick = { vm.decide(category.id, false) }) { Text("Cacher") }
-                }
-            }
-        }
-    }
-}

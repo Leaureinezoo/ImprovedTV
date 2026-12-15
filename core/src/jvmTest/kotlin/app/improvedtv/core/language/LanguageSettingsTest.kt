@@ -73,7 +73,41 @@ class LanguageSettingsTest {
     @Test
     fun detectorChangeTriggersReclassifyOnce() {
         settings.keptLanguages() // installation à jour
-        t.db.languageQueries.putSetting("language.detector", "1") // détection d'une version précédente
+        t.db.languageQueries.putSetting("language.detector", "2") // détection d'une version précédente
+        val s = LanguageSettings(t.db)
+        assertTrue(s.consumeReclassifyPending())
+        assertFalse(s.consumeReclassifyPending())
+    }
+
+    @Test
+    fun noLanguageCategoriesHiddenByDefault() {
+        assertEquals(false, settings.noLanguageShown())
+        settings.setNoLanguageShown(true)
+        assertEquals(true, LanguageSettings(t.db).noLanguageShown())
+    }
+
+    @Test
+    fun setAllKeptChecksAndUnchecksEverything() {
+        settings.setAllKept(true)
+        assertEquals(settings.rules().languages.map { it.code }.toSet(), settings.keptLanguages())
+        settings.setAllKept(false)
+        assertEquals(emptySet(), settings.keptLanguages())
+    }
+
+    @Test
+    fun resetToDefaultsRestoresFrEnUsAndHidesNoLanguage() {
+        settings.setKeptLanguages(setOf("de"))
+        settings.setNoLanguageShown(true)
+        settings.resetToDefaults()
+        assertEquals(setOf("fr", "en", "us"), settings.keptLanguages())
+        assertEquals(false, settings.noLanguageShown())
+    }
+
+    /** Version de détection 3 (pays ambigus reconnus) : reclassement une fois. */
+    @Test
+    fun detectorVersion3ReclassifiesOnce() {
+        settings.keptLanguages()
+        t.db.languageQueries.putSetting("language.detector", "2")
         val s = LanguageSettings(t.db)
         assertTrue(s.consumeReclassifyPending())
         assertFalse(s.consumeReclassifyPending())

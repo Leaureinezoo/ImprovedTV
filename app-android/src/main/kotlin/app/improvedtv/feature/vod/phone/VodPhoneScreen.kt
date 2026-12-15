@@ -51,12 +51,11 @@ fun VodCategory.label(): String = when (this) {
     VodCategory.Resume -> "Reprendre"
     VodCategory.Recent -> "Ajoutés récemment"
     is VodCategory.Normal -> view.name
-    is VodCategory.ToSort -> "À trier ($count)"
 }
 
 /**
  * Onglet Films ou Séries du téléphone (spec 1c, version A) : catégories dans un sélecteur (Reprendre, Ajoutés
- * récemment, montrées, À trier), grille d'affiches. Un appui ouvre la fiche du film ou de la série.
+ * récemment, montrées), grille d'affiches. Un appui ouvre la fiche du film ou de la série.
  */
 @Composable
 fun VodPhoneScreen(vm: VodViewModel, onOpenMovie: (PosterRow) -> Unit, onOpenSeries: (PosterRow) -> Unit) {
@@ -67,9 +66,7 @@ fun VodPhoneScreen(vm: VodViewModel, onOpenMovie: (PosterRow) -> Unit, onOpenSer
 
     Column(Modifier.fillMaxSize()) {
         VodCategorySelector(categories, selected, vm::select, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-        if (selected is VodCategory.ToSort) {
-            ToSortList(vm)
-        } else {
+        run {
             val posters = vm.posters.collectAsLazyPagingItems()
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(110.dp),
@@ -102,26 +99,3 @@ private fun VodCategorySelector(categories: List<VodCategory>, selected: VodCate
     }
 }
 
-@Composable
-private fun ToSortList(vm: VodViewModel) {
-    val toSort by vm.toSortCategories.collectAsStateWithLifecycle()
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding()) {
-        item {
-            Text(
-                "Langue non reconnue : ouvre une catégorie pour la parcourir, puis montre-la ou cache-la.",
-                color = NuitBleutee.TextSecondary, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(16.dp),
-            )
-        }
-        items(toSort, key = { it.id }) { category ->
-            Row(
-                Modifier.fillMaxWidth().clickable { vm.select(VodCategory.Normal(category)) }.padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(category.name, modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = { vm.decide(category.id, true) }) { Text("Montrer") }
-                OutlinedButton(onClick = { vm.decide(category.id, false) }) { Text("Cacher") }
-            }
-        }
-    }
-}

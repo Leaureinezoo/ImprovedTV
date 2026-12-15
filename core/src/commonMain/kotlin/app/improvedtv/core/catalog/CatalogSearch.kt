@@ -26,7 +26,7 @@ class CatalogSearch(private val db: ImprovedTVDatabase, private val settings: La
         if (tokens.isEmpty() || kinds.isEmpty()) return emptyList()
         val match = tokens.joinToString(" ") { "$it*" }
         return db.catalogQueries
-            .search(match, playlistId, kinds.map { it.name }, settings.keptLanguages(), limit.toLong())
+            .search(match, playlistId, kinds.map { it.name }, settings.keptLanguages(), if (settings.noLanguageShown()) 1L else 0L, limit.toLong())
             .executeAsList()
             .map { SearchHit(CatalogKind.valueOf(it.kind), it.item_id, it.name, it.category_id) }
     }

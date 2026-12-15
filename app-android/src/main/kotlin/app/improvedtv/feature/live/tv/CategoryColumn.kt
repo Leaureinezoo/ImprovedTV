@@ -20,7 +20,7 @@ import app.improvedtv.feature.live.LiveCategory
 import app.improvedtv.feature.live.phone.label
 import app.improvedtv.ui.theme.AppIcons
 
-/** Colonne de gauche : Favoris, catégories montrées, « À trier (n) ». Le focus sur une catégorie l'affiche aussitôt. */
+/** Colonne de gauche : Favoris, catégories montrées. Le focus sur une catégorie l'affiche aussitôt. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun CategoryColumn(

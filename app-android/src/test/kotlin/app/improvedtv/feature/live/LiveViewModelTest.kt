@@ -38,24 +38,23 @@ class LiveViewModelTest {
         when (it) {
             LiveCategory.Favorites -> "Favoris"
             is LiveCategory.Normal -> it.view.name
-            is LiveCategory.ToSort -> "À trier (${it.count})"
         }
     }
 
     @Test
-    fun favoritesFirstThenShownThenToSort() = runTest {
+    fun favoritesFirstThenShown() = runTest {
         val p = app.loadedPlaylist()
         c.userData.setFavorite(p, CatalogKind.LIVE, 12, true)
         val vm = LiveViewModel(c)
         val categories = vm.categories.first { it.isNotEmpty() }
-        assertEquals(listOf("Favoris", "FR | Généraliste", "À trier (1)"), names(categories)) // DE | Sport caché
+        assertEquals(listOf("Favoris", "FR | Généraliste"), names(categories)) // DE | Sport et « Événements » (sans langue) cachés
     }
 
     @Test
     fun noFavoritesEntryWhenEmpty() = runTest {
         app.loadedPlaylist()
         val vm = LiveViewModel(c)
-        assertEquals(listOf("FR | Généraliste", "À trier (1)"), names(vm.categories.first { it.isNotEmpty() }))
+        assertEquals(listOf("FR | Généraliste"), names(vm.categories.first { it.isNotEmpty() }))
     }
 
     @Test
@@ -64,7 +63,7 @@ class LiveViewModelTest {
         c.userData.setFavorite(p, CatalogKind.LIVE, 12, true) // sans choix enregistré, « Favoris » serait proposé
         val first = LiveViewModel(c)
         val categories = first.categories.first { it.isNotEmpty() }
-        first.select(LiveCategory.ToSort(1))
+        first.select(LiveCategory.Favorites)
         first.select(categories.first { it is LiveCategory.Normal })
         withContext(Dispatchers.IO) {
             repeat(200) { if (c.db.languageQueries.getSetting("live.lastCategory.$p").executeAsOneOrNull() == "category:1") return@withContext; Thread.sleep(10) }
@@ -97,11 +96,14 @@ class LiveViewModelTest {
         assertEquals(listOf(12L), c.userData.favorites(p, CatalogKind.LIVE))
     }
 
+    /** Révision du 15/12 : une catégorie sans langue suit le réglage « Catégories sans langue ». */
     @Test
-    fun toSortCategoriesListedSeparately() = runTest {
+    fun noLanguageCategoryFollowsTheSetting() = runTest {
         app.loadedPlaylist()
+        c.languages.setNoLanguageShown(true)
+        c.notifyCatalogChanged()
         val vm = LiveViewModel(c)
-        assertEquals(listOf("Événements"), vm.toSortCategories.first { it.isNotEmpty() }.map { it.name })
+        assertEquals(listOf("FR | Généraliste", "Événements"), names(vm.categories.first { list -> list.size == 2 }))
     }
 
     @Test
@@ -126,12 +128,12 @@ class LiveViewModelTest {
     }
 
     @Test
-    fun decidingAToSortCategoryShowsIt() = runTest {
+    fun showingAHiddenCategoryManuallyShowsIt() = runTest {
         app.loadedPlaylist()
         val vm = LiveViewModel(c)
-        vm.toSortCategories.first { it.isNotEmpty() }
+        vm.categories.first { it.isNotEmpty() }
         vm.decide("3", visible = true)
-        val categories = vm.categories.first { list -> list.none { it is LiveCategory.ToSort } }
+        val categories = vm.categories.first { list -> list.size == 2 }
         assertEquals(listOf("FR | Généraliste", "Événements"), names(categories))
     }
 

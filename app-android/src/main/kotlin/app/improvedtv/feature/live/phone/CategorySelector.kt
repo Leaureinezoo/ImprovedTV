@@ -22,10 +22,9 @@ import app.improvedtv.ui.theme.AppIcons
 fun LiveCategory.label(): String = when (this) {
     LiveCategory.Favorites -> "Favoris"
     is LiveCategory.Normal -> view.name
-    is LiveCategory.ToSort -> "À trier ($count)"
 }
 
-/** Choix de la catégorie du direct (Favoris en tête, « À trier » en bas). */
+/** Choix de la catégorie du direct (Favoris en tête). */
 @Composable
 fun CategorySelector(categories: List<LiveCategory>, selected: LiveCategory?, onSelect: (LiveCategory) -> Unit, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }

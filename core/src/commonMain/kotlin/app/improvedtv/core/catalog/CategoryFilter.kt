@@ -4,25 +4,39 @@ import app.improvedtv.core.language.CategoryVisibility
 import app.improvedtv.core.language.LanguageDetector
 import app.improvedtv.core.language.LanguageSettings
 import app.improvedtv.core.language.Visibility
+import app.improvedtv.core.language.VisibilitySource
 
-data class FilteredCategory(val category: CategoryView, val visibility: Visibility)
+data class FilteredCategory(val category: CategoryView, val visibility: Visibility, val source: VisibilitySource)
 
-/** Filtre automatique des langues : catégories montrées, cachées ou « à trier », décisions de l'utilisateur. */
+/** Filtre des langues (révision du 15/12) : montrées ou cachées, automatiquement (langues) ou manuellement (choix). */
 class CategoryFilter(private val store: CatalogStore, private val settings: LanguageSettings) {
 
     fun all(playlistId: Long, kind: CatalogKind): List<FilteredCategory> {
         val kept = settings.keptLanguages()
+        val noLanguageShown = settings.noLanguageShown()
         return store.categories(playlistId, kind).map {
-            FilteredCategory(it, CategoryVisibility.resolve(it.language, kept, it.userDecision))
+            FilteredCategory(
+                it,
+                CategoryVisibility.resolve(it.language, kept, noLanguageShown, it.userDecision),
+                CategoryVisibility.source(it.userDecision),
+            )
         }
     }
 
-    fun shown(playlistId: Long, kind: CatalogKind): List<CategoryView> = withVisibility(playlistId, kind, Visibility.SHOWN)
+    fun shown(playlistId: Long, kind: CatalogKind): List<CategoryView> =
+        all(playlistId, kind).filter { it.visibility == Visibility.SHOWN }.map { it.category }
 
-    fun toSort(playlistId: Long, kind: CatalogKind): List<CategoryView> = withVisibility(playlistId, kind, Visibility.TO_SORT)
+    /** Toutes les cachées (automatiquement ou manuellement). */
+    fun hidden(playlistId: Long, kind: CatalogKind): List<CategoryView> =
+        all(playlistId, kind).filter { it.visibility == Visibility.HIDDEN }.map { it.category }
 
-    /** Section « Masquées » : autres langues et catégories cachées par l'utilisateur, pour rattraper une erreur. */
-    fun hidden(playlistId: Long, kind: CatalogKind): List<CategoryView> = withVisibility(playlistId, kind, Visibility.HIDDEN)
+    /** Une des quatre listes de l'écran Langues. */
+    fun list(playlistId: Long, kind: CatalogKind, visibility: Visibility, source: VisibilitySource): List<CategoryView> =
+        all(playlistId, kind).filter { it.visibility == visibility && it.source == source }.map { it.category }
+
+    /** Nombre de catégories de chacune des quatre listes, toutes sortes confondues (direct, films, séries). */
+    fun counts(playlistId: Long): Map<Pair<Visibility, VisibilitySource>, Int> =
+        CatalogKind.entries.flatMap { all(playlistId, it) }.groupingBy { it.visibility to it.source }.eachCount()
 
     /** true = montrer, false = cacher, null = revenir à la règle automatique. */
     fun decide(playlistId: Long, kind: CatalogKind, categoryId: String, visible: Boolean?) =
@@ -38,7 +52,4 @@ class CategoryFilter(private val store: CatalogStore, private val settings: Lang
             store.updateCategoryLanguages(playlistId, kind) { name -> LanguageDetector.detect(name, rules) }
         }
     }
-
-    private fun withVisibility(playlistId: Long, kind: CatalogKind, visibility: Visibility) =
-        all(playlistId, kind).filter { it.visibility == visibility }.map { it.category }
 }

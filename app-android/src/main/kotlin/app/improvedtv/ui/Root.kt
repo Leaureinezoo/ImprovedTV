@@ -1,5 +1,8 @@
 package app.improvedtv.ui
 
+import app.improvedtv.feature.settings.CategoryList
+import app.improvedtv.feature.settings.CategoryListScreen
+import app.improvedtv.feature.settings.LanguageListScreen
 import app.improvedtv.security.PinScreen
 import app.improvedtv.core.playlist.ProtectionLevel
 import androidx.compose.runtime.DisposableEffect
@@ -170,6 +173,8 @@ private object Routes {
     const val PROGRAMME = "programme"
     const val MOVIE = "movie"
     const val LANGUAGES = "languages"
+    const val LANGUAGE_LIST = "languageList"
+    const val CATEGORY_LIST = "categoryList"
     const val PLAYER_SETTINGS = "playerSettings"
     const val APPEARANCE = "appearance"
 }
@@ -192,7 +197,27 @@ private fun NavGraphBuilder.settingsRoutes(nav: NavHostController, container: Ap
             )
         }
     }
-    composable(Routes.LANGUAGES) { Box(frame()) { LanguagesScreen(viewModel { LanguagesViewModel(container) }, onBack = { nav.popBackStack() }) } }
+    // Langues et ses sous-écrans partagent un modèle (celui de l'entrée « Langues ») ; en le quittant, onLeave.
+    composable(Routes.LANGUAGES) { entry ->
+        val vm = viewModel(viewModelStoreOwner = entry) { LanguagesViewModel(container) }
+        Box(frame()) {
+            LanguagesScreen(
+                vm,
+                onSelectLanguages = { nav.navigate(Routes.LANGUAGE_LIST) },
+                onList = { nav.navigate(Routes.CATEGORY_LIST + "/" + it.name) },
+                onBack = { vm.onLeave(); nav.popBackStack() },
+            )
+        }
+    }
+    composable(Routes.LANGUAGE_LIST) { entry ->
+        val parent = remember(entry) { nav.getBackStackEntry(Routes.LANGUAGES) }
+        Box(frame()) { LanguageListScreen(viewModel(viewModelStoreOwner = parent) { LanguagesViewModel(container) }, onBack = { nav.popBackStack() }) }
+    }
+    composable(Routes.CATEGORY_LIST + "/{list}") { entry ->
+        val parent = remember(entry) { nav.getBackStackEntry(Routes.LANGUAGES) }
+        val list = CategoryList.valueOf(entry.arguments?.getString("list") ?: CategoryList.AUTO_SHOWN.name)
+        Box(frame()) { CategoryListScreen(viewModel(viewModelStoreOwner = parent) { LanguagesViewModel(container) }, list, onBack = { nav.popBackStack() }) }
+    }
     composable(Routes.APPEARANCE) { Box(frame()) { AppearanceScreen(container.appearance, onBack = { nav.popBackStack() }) } }
     composable(Routes.PLAYER_SETTINGS) { Box(frame()) { PlayerSettingsScreen(container.playerSettings, onBack = { nav.popBackStack() }) } }
     composable(Routes.PLAYLISTS) {

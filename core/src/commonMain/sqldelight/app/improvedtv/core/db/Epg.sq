@@ -30,6 +30,10 @@ INSERT OR REPLACE INTO EpgState(playlist_id, current_generation, synced_at, prog
 deleteState:
 DELETE FROM EpgState WHERE playlist_id = ?;
 
+-- Guide d'une autre playlist périmé (langues changées) : rechargé à sa prochaine ouverture.
+markStale:
+UPDATE EpgState SET synced_at = 0 WHERE playlist_id = ?;
+
 -- ---------- programmes ----------
 insertProgramme:
 INSERT INTO Programme(playlist_id, generation, channel_id, start_at, stop_at, title, sub_title, description, category)

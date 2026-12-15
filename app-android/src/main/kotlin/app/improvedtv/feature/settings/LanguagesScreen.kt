@@ -1,105 +1,127 @@
 package app.improvedtv.feature.settings
 
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.AlertDialog
-import app.improvedtv.ui.listPadding
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.improvedtv.core.catalog.CatalogKind
 import app.improvedtv.ui.TitledScreen
+import app.improvedtv.ui.theme.AppIcons
 import app.improvedtv.ui.theme.NuitBleutee
 
-private fun CatalogKind.label() = when (this) {
-    CatalogKind.LIVE -> "Direct"
-    CatalogKind.MOVIE -> "Films"
-    CatalogKind.SERIES -> "Séries"
+private enum class ResetKind(val title: String, val text: String) {
+    CHOICES("Effacer les choix manuels ?", "Les catégories montrées ou cachées à la main suivent de nouveau les langues."),
+    DEFAULTS("Revenir aux langues par défaut ?", "Français, Anglais, États-Unis ; catégories sans langue cachées. Tes choix manuels sont gardés."),
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * Réglages > Langues (révision du 15/12, maquette validée) : langues sélectionnées, catégories sans langue, quatre
+ * listes (montrées / cachées, automatiquement / manuellement) et « Réinitialiser… ». [onBack] est appelé aussi par le
+ * geste retour : c'est là que le guide est rechargé si le direct a changé.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LanguagesScreen(vm: LanguagesViewModel, onBack: () -> Unit) {
-    val kept by vm.kept.collectAsStateWithLifecycle()
-    val available by vm.available.collectAsStateWithLifecycle()
-    val toSort by vm.toSort.collectAsStateWithLifecycle()
-    val hidden by vm.hidden.collectAsStateWithLifecycle()
-    var confirmReset by remember { mutableStateOf(false) }
-    if (confirmReset) {
-        AlertDialog(
-            onDismissRequest = { confirmReset = false },
-            title = { Text("Tout remettre en automatique ?") },
-            text = { Text("Tes choix « Montrer » et « Cacher » sont effacés : chaque catégorie suit de nouveau sa langue détectée.") },
-            confirmButton = { TextButton(onClick = { confirmReset = false; vm.resetAll() }) { Text("Remettre") } },
-            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Annuler") } },
-        )
-    }
+fun LanguagesScreen(vm: LanguagesViewModel, onSelectLanguages: () -> Unit, onList: (CategoryList) -> Unit, onBack: () -> Unit) {
+    val summary by vm.summary.collectAsStateWithLifecycle()
+    var resetMenu by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf<ResetKind?>(null) }
+    BackHandler(onBack = onBack)
     TitledScreen("Langues", onBack) {
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = listPadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { Section("Langues gardées", "Les catégories dans ces langues sont montrées ; les autres sont masquées.") }
-        item {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                available.forEach { language ->
-                    val on = language.code in kept
-                    FilterChip(
-                        selected = on,
-                        onClick = { vm.setKept(if (on) kept - language.code else kept + language.code) },
-                        label = { Text(language.label) },
-                    )
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).widthIn(max = 720.dp).navigationBarsPadding()) {
+            Entry("Langues sélectionnées", summary.keptLabels.joinToString(", ").ifEmpty { "Aucune" }, onClick = onSelectLanguages)
+            Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Catégories sans langue", style = MaterialTheme.typography.titleMedium)
+                Text("« Sports », « 4K UHD », « Événements »…", color = NuitBleutee.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                SingleChoiceSegmentedButtonRow {
+                    listOf(true to "Montrées", false to "Cachées").forEachIndexed { index, (shown, label) ->
+                        SegmentedButton(
+                            selected = summary.noLanguageShown == shown,
+                            onClick = { vm.setNoLanguageShown(shown) },
+                            shape = SegmentedButtonDefaults.itemShape(index, 2),
+                        ) { Text(label) }
+                    }
                 }
             }
-        }
-        item { Section("À trier (${toSort.size})", "Langue non reconnue : à montrer ou à cacher.") }
-        items(toSort, key = { "s-${it.kind}-${it.view.id}" }) { entry ->
-            DecisionRow(entry) {
-                OutlinedButton(onClick = { vm.show(entry.kind, entry.view.id) }) { Text("Montrer") }
-                OutlinedButton(onClick = { vm.hide(entry.kind, entry.view.id) }) { Text("Cacher") }
+            HorizontalDivider(color = NuitBleutee.Panel)
+            CategoryList.entries.forEach { list ->
+                Entry(list.title, null, count = summary.counts[list] ?: 0, onClick = { onList(list) })
             }
-        }
-        item {
-            OutlinedButton(onClick = { confirmReset = true }) { Text("Tout remettre en automatique") }
-        }
-        item { Section("Masquées (${hidden.size})", "Pour rattraper une catégorie cachée à tort.") }
-        items(hidden, key = { "h-${it.kind}-${it.view.id}" }) { entry ->
-            DecisionRow(entry) {
-                OutlinedButton(onClick = { vm.show(entry.kind, entry.view.id) }) { Text("Montrer") }
-                if (entry.view.userDecision == false) OutlinedButton(onClick = { vm.reset(entry.kind, entry.view.id) }) { Text("Automatique") }
-            }
+            TextButton(onClick = { resetMenu = true }, modifier = Modifier.padding(vertical = 8.dp)) { Text("Réinitialiser…") }
         }
     }
+    if (resetMenu) {
+        AlertDialog(
+            onDismissRequest = { resetMenu = false },
+            title = { Text("Réinitialiser") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    ResetKind.entries.forEach { kind ->
+                        TextButton(onClick = { resetMenu = false; confirm = kind }) {
+                            Text(if (kind == ResetKind.CHOICES) "Effacer les choix manuels" else "Revenir aux langues par défaut")
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { resetMenu = false }) { Text("Annuler") } },
+        )
+    }
+    confirm?.let { kind ->
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text(kind.title) },
+            text = { Text(kind.text) },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (kind == ResetKind.CHOICES) vm.clearManualChoices() else vm.resetToDefaults()
+                    confirm = null
+                }) { Text("Confirmer") }
+            },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Annuler") } },
+        )
     }
 }
 
 @Composable
-private fun Section(title: String, subtitle: String) {
-    Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
-    Text(subtitle, color = NuitBleutee.TextSecondary, style = MaterialTheme.typography.bodySmall)
-}
-
-@Composable
-private fun DecisionRow(entry: CategoryEntry, actions: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("${entry.view.name}  ·  ${entry.kind.label()}", modifier = Modifier.weight(1f))
-        actions()
+private fun Entry(title: String, subtitle: String?, count: Int? = null, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            subtitle?.let { Text(it, color = NuitBleutee.TextSecondary, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        }
+        count?.let { Text("%,d".format(it).replace(',', ' '), color = NuitBleutee.TextSecondary) }
+        Icon(AppIcons.Forward, contentDescription = null, tint = NuitBleutee.TextSecondary)
     }
+    HorizontalDivider(color = NuitBleutee.Panel)
 }

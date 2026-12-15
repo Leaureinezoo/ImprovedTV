@@ -31,11 +31,13 @@ class SettingsScreensTest {
         compose.waitUntil(10_000) { compose.onAllNodes(hasText("TF1")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Réglages").performClick()
         compose.onNodeWithText("Langues").performClick()
-        compose.waitUntil(5_000) { compose.onAllNodes(hasText("Langues gardées")).fetchSemanticsNodes().isNotEmpty() }
-        repeat(15) { compose.onNode(hasScrollAction()).performTouchInput { swipeUp() } } // tout en bas de la page
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("Cachées automatiquement")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Cachées automatiquement").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("DE | Kanal 1", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        repeat(15) { compose.onNode(hasScrollAction()).performTouchInput { swipeUp() } } // tout en bas de la liste
         compose.onNodeWithText("DE | Kanal 60", substring = true).assertIsDisplayed()
         compose.onNodeWithContentDescription("Retour").assertIsDisplayed()
-        compose.onNodeWithText("Langues").assertIsDisplayed()
+        compose.onNodeWithText("Cachées automatiquement").assertIsDisplayed()
     }
 
     /** Retour du Pixel (15/12) : « Recharger maintenant » affiche un vrai écran de chargement ; l'app revient ensuite. */

@@ -48,7 +48,7 @@ fun SettingsScreen(
     TitledScreen("Réglages", onBack) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).widthIn(max = 720.dp).navigationBarsPadding()) {
         SettingsEntry(AppIcons.List, "Playlists", "Ajouter, choisir l'active, modifier, supprimer", onPlaylists)
-        SettingsEntry(AppIcons.Info, "Langues", "Langues gardées, catégories à trier et masquées", onLanguages)
+        SettingsEntry(AppIcons.Info, "Langues", "Langues sélectionnées, catégories montrées ou cachées", onLanguages)
         SettingsEntry(AppIcons.Play, "Lecteur", "Aperçu, calage de cadence, format du direct", onPlayer)
         SettingsEntry(AppIcons.Theme, "Apparence", "Thème : $themeLabel", onAppearance)
         val refreshing = sync as? SyncState.Running

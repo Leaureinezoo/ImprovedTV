@@ -6,6 +6,7 @@ import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.List
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -60,6 +61,7 @@ object AppIcons {
     val Delete = Icons.Rounded.Delete
     val Check = Icons.Rounded.Check
     val Back = Icons.AutoMirrored.Rounded.ArrowBack
+    val Forward = Icons.AutoMirrored.Rounded.KeyboardArrowRight
     val Show = Icons.Rounded.Visibility
     val Hide = Icons.Rounded.VisibilityOff
     val Warning = Icons.Rounded.Warning

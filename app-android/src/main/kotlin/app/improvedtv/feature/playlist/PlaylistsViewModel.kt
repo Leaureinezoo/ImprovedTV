@@ -81,7 +81,9 @@ class PlaylistsViewModel(private val c: AppContainer) : ViewModel() {
     private fun row(p: SavedPlaylist): PlaylistRow {
         val complete = c.sync.isComplete(p.id)
         val status = if (complete) {
-            val ago = c.sync.lastLoadedAt(p.id)?.let { agoLabel(c.nowEpochSeconds() - it) }.orEmpty()
+            // Date du direct : un guide marqué périmé (langues changées) est daté 0.
+            val loadedAt = c.catalogStore.state(p.id, app.improvedtv.core.catalog.CatalogKind.LIVE)?.syncedAtEpochSeconds
+            val ago = loadedAt?.let { agoLabel(c.nowEpochSeconds() - it) }.orEmpty()
             if (p.isActive) "Active · chargée $ago" else "Chargée $ago".replaceFirstChar(Char::titlecase)
         } else {
             val missing = c.missingSteps(p.id)

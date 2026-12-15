@@ -88,7 +88,11 @@ class EpgStore(private val db: ImprovedTVDatabase) {
             .executeAsList()
     }
 
+    /** Guide périmé : il sera rechargé (en arrière-plan) à la prochaine ouverture de la playlist ; ses programmes restent. */
+    fun markStale(playlistId: Long) = q.markStale(playlistId)
+
     /** L'état est effacé en premier (plus rien n'est visible), puis les programmes par lots. */
+
     fun deletePlaylistData(playlistId: Long) {
         q.deleteState(playlistId)
         deleteInBatches { limit -> q.idsForPlaylist(playlistId, limit).executeAsList() }

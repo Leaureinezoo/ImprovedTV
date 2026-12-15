@@ -1,5 +1,6 @@
 package app.improvedtv
 
+import app.improvedtv.core.model.TitleDetails
 import android.content.Context
 import app.improvedtv.core.catalog.CatalogSearch
 import app.improvedtv.core.epg.ProgrammeRow
@@ -178,9 +179,9 @@ class AppContainer(
         _manualReload.value = false
     }
 
-    private val seriesCache = object : LinkedHashMap<Long, Pair<Long, SeriesInfo>>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Pair<Long, SeriesInfo>>?) = size > SERIES_CACHE_SIZE
-    }
+    /** Par (playlist, série) : deux fournisseurs peuvent avoir les mêmes numéros. */
+    private val seriesCache = TimedCache<Pair<Long, Long>, SeriesInfo>(SERIES_CACHE_SIZE, DETAILS_CACHE_SECONDS)
+    private val vodDetailsCache = TimedCache<Pair<Long, Long>, TitleDetails>(VOD_DETAILS_CACHE_SIZE, DETAILS_CACHE_SECONDS)
 
     /**
      * Saisons et épisodes d'une série (appel réseau, hors du fil principal), gardés 30 min en mémoire pour 20 séries :
@@ -188,12 +189,29 @@ class AppContainer(
      */
     suspend fun seriesInfo(playlistId: Long, seriesId: Long): SeriesInfo = withContext(Dispatchers.IO) {
         val now = nowEpochSeconds()
-        synchronized(seriesCache) { seriesCache[seriesId]?.takeIf { now - it.first < SERIES_CACHE_SECONDS }?.let { return@withContext it.second } }
+        seriesCache.get(playlistId to seriesId, now)?.let { return@withContext it }
         val credentials = credentials(playlistId) ?: throw XtreamException("Mot de passe introuvable : ressaisis-le dans Réglages > Playlists.")
         val info = clientFor(credentials).seriesInfo(seriesId)
-        synchronized(seriesCache) { seriesCache[seriesId] = now to info }
+        seriesCache.put(playlistId to seriesId, now, info)
         info
     }
+
+    /** Fiche d'un film chez le fournisseur (`get_vod_info`), gardée 30 min pour 50 films. Lève XtreamException. */
+    suspend fun vodDetails(playlistId: Long, vodId: Long): TitleDetails = withContext(Dispatchers.IO) {
+        val now = nowEpochSeconds()
+        vodDetailsCache.get(playlistId to vodId, now)?.let { return@withContext it }
+        val credentials = credentials(playlistId) ?: throw XtreamException("Mot de passe introuvable : ressaisis-le dans Réglages > Playlists.")
+        val details = clientFor(credentials).vodInfo(vodId)
+        vodDetailsCache.put(playlistId to vodId, now, details)
+        details
+    }
+
+    private val _favoritesVersion = MutableStateFlow(0L)
+
+    /** Change quand un film ou une série est ajouté aux favoris ou retiré : la catégorie « Favoris » se relit. */
+    val favoritesVersion: StateFlow<Long> = _favoritesVersion.asStateFlow()
+
+    fun notifyFavoritesChanged() = _favoritesVersion.update { it + 1 }
 
     /** Guide court du fournisseur (`get_short_epg`) d'une chaîne : à défaut de guide XMLTV pour elle. */
     suspend fun shortEpg(playlistId: Long, streamId: Long, limit: Int): List<ProgrammeRow> = withContext(Dispatchers.IO) {
@@ -230,7 +248,8 @@ class AppContainer(
 
     companion object {
         private const val SERIES_CACHE_SIZE = 20
-        private const val SERIES_CACHE_SECONDS = 30 * 60L
+        private const val VOD_DETAILS_CACHE_SIZE = 50
+        private const val DETAILS_CACHE_SECONDS = 30 * 60L
 
         fun create(context: Context): AppContainer = AppContainer(
             db = createDatabase(DriverFactory(context)),
@@ -238,5 +257,18 @@ class AppContainer(
             cacheDir = Path(context.cacheDir.path),
             engineFactory = { ExoPlayerEngine(context.applicationContext) },
         )
+    }
+}
+
+/** Petit cache en mémoire : les [maxSize] entrées les plus récemment lues, chacune valable [ttlSeconds]. */
+private class TimedCache<K, V>(private val maxSize: Int, private val ttlSeconds: Long) {
+    private val map = object : LinkedHashMap<K, Pair<Long, V>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, Pair<Long, V>>?) = size > maxSize
+    }
+
+    fun get(key: K, now: Long): V? = synchronized(map) { map[key]?.takeIf { now - it.first < ttlSeconds }?.second }
+
+    fun put(key: K, now: Long, value: V) {
+        synchronized(map) { map[key] = now to value }
     }
 }

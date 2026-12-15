@@ -51,19 +51,18 @@ import kotlinx.coroutines.launch
 /**
  * Recherche (téléphone et télé) : champ de saisie en haut, puis les sections « Chaînes », « Films », « Séries » (une
  * section vide n'est pas affichée) ; « Aucun résultat » si les trois sont vides. Une chaîne s'ouvre en plein écran,
- * un film demande « Reprendre à … / Depuis le début » s'il est entamé, une série ouvre ses épisodes.
+ * un film ou une série ouvre sa fiche.
  */
 @Composable
 fun SearchScreen(
     vm: SearchViewModel,
     onOpenChannel: (SearchItem) -> Unit,
-    onPlayMovie: (PosterRow, Boolean) -> Unit,
+    onOpenMovie: (PosterRow) -> Unit,
     onOpenSeries: (PosterRow) -> Unit,
     onBack: () -> Unit,
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     var text by rememberSaveable { mutableStateOf(ui.query) }
-    var asking by remember { mutableStateOf<PosterRow?>(null) }
     val scope = rememberCoroutineScope { Dispatchers.Main.immediate }
     val field = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -72,11 +71,7 @@ fun SearchScreen(
     fun open(item: SearchItem) {
         when (item.hit.kind) {
             CatalogKind.LIVE -> onOpenChannel(item)
-            CatalogKind.MOVIE -> scope.launch {
-                val row = vm.posterRow(item)
-                val resume = row.resume
-                if (resume != null && !resume.finished && resume.positionMs > 0) asking = row else onPlayMovie(row, true)
-            }
+            CatalogKind.MOVIE -> scope.launch { onOpenMovie(vm.posterRow(item)) }
             CatalogKind.SERIES -> scope.launch { onOpenSeries(vm.posterRow(item)) }
         }
     }
@@ -111,15 +106,6 @@ fun SearchScreen(
                 section("Séries", ui.series, ::open)
             }
         }
-    }
-    asking?.let { row ->
-        ResumeDialog(
-            title = row.name.title,
-            resume = row.resume!!,
-            onResume = { asking = null; onPlayMovie(row, false) },
-            onFromStart = { asking = null; onPlayMovie(row, true) },
-            onDismiss = { asking = null },
-        )
     }
 }
 

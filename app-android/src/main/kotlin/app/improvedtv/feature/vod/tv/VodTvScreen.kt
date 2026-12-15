@@ -58,11 +58,9 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun VodTvScreen(vm: VodViewModel, onPlay: (NowPlaying) -> Unit, onOpenSeries: (PosterRow) -> Unit, onMessage: (String) -> Unit, onBack: () -> Unit) {
+fun VodTvScreen(vm: VodViewModel, onOpenMovie: (PosterRow) -> Unit, onOpenSeries: (PosterRow) -> Unit, onBack: () -> Unit) {
     val categories by vm.categories.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope { Dispatchers.Main.immediate }
-    var asking by remember { mutableStateOf<PosterRow?>(null) }
     var initialFocus by remember { mutableStateOf(true) }
     val gridFocus = remember { FocusRequester() }
     val categoriesFocus = remember { FocusRequester() }
@@ -73,18 +71,8 @@ fun VodTvScreen(vm: VodViewModel, onPlay: (NowPlaying) -> Unit, onOpenSeries: (P
         if (contentHasFocus) runCatching { categoriesFocus.requestFocus() } else onBack()
     }
 
-    fun play(row: PosterRow, fromStart: Boolean) {
-        scope.launch { vm.nowPlayingMovie(row, fromStart)?.let(onPlay) ?: onMessage("Mot de passe introuvable : ressaisis-le dans Réglages > Playlists.") }
-    }
-
-    fun open(row: PosterRow) {
-        val resume = row.resume
-        when {
-            vm.kind == CatalogKind.SERIES -> onOpenSeries(row)
-            resume != null && !resume.finished && resume.positionMs > 0 -> asking = row
-            else -> play(row, fromStart = true)
-        }
-    }
+    // OK ouvre la fiche (révision 1c du 15/12) : la lecture se lance depuis elle.
+    fun open(row: PosterRow) = if (vm.kind == CatalogKind.SERIES) onOpenSeries(row) else onOpenMovie(row)
 
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         LazyColumn(
@@ -133,15 +121,6 @@ fun VodTvScreen(vm: VodViewModel, onPlay: (NowPlaying) -> Unit, onOpenSeries: (P
                 }
             }
         }
-    }
-    asking?.let { row ->
-        ResumeDialog(
-            title = row.name.title,
-            resume = row.resume!!,
-            onResume = { asking = null; play(row, fromStart = false) },
-            onFromStart = { asking = null; play(row, fromStart = true) },
-            onDismiss = { asking = null },
-        )
     }
 }
 

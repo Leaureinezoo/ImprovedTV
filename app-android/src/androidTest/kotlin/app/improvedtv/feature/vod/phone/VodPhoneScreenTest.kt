@@ -4,6 +4,7 @@ import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -52,12 +53,32 @@ class VodPhoneScreenTest {
         assertTrue(has("Intouchables"))
     }
 
+    /** Révision 1c (15/12) : un appui ouvre la fiche (mise en page B) ; on lance depuis elle. */
     @Test
-    fun startedMovieAsksResumeOrStart() {
+    fun posterOpensFicheWithDetailsAndResume() {
         showFilms(started = true)
         compose.onNodeWithText("Intouchables").performClick()
         compose.waitUntil(5_000) { has("Reprendre à 0:42") }
         assertTrue(has("Depuis le début"))
+        compose.waitUntil(5_000) { has("Philippe engage Driss.") }
+        assertTrue(has("2011 · 1 h 52"))
+        assertTrue(app.engine.loads.isEmpty(), "la lecture a démarré sans action")
+        compose.onNodeWithText("Reprendre à 0:42").performClick()
+        compose.waitUntil(5_000) { app.engine.loads.isNotEmpty() }
+        assertTrue(app.engine.loads.last().endsWith("/21.mp4"))
+        assertTrue(42_000L in app.engine.seeks)
+    }
+
+    /** Révision 1c (15/12) : favori depuis la fiche → catégorie « Favoris » en tête des films. */
+    @Test
+    fun favoriteFromFicheAddsFavoritesCategory() {
+        showFilms(started = false)
+        compose.onNodeWithText("Intouchables").performClick()
+        compose.waitUntil(5_000) { has("Lecture") }
+        compose.onNodeWithContentDescription("Ajouter aux favoris").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Retirer des favoris")).fetchSemanticsNodes().isNotEmpty() }
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitUntil(5_000) { has("Favoris") }
     }
 
     @Test

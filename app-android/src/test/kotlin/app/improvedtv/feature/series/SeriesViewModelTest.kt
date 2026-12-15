@@ -82,4 +82,18 @@ class SeriesViewModelTest {
         vm.ui.first { it is SeriesUi.Loaded }
         assertEquals("Lupin · S1 E2", vm.nowPlaying(Episode(3002, 1, 2, "Chapitre 2", "mkv"), fromStart = true)!!.title)
     }
+
+    /** Fiche de la série (mise en page B) : résumé du fournisseur et favori. */
+    @Test
+    fun seriesDetailsAndFavorite() = runTest {
+        val withInfo = app.bodies.getValue("get_series_info").replaceFirst("{", """{"info":{"plot":"Assane Diop venge son père.","genre":"Policier"},""")
+        app.bodies = app.bodies + ("get_series_info" to withInfo)
+        val p = app.loadedPlaylist()
+        val vm = SeriesViewModel(c, lupin(p))
+        val ui = assertIs<SeriesUi.Loaded>(vm.ui.first { it is SeriesUi.Loaded })
+        assertEquals("Assane Diop venge son père.", ui.details.plot)
+        assertEquals(false, ui.favorite)
+        vm.toggleFavorite()
+        assertEquals(true, (vm.ui.first { (it as? SeriesUi.Loaded)?.favorite == true } as SeriesUi.Loaded).favorite)
+    }
 }

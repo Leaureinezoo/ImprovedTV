@@ -41,6 +41,8 @@ import app.improvedtv.feature.search.SearchScreen
 import app.improvedtv.feature.search.SearchViewModel
 import app.improvedtv.feature.series.SeriesScreen
 import app.improvedtv.feature.series.SeriesViewModel
+import app.improvedtv.feature.vod.MovieScreen
+import app.improvedtv.feature.vod.MovieViewModel
 import app.improvedtv.feature.vod.PosterRow
 import app.improvedtv.feature.vod.VodViewModel
 import app.improvedtv.player.NextEpisodeOverlay
@@ -97,6 +99,7 @@ private object Routes {
     const val SERIES = "series"
     const val SEARCH = "search"
     const val PROGRAMME = "programme"
+    const val MOVIE = "movie"
     const val LANGUAGES = "languages"
     const val PLAYER_SETTINGS = "playerSettings"
 }
@@ -139,6 +142,7 @@ private fun PhoneRoot(container: AppContainer) {
     var playing by remember { mutableStateOf<ChannelRow?>(null) }
     var vodPlaying by remember { mutableStateOf<NowPlaying?>(null) }
     var openSeries by remember { mutableStateOf<PosterRow?>(null) }
+    var openMovie by remember { mutableStateOf<PosterRow?>(null) }
     var playingSeries by remember { mutableStateOf<SeriesViewModel?>(null) }
     var programmeOf by remember { mutableStateOf<ChannelRow?>(null) }
     val scope = rememberCoroutineScope { Dispatchers.Main.immediate }
@@ -173,10 +177,9 @@ private fun PhoneRoot(container: AppContainer) {
                             }
                         }
                     },
-                    onPlayVod = { item ->
-                        container.player.play(item)
-                        vodPlaying = item
-                        nav.navigate(Routes.VOD_PLAYER)
+                    onOpenMovie = { row ->
+                        openMovie = row
+                        nav.navigate(Routes.MOVIE)
                     },
                     onOpenSeries = { row ->
                         openSeries = row
@@ -184,7 +187,6 @@ private fun PhoneRoot(container: AppContainer) {
                     },
                     onSearch = { nav.navigate(Routes.SEARCH) },
                     onOpenSettings = { nav.navigate(Routes.SETTINGS) },
-                    onMessage = { message -> scope.launch { snackbar.showSnackbar(message) } },
                 )
             }
         }
@@ -202,13 +204,9 @@ private fun PhoneRoot(container: AppContainer) {
                             nav.navigate(Routes.PLAYER)
                         }
                     },
-                    onPlayMovie = { row, fromStart ->
-                        scope.launch {
-                            val item = moviesVm.nowPlayingMovie(row, fromStart) ?: return@launch snackbar.showSnackbar("Mot de passe introuvable : ressaisis-le dans Réglages > Playlists.").let {}
-                            container.player.play(item)
-                            vodPlaying = item
-                            nav.navigate(Routes.VOD_PLAYER)
-                        }
+                    onOpenMovie = { row ->
+                        openMovie = row
+                        nav.navigate(Routes.MOVIE)
                     },
                     onOpenSeries = { row ->
                         openSeries = row
@@ -227,11 +225,33 @@ private fun PhoneRoot(container: AppContainer) {
                 Box(Modifier.phoneScreenPadding()) {
                     SeriesScreen(
                         vm = vm,
-                        title = row.name.title,
+                        row = row,
+                        television = false,
                         onPlay = { item ->
                             container.player.play(item)
                             vodPlaying = item
                             playingSeries = vm
+                            nav.navigate(Routes.VOD_PLAYER)
+                        },
+                        onBack = { nav.popBackStack() },
+                        onMessage = { message -> scope.launch { snackbar.showSnackbar(message) } },
+                    )
+                }
+            }
+        }
+        composable(Routes.MOVIE) {
+            val row = openMovie
+            if (row == null) {
+                LaunchedEffect(Unit) { nav.popBackStack() }
+            } else {
+                val vm = viewModel(key = "movie-${row.item.id}") { MovieViewModel(container, row) }
+                Box(Modifier.phoneScreenPadding()) {
+                    MovieScreen(
+                        vm = vm,
+                        television = false,
+                        onPlay = { item ->
+                            container.player.play(item)
+                            vodPlaying = item
                             nav.navigate(Routes.VOD_PLAYER)
                         },
                         onBack = { nav.popBackStack() },
@@ -285,6 +305,7 @@ private fun TvRoot(container: AppContainer) {
     var playing by remember { mutableStateOf<ChannelRow?>(null) }
     var vodPlaying by remember { mutableStateOf<NowPlaying?>(null) }
     var openSeries by remember { mutableStateOf<PosterRow?>(null) }
+    var openMovie by remember { mutableStateOf<PosterRow?>(null) }
     var playingSeries by remember { mutableStateOf<SeriesViewModel?>(null) }
     var programmeOf by remember { mutableStateOf<ChannelRow?>(null) }
     var tab by rememberSaveable { mutableStateOf(TvTab.LIVE) }
@@ -339,11 +360,14 @@ private fun TvRoot(container: AppContainer) {
                         },
                         onMessage = message,
                     )
-                    TvTab.MOVIES -> VodTvScreen(moviesVm, playVod, onOpenSeries = {}, onMessage = message, onBack = { tab = TvTab.LIVE })
-                    TvTab.SERIES -> VodTvScreen(seriesVm, playVod, onOpenSeries = { row ->
+                    TvTab.MOVIES -> VodTvScreen(moviesVm, onOpenMovie = { row ->
+                        openMovie = row
+                        nav.navigate(Routes.MOVIE)
+                    }, onOpenSeries = {}, onBack = { tab = TvTab.LIVE })
+                    TvTab.SERIES -> VodTvScreen(seriesVm, onOpenMovie = {}, onOpenSeries = { row ->
                         openSeries = row
                         nav.navigate(Routes.SERIES)
-                    }, onMessage = message, onBack = { tab = TvTab.LIVE })
+                    }, onBack = { tab = TvTab.LIVE })
                 }
             }
         }
@@ -387,11 +411,9 @@ private fun TvRoot(container: AppContainer) {
                         nav.navigate(Routes.PLAYER) { popUpTo(Routes.LIVE) }
                     }
                 },
-                onPlayMovie = { row, fromStart ->
-                    scope.launch {
-                        val item = moviesVm.nowPlayingMovie(row, fromStart) ?: return@launch message("Mot de passe introuvable : ressaisis-le dans Réglages > Playlists.")
-                        playVod(item)
-                    }
+                onOpenMovie = { row ->
+                    openMovie = row
+                    nav.navigate(Routes.MOVIE)
                 },
                 onOpenSeries = { row ->
                     openSeries = row
@@ -406,10 +428,19 @@ private fun TvRoot(container: AppContainer) {
                 LaunchedEffect(Unit) { nav.popBackStack() }
             } else {
                 val vm = viewModel(key = "series-${row.item.id}") { SeriesViewModel(container, row.item) }
-                SeriesScreen(vm, row.name.title, onPlay = { item ->
+                SeriesScreen(vm, row, television = true, onPlay = { item ->
                     playingSeries = vm
                     playVod(item)
                 }, onBack = { nav.popBackStack() }, onMessage = message)
+            }
+        }
+        composable(Routes.MOVIE) {
+            val row = openMovie
+            if (row == null) {
+                LaunchedEffect(Unit) { nav.popBackStack() }
+            } else {
+                val vm = viewModel(key = "movie-${row.item.id}") { MovieViewModel(container, row) }
+                MovieScreen(vm, television = true, onPlay = playVod, onBack = { nav.popBackStack() }, onMessage = message)
             }
         }
         composable(Routes.VOD_PLAYER) {

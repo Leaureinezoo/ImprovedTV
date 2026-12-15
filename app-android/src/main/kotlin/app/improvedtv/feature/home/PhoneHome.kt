@@ -27,7 +27,6 @@ import app.improvedtv.feature.live.phone.LivePhoneScreen
 import app.improvedtv.feature.vod.PosterRow
 import app.improvedtv.feature.vod.VodViewModel
 import app.improvedtv.feature.vod.phone.VodPhoneScreen
-import app.improvedtv.player.NowPlaying
 import app.improvedtv.ui.theme.AppIcons
 import app.improvedtv.ui.theme.NuitBleutee
 import kotlinx.coroutines.flow.StateFlow
@@ -41,11 +40,10 @@ fun PhoneHome(
     syncState: StateFlow<SyncState>,
     nowEpochSeconds: () -> Long,
     onPlayChannel: (ChannelRow) -> Unit,
-    onPlayVod: (NowPlaying) -> Unit,
+    onOpenMovie: (PosterRow) -> Unit,
     onOpenSeries: (PosterRow) -> Unit,
     onSearch: () -> Unit,
     onOpenSettings: () -> Unit,
-    onMessage: (String) -> Unit,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
@@ -61,8 +59,8 @@ fun PhoneHome(
         }
         when (tab) {
             0 -> LivePhoneScreen(live, syncState, nowEpochSeconds, onPlayChannel)
-            1 -> VodPhoneScreen(movies, onPlayVod, onOpenSeries, onMessage)
-            else -> VodPhoneScreen(series, onPlayVod, onOpenSeries, onMessage)
+            1 -> VodPhoneScreen(movies, onOpenMovie, onOpenSeries)
+            else -> VodPhoneScreen(series, onOpenMovie, onOpenSeries)
         }
     }
 }

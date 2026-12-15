@@ -54,13 +54,15 @@ class VodTvScreenTest {
         assertTrue(has("Ajoutés récemment"))
     }
 
+    /** Révision 1c (15/12) : OK sur l'affiche ouvre la fiche, le focus est sur « Reprendre à … », OK reprend. */
     @Test
-    fun okOnPosterAsksResumeThenPlays() {
+    fun okOnPosterOpensFicheThenOkResumes() {
         openFilmsTab(started = true)
         compose.waitForIdle()
         press(Key.DirectionCenter) // première affiche (Reprendre) : Intouchables
         compose.waitUntil(5_000) { has("Reprendre à 0:42") }
-        compose.onNodeWithText("Reprendre à 0:42").performClick()
+        compose.waitForIdle()
+        press(Key.DirectionCenter) // le bouton principal a le focus
         compose.waitUntil(5_000) { app.engine.loads.isNotEmpty() }
         assertTrue(app.engine.loads.last().endsWith("/21.mp4"))
         assertTrue(42_000L in app.engine.seeks)
@@ -70,7 +72,7 @@ class VodTvScreenTest {
     fun holdingRightSeeksFaster() {
         openFilmsTab(started = true)
         compose.waitForIdle()
-        press(Key.DirectionCenter)
+        press(Key.DirectionCenter) // fiche
         compose.waitUntil(5_000) { has("Depuis le début") }
         compose.onNodeWithText("Depuis le début").performClick()
         compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag("vodTvPlayer")).fetchSemanticsNodes().isNotEmpty() }

@@ -1,5 +1,7 @@
 package app.improvedtv.feature.series
 
+import app.improvedtv.core.catalog.CatalogKind
+import app.improvedtv.core.model.TitleDetails
 import app.improvedtv.core.catalog.DisplayNames
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -36,6 +38,9 @@ sealed interface SeriesUi {
         val resume: ResumePoint?,
         /** Dernier épisode regardé terminé : le suivant (« Épisode suivant S1 E4 »), null après le dernier. */
         val next: Episode? = null,
+        /** Fiche de la série chez le fournisseur (résumé, genre, note…) ; vide si elle n'en a pas. */
+        val details: TitleDetails = TitleDetails(),
+        val favorite: Boolean = false,
     ) : SeriesUi
 }
 
@@ -52,6 +57,17 @@ class SeriesViewModel(private val c: AppContainer, private val series: ItemRow) 
     }
 
     fun retry() = load()
+
+    fun toggleFavorite() {
+        val playlistId = activeId() ?: return
+        val loaded = _ui.value as? SeriesUi.Loaded ?: return
+        val favorite = !loaded.favorite
+        _ui.update { if (it is SeriesUi.Loaded) it.copy(favorite = favorite) else it }
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { c.userData.setFavorite(playlistId, CatalogKind.SERIES, series.id, favorite) }
+            c.notifyFavoritesChanged()
+        }
+    }
 
     fun selectSeason(season: Int) = _ui.update { if (it is SeriesUi.Loaded) it.copy(selectedSeason = season) else it }
 
@@ -84,13 +100,15 @@ class SeriesViewModel(private val c: AppContainer, private val series: ItemRow) 
         loading = viewModelScope.launch {
             val playlistId = activeId() ?: return@launch
             _ui.value = try {
-                episodes = c.seriesInfo(playlistId, series.id).episodes
+                val info = c.seriesInfo(playlistId, series.id)
+                episodes = info.episodes
+                val favorite = withContext(Dispatchers.IO) { series.id in c.userData.favorites(playlistId, CatalogKind.SERIES) }
                 val (progress, resume) = withContext(Dispatchers.IO) { readProgress(playlistId) }
                 val next = nextToWatch(progress)
                 val seasons = Episodes.bySeason(episodes)
                 val wanted = resume?.episode?.season ?: next?.season
                 val season = wanted?.takeIf { s -> seasons.any { it.first == s } } ?: seasons.firstOrNull()?.first ?: 0
-                SeriesUi.Loaded(seasons, season, progress, resume, next)
+                SeriesUi.Loaded(seasons, season, progress, resume, next, info.details, favorite)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: XtreamException) {

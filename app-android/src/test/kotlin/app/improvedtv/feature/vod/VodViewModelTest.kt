@@ -26,6 +26,7 @@ class VodViewModelTest {
 
     private fun names(list: List<VodCategory>) = list.map {
         when (it) {
+            VodCategory.Favorites -> "Favoris"
             VodCategory.Resume -> "Reprendre"
             VodCategory.Recent -> "Ajoutés récemment"
             is VodCategory.Normal -> it.view.name

@@ -47,6 +47,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 fun VodCategory.label(): String = when (this) {
+    VodCategory.Favorites -> "Favoris"
     VodCategory.Resume -> "Reprendre"
     VodCategory.Recent -> "Ajoutés récemment"
     is VodCategory.Normal -> view.name
@@ -55,29 +56,14 @@ fun VodCategory.label(): String = when (this) {
 
 /**
  * Onglet Films ou Séries du téléphone (spec 1c, version A) : catégories dans un sélecteur (Reprendre, Ajoutés
- * récemment, montrées, À trier), grille d'affiches. Un film commencé demande « Reprendre à … / Depuis le début ».
+ * récemment, montrées, À trier), grille d'affiches. Un appui ouvre la fiche du film ou de la série.
  */
 @Composable
-fun VodPhoneScreen(vm: VodViewModel, onPlay: (NowPlaying) -> Unit, onOpenSeries: (PosterRow) -> Unit, onMessage: (String) -> Unit) {
+fun VodPhoneScreen(vm: VodViewModel, onOpenMovie: (PosterRow) -> Unit, onOpenSeries: (PosterRow) -> Unit) {
     val categories by vm.categories.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope { Dispatchers.Main.immediate }
-    var asking by remember { mutableStateOf<PosterRow?>(null) }
-
-    fun play(row: PosterRow, fromStart: Boolean) {
-        scope.launch {
-            vm.nowPlayingMovie(row, fromStart)?.let(onPlay) ?: onMessage("Mot de passe introuvable : ressaisis-le dans Réglages > Playlists.")
-        }
-    }
-
-    fun open(row: PosterRow) {
-        val resume = row.resume
-        when {
-            vm.kind == CatalogKind.SERIES -> onOpenSeries(row)
-            resume != null && !resume.finished && resume.positionMs > 0 -> asking = row
-            else -> play(row, fromStart = true)
-        }
-    }
+    // Un appui ouvre la fiche (révision 1c du 15/12) : la lecture se lance depuis elle.
+    fun open(row: PosterRow) = if (vm.kind == CatalogKind.SERIES) onOpenSeries(row) else onOpenMovie(row)
 
     Column(Modifier.fillMaxSize()) {
         VodCategorySelector(categories, selected, vm::select, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
@@ -97,15 +83,6 @@ fun VodPhoneScreen(vm: VodViewModel, onPlay: (NowPlaying) -> Unit, onOpenSeries:
                 }
             }
         }
-    }
-    asking?.let { row ->
-        ResumeDialog(
-            title = row.name.title,
-            resume = row.resume!!,
-            onResume = { asking = null; play(row, fromStart = false) },
-            onFromStart = { asking = null; play(row, fromStart = true) },
-            onDismiss = { asking = null },
-        )
     }
 }
 

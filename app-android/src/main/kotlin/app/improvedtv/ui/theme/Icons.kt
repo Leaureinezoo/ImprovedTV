@@ -18,6 +18,7 @@ import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -43,6 +44,7 @@ object AppIcons {
     val StarBorder = Icons.Rounded.StarBorder
     val Play = Icons.Rounded.PlayArrow
     val Pause = Icons.Rounded.Pause
+    val Replay = Icons.Rounded.Replay
     val Replay10 = Icons.Rounded.Replay10
     val Forward10 = Icons.Rounded.Forward10
     val Next = Icons.Rounded.SkipNext

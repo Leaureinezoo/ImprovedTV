@@ -39,6 +39,7 @@ import kotlinx.coroutines.withContext
 
 /** Entrées de la colonne des catégories des films ou des séries (spec 1c, version A). */
 sealed interface VodCategory {
+    data object Favorites : VodCategory
     data object Resume : VodCategory
     data object Recent : VodCategory
     data class Normal(val view: CategoryView) : VodCategory
@@ -74,7 +75,8 @@ class VodViewModel(private val c: AppContainer, val kind: CatalogKind) : ViewMod
         c.sync.state,
         c.catalogVersion,
         c.resumeVersion,
-    ) { id, _, _, _ -> id }
+        c.favoritesVersion,
+    ) { id, _, _, _, _ -> id }
         .mapLatest { id -> id?.let { withContext(Dispatchers.IO) { load(it) } } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
@@ -109,6 +111,7 @@ class VodViewModel(private val c: AppContainer, val kind: CatalogKind) : ViewMod
     init {
         // Reprise enregistrée ou nouvelle génération : barres de reprise et listes relues, sans perdre la position.
         viewModelScope.launch { c.resumeVersion.drop(1).collect { currentSource?.invalidate() } }
+        viewModelScope.launch { c.favoritesVersion.drop(1).collect { currentSource?.invalidate() } }
         viewModelScope.launch { snapshot.filterNotNull().map { it.playlistId to it.generation }.distinctUntilChanged().drop(1).collect { currentSource?.invalidate() } }
         viewModelScope.launch {
             chosen.filterNotNull().collect { choice ->
@@ -132,24 +135,15 @@ class VodViewModel(private val c: AppContainer, val kind: CatalogKind) : ViewMod
     }
 
     /** Film à ouvrir : reprise à la position enregistrée, sauf [fromStart] ou film terminé. Null si le mot de passe a disparu. */
-    suspend fun nowPlayingMovie(row: PosterRow, fromStart: Boolean): NowPlaying? = withContext(Dispatchers.IO) {
-        val id = snapshot.value?.playlistId ?: return@withContext null
-        val credentials = c.credentials(id) ?: return@withContext null
-        val resume = c.userData.resumePoint(id, ResumeKind.MOVIE, row.item.id)
-        NowPlaying(
-            itemId = row.item.id,
-            title = row.name.title,
-            url = StreamUrls.vod(credentials, row.item.id, row.item.containerExtension),
-            kind = PlayKind.MOVIE,
-            startPositionMs = if (fromStart || resume == null || resume.finished) 0 else resume.positionMs,
-        )
-    }
+    suspend fun nowPlayingMovie(row: PosterRow, fromStart: Boolean): NowPlaying? = movieNowPlaying(c, row, fromStart)
 
     private fun load(playlistId: Long): Snapshot {
         val shown = c.filter.shown(playlistId, kind)
         val toSort = c.filter.toSort(playlistId, kind)
         val hasResume = c.userData.continueWatching(playlistId, resumeKind, limit = 1).isNotEmpty()
+        val hasFavorites = c.userData.favorites(playlistId, kind).isNotEmpty()
         val categories = buildList {
+            if (hasFavorites) add(VodCategory.Favorites) // en tête, comme pour le direct
             if (hasResume) add(VodCategory.Resume)
             add(VodCategory.Recent)
             shown.forEach { add(VodCategory.Normal(it)) }
@@ -175,6 +169,8 @@ class VodViewModel(private val c: AppContainer, val kind: CatalogKind) : ViewMod
 
     private fun fetchItems(playlistId: Long, category: VodCategory, generation: Long, offset: Int, limit: Int): List<ItemRow> =
         when (category) {
+            VodCategory.Favorites ->
+                c.catalogStore.itemsByIds(playlistId, kind, c.userData.favorites(playlistId, kind).drop(offset).take(limit))
             VodCategory.Resume -> {
                 val resume = c.userData.continueWatching(playlistId, resumeKind, limit = RESUME_LIMIT)
                 val ids = (if (kind == CatalogKind.SERIES) resume.mapNotNull { it.episode?.seriesId } else resume.map { it.itemId })
@@ -209,10 +205,25 @@ class VodViewModel(private val c: AppContainer, val kind: CatalogKind) : ViewMod
 
         fun key(category: VodCategory?): String? = when (category) {
             null -> null
+            VodCategory.Favorites -> "favorites"
             VodCategory.Resume -> "resume"
             VodCategory.Recent -> "recent"
             is VodCategory.Normal -> "category:${category.view.id}"
             is VodCategory.ToSort -> "tosort"
         }
     }
+}
+
+/** Film à lancer : reprise à la position enregistrée, sauf [fromStart] ou film terminé. Null si le mot de passe a disparu. */
+internal suspend fun movieNowPlaying(c: AppContainer, row: PosterRow, fromStart: Boolean): NowPlaying? = withContext(Dispatchers.IO) {
+    val id = c.playlistsState.value?.firstOrNull { it.isActive }?.id ?: return@withContext null
+    val credentials = c.credentials(id) ?: return@withContext null
+    val resume = c.userData.resumePoint(id, ResumeKind.MOVIE, row.item.id)
+    NowPlaying(
+        itemId = row.item.id,
+        title = row.name.title,
+        url = StreamUrls.vod(credentials, row.item.id, row.item.containerExtension),
+        kind = PlayKind.MOVIE,
+        startPositionMs = if (fromStart || resume == null || resume.finished) 0 else resume.positionMs,
+    )
 }

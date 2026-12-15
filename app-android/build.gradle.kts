@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -6,8 +8,18 @@ plugins {
 val appVersionName = "0.2.0"
 val appVersionCode = 6
 
-// Le fichier produit porte la version : improvedtv-0.1.4-release.apk
+// Le fichier produit porte la version : improvedtv-0.2.0-release.apk
 base.archivesName.set("improvedtv-$appVersionName")
+
+// Clé définitive de la version distribuée, gardée hors du dépôt : ~/.improvedtv/signing.properties
+// (storeFile, keyAlias, password), ou le fichier désigné par IMPROVEDTV_SIGNING. Sans elle (CI, autre machine), la
+// version optimisée est signée avec la clé de débogage : elle ne peut alors pas remplacer l'app installée.
+val releaseSigning: Properties? = run {
+    val path = System.getenv("IMPROVEDTV_SIGNING") ?: "${System.getProperty("user.home")}/.improvedtv/signing.properties"
+    val f = file(path)
+    if (!f.exists()) return@run null
+    Properties().apply { f.inputStream().use { load(it) } }
+}
 
 android {
     namespace = "app.improvedtv"
@@ -31,14 +43,25 @@ android {
         compose = true
     }
 
+    signingConfigs {
+        releaseSigning?.let { props ->
+            create("release") {
+                storeFile = file(props.getProperty("storeFile"))
+                storePassword = props.getProperty("password")
+                keyAlias = props.getProperty("keyAlias")
+                keyPassword = props.getProperty("password")
+            }
+        }
+    }
+
     buildTypes {
         // Version à installer pour s'en servir : optimisée par R8 (Compose est bien plus fluide hors mode débogage),
-        // signée pour l'instant avec la clé de débogage locale. Fichier : improvedtv-<version>-release.apk
+        // signée avec la clé définitive si elle est présente. Fichier : improvedtv-<version>-release.apk
         getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (releaseSigning != null) "release" else "debug")
         }
         // Version de débogage et des tests sur appareil : app distincte (app.improvedtv.debug), si bien que
         // ./gradlew :app-android:connectedDebugAndroidTest n'efface jamais l'app installée ni ses playlists.

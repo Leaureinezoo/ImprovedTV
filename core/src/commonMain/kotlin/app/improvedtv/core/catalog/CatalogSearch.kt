@@ -6,6 +6,11 @@ import app.improvedtv.core.text.TextNormalizer
 
 data class SearchHit(val kind: CatalogKind, val itemId: Long, val name: String, val categoryId: String?)
 
+/** Résultats regroupés par sorte (écran de recherche : chaînes, films, séries). */
+data class GroupedSearch(val channels: List<SearchHit>, val movies: List<SearchHit>, val series: List<SearchHit>) {
+    val isEmpty: Boolean get() = channels.isEmpty() && movies.isEmpty() && series.isEmpty()
+}
+
 /**
  * Recherche indexée (FTS4) sur les noms normalisés : sans accents, chaque mot en préfixe (« tf1 fh » → « tf1* fh* »).
  * Génération courante uniquement, et seulement dans les catégories montrées (langue gardée ou décision « montrer ») :
@@ -25,6 +30,13 @@ class CatalogSearch(private val db: ImprovedTVDatabase, private val settings: La
             .executeAsList()
             .map { SearchHit(CatalogKind.valueOf(it.kind), it.item_id, it.name, it.category_id) }
     }
+
+    /** Une recherche par sorte, chacune limitée à [perKind] : une sorte très fournie ne masque pas les autres. */
+    fun searchGrouped(playlistId: Long, query: String, perKind: Int = 30): GroupedSearch = GroupedSearch(
+        channels = search(playlistId, query, setOf(CatalogKind.LIVE), perKind),
+        movies = search(playlistId, query, setOf(CatalogKind.MOVIE), perKind),
+        series = search(playlistId, query, setOf(CatalogKind.SERIES), perKind),
+    )
 
     private companion object {
         const val MAX_TERMS = 8

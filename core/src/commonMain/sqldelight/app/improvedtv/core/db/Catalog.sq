@@ -165,8 +165,10 @@ INSERT INTO CatalogSearch(name_norm, item_rowid) VALUES (?, ?);
 
 -- Uniquement la génération courante, et uniquement les catégories montrées :
 -- décision « montrer », ou pas de décision et langue gardée (les catégories « à trier » sont exclues).
+-- Un seul résultat par élément (un film rangé dans deux catégories) : celui de la catégorie montrée la plus haute
+-- (MIN : SQLite prend les autres colonnes sur cette même ligne).
 search:
-SELECT i.kind, i.item_id, i.name, i.category_id
+SELECT i.kind, i.item_id, i.name, i.category_id, MIN(c.position) AS category_position
 FROM CatalogSearch s
 JOIN CatalogItem i ON i.id = s.item_rowid
 JOIN CatalogState st ON st.playlist_id = i.playlist_id AND st.kind = i.kind AND st.current_generation = i.generation
@@ -176,6 +178,7 @@ WHERE CatalogSearch MATCH :match
   AND i.playlist_id = :playlistId
   AND i.kind IN :kinds
   AND (d.visible = 1 OR (d.visible IS NULL AND c.language IN :keptLanguages))
+GROUP BY i.kind, i.item_id
 ORDER BY length(i.name), i.name
 LIMIT :limit;
 

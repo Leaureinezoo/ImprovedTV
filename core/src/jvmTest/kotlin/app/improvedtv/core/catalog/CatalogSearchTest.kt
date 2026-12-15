@@ -51,4 +51,29 @@ class CatalogSearchTest {
 
     /** Revue finale : un texte collé très long (des milliers de mots) ne doit pas dépasser les limites de FTS. */
     @Test fun hugeQueryDoesNotThrow() { search((1..5_000).joinToString(" ") { "mot$it" }) }
+
+    /** Phase 1c-2 : un film rangé dans deux catégories montrées n'apparaît qu'une fois. */
+    @Test fun sameItemInTwoShownCategoriesOnce() {
+        val r = 3L
+        fill(r, CatalogKind.MOVIE, listOf("fr-films" to "FR | Films", "fr-action" to "FR | Action"),
+            listOf(Triple(21L, "Intouchables", "fr-films"), Triple(21L, "Intouchables", "fr-action")))
+        val hits = catalogSearch.search(r, "intouch", setOf(CatalogKind.MOVIE))
+        assertEquals(listOf(21L), hits.map { it.itemId })
+        assertEquals("fr-films", hits.single().categoryId) // catégorie montrée la plus haute
+    }
+
+    @Test fun groupedByKindWithLimitPerKind() {
+        val r = 4L
+        val fr = listOf("fr" to "FR | Tout")
+        fill(r, CatalogKind.LIVE, fr, listOf(Triple(1L, "FR| Lupin TV", "fr")))
+        fill(r, CatalogKind.MOVIE, fr, (100L until 140L).map { Triple(it, "Lupin film $it", "fr") })
+        fill(r, CatalogKind.SERIES, fr, listOf(Triple(30L, "Lupin", "fr")))
+        val g = catalogSearch.searchGrouped(r, "lupin")
+        assertEquals(listOf(1L), g.channels.map { it.itemId })
+        assertEquals(30, g.movies.size)
+        assertEquals(listOf(30L), g.series.map { it.itemId })
+        assertTrue(g.movies.all { it.kind == CatalogKind.MOVIE })
+    }
+
+    @Test fun emptyQueryGivesEmptyGroups() = assertTrue(catalogSearch.searchGrouped(p, "  ").isEmpty)
 }

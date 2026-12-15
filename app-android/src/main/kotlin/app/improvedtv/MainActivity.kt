@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        container.parentalLock.onAppForeground()
         container.player.onAppForeground()
     }
 
@@ -71,6 +72,7 @@ class MainActivity : ComponentActivity() {
         // seule au prochain lancement. Simple passage en arrière-plan : elle reprendra au retour.
         if (isFinishing) container.player.stop()
         container.player.onAppBackground()
+        container.parentalLock.onAppBackground()
         window.attributes = window.attributes.apply { preferredDisplayModeId = 0 }
         super.onStop()
     }

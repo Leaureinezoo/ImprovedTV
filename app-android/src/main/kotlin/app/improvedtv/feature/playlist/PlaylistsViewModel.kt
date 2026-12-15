@@ -1,5 +1,7 @@
 package app.improvedtv.feature.playlist
 
+import app.improvedtv.security.PinCheck
+import app.improvedtv.core.playlist.ProtectionLevel
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -20,7 +22,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Une ligne de l'écran Playlists : nom et état (« Active · chargée il y a 2 h », « Chargement incomplet : films »…). */
-data class PlaylistRow(val id: Long, val name: String, val active: Boolean, val status: String, val incomplete: Boolean)
+data class PlaylistRow(
+    val id: Long,
+    val name: String,
+    val active: Boolean,
+    val status: String,
+    val incomplete: Boolean,
+    val protection: ProtectionLevel = ProtectionLevel.NONE,
+)
 
 /** Écran Playlists (révision du 15/12) : ouvrir, réessayer, modifier, supprimer (avec confirmation), en ajouter une. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -41,8 +50,27 @@ class PlaylistsViewModel(private val c: AppContainer) : ViewModel() {
         .mapLatest { list -> withContext(Dispatchers.IO) { list.map(::row) } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /** Contrôle parental : ouvrir depuis cet écran redemande toujours le code. */
     fun open(id: Long) {
+        if (playlists.value.firstOrNull { it.id == id }?.protection == ProtectionLevel.PARENTAL) c.parentalLock.lock(id)
         c.openPlaylist(id)
+    }
+
+    fun checkPin(id: Long, pin: String): PinCheck = c.protection.check(id, pin)
+
+    /** Protège (ou change le niveau, même code) puis relit les playlists. */
+    fun protect(id: Long, level: ProtectionLevel, pin: String) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { c.protection.protect(id, level, pin) }
+            c.reloadPlaylists()
+        }
+    }
+
+    fun unprotect(id: Long, pin: String) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { c.protection.unprotect(id, pin) }
+            c.reloadPlaylists()
+        }
     }
 
     /** « Réessayer » : chargement bloquant de ce qui manque. */
@@ -59,7 +87,8 @@ class PlaylistsViewModel(private val c: AppContainer) : ViewModel() {
             val missing = c.missingSteps(p.id)
             if (missing.size == SyncStep.entries.size) "Jamais chargée" else "Chargement incomplet : " + missing.joinToString(", ") { it.missingLabel() }
         }
-        return PlaylistRow(p.id, p.name, p.isActive, status, incomplete = !complete)
+        val shown = if (p.protection == ProtectionLevel.PARENTAL) "Contrôle parental · $status" else status
+        return PlaylistRow(p.id, p.name, p.isActive, shown, incomplete = !complete, protection = p.protection)
     }
 
     /** Ressaisie du mot de passe (perdu après une restauration, ou changé chez le fournisseur), puis rechargement si besoin. */

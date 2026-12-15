@@ -1,5 +1,13 @@
 package app.improvedtv.feature.playlist
 
+import app.improvedtv.security.PinSetupScreen
+import app.improvedtv.security.PinScreen
+import app.improvedtv.core.playlist.ProtectionLevel
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.RadioButton
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +60,10 @@ fun PlaylistsScreen(vm: PlaylistsViewModel, onAdd: () -> Unit, onBack: (() -> Un
     val pending by vm.pendingDelete.collectAsStateWithLifecycle()
     val deleting by vm.deleting.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<SavedPlaylist?>(null) }
+    // Playlist protégée : le code est demandé avant de la modifier (révision du 15/12) ; il est gardé pour la modification.
+    var gate by remember { mutableStateOf<SavedPlaylist?>(null) }
+    var currentPin by remember { mutableStateOf<String?>(null) }
+    var settingUp by remember { mutableStateOf<Pair<SavedPlaylist, ProtectionLevel>?>(null) }
     TitledScreen("Playlists", onBack) {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (rows.isEmpty()) {
@@ -73,14 +85,27 @@ fun PlaylistsScreen(vm: PlaylistsViewModel, onAdd: () -> Unit, onBack: (() -> Un
                         androidx.compose.foundation.layout.Spacer(Modifier.size(24.dp))
                     }
                     Column(Modifier.weight(1f)) {
-                        Text(row.name, style = MaterialTheme.typography.titleMedium)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(row.name, style = MaterialTheme.typography.titleMedium)
+                            if (row.protection != ProtectionLevel.NONE) {
+                                Icon(AppIcons.Lock, contentDescription = "Protégée", tint = NuitBleutee.TextSecondary, modifier = Modifier.size(16.dp))
+                            }
+                        }
                         Text(
                             if (row.id in deleting) "Suppression… (après le rechargement en cours)" else row.status,
                             color = if (row.incomplete) MaterialTheme.colorScheme.error else NuitBleutee.TextSecondary,
                         )
                     }
                     if (row.incomplete) TextButton(onClick = { vm.retry(row.id) }) { Text("Réessayer") }
-                    IconButton(onClick = { editing = playlists.firstOrNull { it.id == row.id } }) {
+                    IconButton(onClick = {
+                        val target = playlists.firstOrNull { it.id == row.id }
+                        if (target?.protection == ProtectionLevel.NONE) {
+                            currentPin = null
+                            editing = target
+                        } else {
+                            gate = target
+                        }
+                    }) {
                         Icon(AppIcons.Edit, contentDescription = "Modifier ${row.name}")
                     }
                     IconButton(onClick = { vm.requestDelete(row.id) }) { Icon(AppIcons.Delete, contentDescription = "Supprimer ${row.name}") }
@@ -102,29 +127,92 @@ fun PlaylistsScreen(vm: PlaylistsViewModel, onAdd: () -> Unit, onBack: (() -> Un
             dismissButton = { TextButton(onClick = vm::cancelDelete) { Text("Annuler") } },
         )
     }
+    gate?.let { p ->
+        Dialog(onDismissRequest = { gate = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            PinScreen(
+                title = p.name,
+                subtitle = "Entre le code pour modifier cette playlist",
+                onSubmit = { pin -> vm.checkPin(p.id, pin) },
+                onSuccess = { pin ->
+                    currentPin = pin
+                    gate = null
+                    editing = p
+                },
+                onCancel = { gate = null },
+            )
+        }
+    }
+    settingUp?.let { (p, level) ->
+        Dialog(onDismissRequest = { settingUp = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            PinSetupScreen(
+                title = p.name,
+                onDone = { pin ->
+                    vm.protect(p.id, level, pin)
+                    settingUp = null
+                },
+                onCancel = { settingUp = null },
+            )
+        }
+    }
     editing?.let { p ->
         var password by remember(p.id) { mutableStateOf("") }
+        var level by remember(p.id) { mutableStateOf(p.protection) }
         AlertDialog(
             onDismissRequest = { editing = null },
-            title = { Text("Mot de passe de « ${p.name} »") },
+            title = { Text("Modifier « ${p.name} »") },
             text = {
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("Nouveau mot de passe") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    modifier = Modifier.semantics { contentType = ContentType.Password },
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text("Mot de passe (laisser vide pour le garder)") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.semantics { contentType = ContentType.Password },
+                    )
+                    Text("Protection par un code", style = MaterialTheme.typography.titleSmall)
+                    PROTECTION_CHOICES.forEach { (choice, label, hint) ->
+                        Row(
+                            Modifier.fillMaxWidth().selectable(selected = level == choice, onClick = { level = choice }, role = Role.RadioButton),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            RadioButton(selected = level == choice, onClick = null)
+                            Column {
+                                Text(label)
+                                Text(hint, color = NuitBleutee.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    vm.updatePassword(p.id, password)
+                    if (password.isNotEmpty()) vm.updatePassword(p.id, password)
+                    val pin = currentPin
+                    when {
+                        level == p.protection -> Unit
+                        level == ProtectionLevel.NONE && pin != null -> vm.unprotect(p.id, pin)
+                        p.protection == ProtectionLevel.NONE -> settingUp = p to level // nouveau code, saisi deux fois
+                        pin != null -> vm.protect(p.id, level, pin) // autre niveau, même code
+                    }
                     editing = null
-                }, enabled = password.isNotEmpty()) { Text("Enregistrer") }
+                    currentPin = null
+                }) { Text("Enregistrer") }
             },
-            dismissButton = { TextButton(onClick = { editing = null }) { Text("Annuler") } },
+            dismissButton = {
+                TextButton(onClick = {
+                    editing = null
+                    currentPin = null
+                }) { Text("Annuler") }
+            },
         )
     }
 }
+
+private val PROTECTION_CHOICES = listOf(
+    Triple(ProtectionLevel.NONE, "Aucune", "Tout le monde peut l'ouvrir et la modifier"),
+    Triple(ProtectionLevel.PROTECTED, "Protégée", "Code demandé pour la modifier ; seul son nom est visible"),
+    Triple(ProtectionLevel.PARENTAL, "Contrôle parental", "Code demandé à chaque accès"),
+)

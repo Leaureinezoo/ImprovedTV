@@ -1,5 +1,7 @@
 package app.improvedtv
 
+import app.improvedtv.security.PlaylistProtection
+import app.improvedtv.security.ParentalLock
 import app.improvedtv.core.catalog.CatalogKind
 import app.improvedtv.core.sync.SyncState
 import app.improvedtv.core.sync.SyncStep
@@ -83,6 +85,12 @@ class AppContainer(
     val filter = CategoryFilter(catalogStore, languages)
     val userData = UserDataStore(db, nowEpochSeconds)
     val playlists = PlaylistService(playlistRepo, secrets, catalogStore, userData, epgStore)
+
+    /** Protection des playlists par un code (révision du 15/12). */
+    val protection = PlaylistProtection(playlistRepo, secrets, nowEpochSeconds)
+
+    /** Contrôle parental : playlists déverrouillées pendant cette session. */
+    val parentalLock = ParentalLock { System.currentTimeMillis() }
     val sync = SyncCoordinator(
         playlists,
         CatalogSync(catalogStore, languages, nowEpochSeconds),
@@ -177,6 +185,11 @@ class AppContainer(
 
     fun closePlaylists() {
         _showPlaylists.value = false
+    }
+
+    /** Écran Playlists demandé (code annulé, par exemple). */
+    fun openPlaylistsScreen() {
+        _showPlaylists.value = true
     }
 
     /**

@@ -1,5 +1,9 @@
 package app.improvedtv.ui
 
+import app.improvedtv.security.PinScreen
+import app.improvedtv.core.playlist.ProtectionLevel
+import androidx.compose.runtime.DisposableEffect
+import android.view.WindowManager
 import app.improvedtv.player.LocalSubtitlePrefs
 import androidx.compose.runtime.CompositionLocalProvider
 import app.improvedtv.feature.settings.AppearanceScreen
@@ -103,6 +107,11 @@ fun Root(container: AppContainer, television: Boolean) {
             var addingFromPlaylists by remember { mutableStateOf(false) }
             val loaded = playlists ?: return@Box // lecture en cours : fond seul, sans clignotement
             val current = load
+            // Contrôle parental (révision du 15/12) : code à chaque accès ; écran sécurisé (pas d'aperçu dans les apps récentes).
+            val active = loaded.firstOrNull { it.isActive }
+            val unlocked by container.parentalLock.unlockedPlaylists.collectAsStateWithLifecycle()
+            val parental = active?.protection == ProtectionLevel.PARENTAL
+            SecureWindow(parental)
             if (current != null) {
                 Box(Modifier.safeDrawingPadding()) {
                     ReloadScreen(current, onRetry = { container.retryManualLoad() }, onPlaylists = container::leaveManualLoadToPlaylists)
@@ -127,6 +136,16 @@ fun Root(container: AppContainer, television: Boolean) {
                         viewModel(key = "playlists-hub") { PlaylistsViewModel(container) },
                         onAdd = { addingFromPlaylists = true },
                         onBack = if (hasOpenPlaylist) container::closePlaylists else null,
+                    )
+                }
+            } else if (parental && active != null && active.id !in unlocked) {
+                Box(Modifier.safeDrawingPadding()) {
+                    PinScreen(
+                        title = active.name,
+                        subtitle = "Entre le code de cette playlist",
+                        onSubmit = { pin -> container.protection.check(active.id, pin) },
+                        onSuccess = { container.parentalLock.unlock(active.id) },
+                        onCancel = container::openPlaylistsScreen,
                     )
                 }
             } else if (television) {
@@ -561,5 +580,16 @@ private fun VodPlayerRoute(
                 leave()
             },
         )
+    }
+}
+
+/** Écran « sécurisé » pendant qu'une playlist sous contrôle parental est ouverte : ni capture, ni aperçu dans les récentes. */
+@Composable
+private fun SecureWindow(secure: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(secure) {
+        val window = (view.context as? Activity)?.window
+        if (secure) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose { if (secure) window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
     }
 }

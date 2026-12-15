@@ -1,5 +1,9 @@
 package app.improvedtv.feature.playlist
 
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.activity.compose.BackHandler
 import app.improvedtv.security.PinSetupScreen
 import app.improvedtv.security.PinScreen
@@ -166,22 +170,44 @@ fun PlaylistsScreen(vm: PlaylistsViewModel, onAdd: () -> Unit, onBack: (() -> Un
         }
     }
     editing?.let { p ->
+        var name by remember(p.id) { mutableStateOf(p.name) }
+        var address by remember(p.id) { mutableStateOf(p.server.baseUrl) }
+        var username by remember(p.id) { mutableStateOf(p.username) }
         var password by remember(p.id) { mutableStateOf("") }
         var level by remember(p.id) { mutableStateOf(p.protection) }
+        var error by remember(p.id) { mutableStateOf<String?>(null) }
+        var saving by remember(p.id) { mutableStateOf(false) }
+        val scope = rememberCoroutineScope()
         AlertDialog(
-            onDismissRequest = { editing = null },
+            onDismissRequest = { if (!saving) editing = null },
             title = { Text("Modifier « ${p.name} »") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(value = name, onValueChange = { name = it; error = null }, label = { Text("Nom") }, singleLine = true)
+                    OutlinedTextField(
+                        value = address,
+                        onValueChange = { address = it; error = null },
+                        label = { Text("Adresse du serveur") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    )
+                    OutlinedTextField(
+                        value = username,
+                        onValueChange = { username = it; error = null },
+                        label = { Text("Identifiant") },
+                        singleLine = true,
+                        modifier = Modifier.semantics { contentType = ContentType.Username },
+                    )
                     OutlinedTextField(
                         value = password,
-                        onValueChange = { password = it },
+                        onValueChange = { password = it; error = null },
                         label = { Text("Mot de passe (laisser vide pour le garder)") },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         modifier = Modifier.semantics { contentType = ContentType.Password },
                     )
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     Text("Protection par un code", style = MaterialTheme.typography.titleSmall)
                     PROTECTION_CHOICES.forEach { (choice, label, hint) ->
                         Row(
@@ -199,18 +225,27 @@ fun PlaylistsScreen(vm: PlaylistsViewModel, onAdd: () -> Unit, onBack: (() -> Un
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    if (password.isNotEmpty()) vm.updatePassword(p.id, password)
-                    val pin = currentPin
-                    when {
-                        level == p.protection -> Unit
-                        level == ProtectionLevel.NONE && pin != null -> vm.unprotect(p.id, pin)
-                        p.protection == ProtectionLevel.NONE -> settingUp = p to level // nouveau code, saisi deux fois
-                        pin != null -> vm.protect(p.id, level, pin) // autre niveau, même code
+                TextButton(enabled = !saving, onClick = {
+                    saving = true
+                    scope.launch {
+                        // Nom, adresse, identifiant, mot de passe : compte vérifié s'il change (révision du 15/12, Pixel).
+                        when (val result = vm.save(p.id, PlaylistEdit(name, address, username, password))) {
+                            is EditResult.Rejected -> error = result.message
+                            EditResult.Saved -> {
+                                val pin = currentPin
+                                when {
+                                    level == p.protection -> Unit
+                                    level == ProtectionLevel.NONE && pin != null -> vm.unprotect(p.id, pin)
+                                    p.protection == ProtectionLevel.NONE -> settingUp = p.copy(name = name.trim()) to level // nouveau code, saisi deux fois
+                                    pin != null -> vm.protect(p.id, level, pin) // autre niveau, même code
+                                }
+                                editing = null
+                                currentPin = null
+                            }
+                        }
+                        saving = false
                     }
-                    editing = null
-                    currentPin = null
-                }) { Text("Enregistrer") }
+                }) { Text(if (saving) "Vérification…" else "Enregistrer") }
             },
             dismissButton = {
                 TextButton(onClick = {

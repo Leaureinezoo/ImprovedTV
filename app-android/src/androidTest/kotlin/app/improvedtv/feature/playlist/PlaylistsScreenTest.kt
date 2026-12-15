@@ -1,5 +1,6 @@
 package app.improvedtv.feature.playlist
 
+import androidx.compose.ui.test.performTextReplacement
 import app.improvedtv.TvInputMode
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.input.key.Key
@@ -92,6 +93,22 @@ class PlaylistsScreenTest {
         compose.onNode(hasText("P") and hasClickAction()).requestFocus()
         compose.onAllNodes(isRoot())[0].performKeyInput { pressKey(Key.DirectionRight) }
         compose.onNodeWithContentDescription("Modifier P").assertIsFocused()
+    }
+
+    /** Révision du 15/12 (Pixel) : nom, adresse, identifiant et mot de passe modifiables. */
+    @Test
+    fun editDialogRenamesThePlaylist() {
+        runBlocking { app.load() }
+        compose.setContent { Root(app.container, television = false) }
+        compose.waitUntil(10_000) { has("TF1") }
+        compose.runOnUiThread { app.container.openPlaylistsScreen() }
+        compose.waitUntil(5_000) { has("Ajouter une playlist") }
+        compose.onNodeWithContentDescription("Modifier P").performClick()
+        compose.waitUntil(5_000) { has("Adresse du serveur") }
+        assertTrue(has("http://d.tld") && has("moi"))
+        compose.onNode(hasText("Nom") and hasSetTextAction()).performTextReplacement("Salon")
+        compose.onNodeWithText("Enregistrer").performClick()
+        compose.waitUntil(5_000) { has("Salon") && !has("Adresse du serveur") }
     }
 
     @Test

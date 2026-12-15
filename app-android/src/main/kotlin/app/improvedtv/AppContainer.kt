@@ -211,7 +211,8 @@ class AppContainer(
     }
 
     private val _manualLoad = MutableStateFlow<ManualLoad?>(null)
-    private var manualJob: Job? = null
+    /** Vrai pendant un chargement manuel ; repasse à faux juste avant que son résultat (fin ou échec) s'affiche. */
+    private val manualRunning = java.util.concurrent.atomic.AtomicBoolean(false)
 
     /** Non nul : un chargement lancé à la main couvre l'app jusqu'au bout (révision du 15/12). */
     val manualLoad: StateFlow<ManualLoad?> = _manualLoad.asStateFlow()
@@ -235,7 +236,7 @@ class AppContainer(
      * affiché en cas d'échec. Null si un chargement manuel est déjà en cours.
      */
     fun startManualLoad(playlistId: Long, steps: Set<SyncStep> = SyncStep.entries.toSet(), activate: Boolean = false): Job? {
-        if (manualJob?.isActive == true) return null
+        if (!manualRunning.compareAndSet(false, true)) return null
         val previous = _manualLoad.value?.takeIf { it.playlistId == playlistId }
         val title = playlistsState.value?.firstOrNull { it.id == playlistId }?.name
             ?: previous?.title
@@ -249,6 +250,9 @@ class AppContainer(
             val observer = launch { sync.state.collect { state -> mergeProgress(steps, state) } }
             try {
                 sync.refresh(playlistId, steps)
+            } catch (e: Throwable) {
+                manualRunning.set(false)
+                throw e
             } finally {
                 observer.cancel()
             }
@@ -258,13 +262,14 @@ class AppContainer(
             if (failed.isEmpty() && load?.activate == true) withContext(Dispatchers.IO) { playlistRepo.setActive(playlistId) }
             reloadPlaylists()
             // Publié en dernier : « Réessayer » est possible dès que l'échec s'affiche.
+            manualRunning.set(false)
             if (failed.isEmpty()) {
                 if (load?.activate == true) closePlaylists()
                 _manualLoad.value = null
             } else {
                 _manualLoad.update { it?.copy(failure = failed.mapNotNull { f -> f.reason }.distinct().joinToString(" ; ")) }
             }
-        }.also { manualJob = it }
+        }
     }
 
     /** Les états d'un rechargement automatique en cours (autres étapes) ne se mêlent pas à ceux du chargement manuel. */

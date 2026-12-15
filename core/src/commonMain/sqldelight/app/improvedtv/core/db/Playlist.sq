@@ -39,3 +39,6 @@ DELETE FROM Playlist WHERE id = ?;
 
 setProtection:
 UPDATE Playlist SET protection = ? WHERE id = ?;
+
+updateDetails:
+UPDATE Playlist SET name = ?, server_url = ?, username = ? WHERE id = ?;

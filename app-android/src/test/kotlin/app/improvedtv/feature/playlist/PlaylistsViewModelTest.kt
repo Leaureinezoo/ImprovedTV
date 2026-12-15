@@ -2,6 +2,8 @@ package app.improvedtv.feature.playlist
 
 import app.improvedtv.MainDispatcherRule
 import app.improvedtv.TestApp
+import app.improvedtv.AUTH_ZERO
+import app.improvedtv.core.sync.SyncStep
 import app.improvedtv.core.xtream.XtreamServer
 import androidx.lifecycle.viewModelScope
 import app.improvedtv.core.sync.SyncState
@@ -87,6 +89,52 @@ class PlaylistsViewModelTest {
         vm.viewModelScope.cancel() // l'utilisateur quitte l'écran
         withContext(Dispatchers.IO) { repeat(1_000) { if (c.playlistRepo.all().none { it.id == b }) return@withContext; Thread.sleep(10) } }
         assertEquals(listOf(a), c.playlistRepo.all().map { it.id })
+    }
+
+    // --- Révision du 15/12 (Pixel) : modifier nom, adresse, identifiant, mot de passe.
+
+    private fun edit(name: String = "A", address: String = "http://a.tld", username: String = "moi", password: String = "") =
+        PlaylistEdit(name, address, username, password)
+
+    @Test
+    fun renameKeepsTheCatalogueAndAsksNothing() = runTest {
+        c.sync.refreshAll(a)
+        app.requests.clear()
+        val result = PlaylistsViewModel(c).save(a, edit(name = "Salon"))
+        assertEquals(EditResult.Saved, result)
+        assertEquals("Salon", c.playlistRepo.all().first { it.id == a }.name)
+        assertEquals(emptyList(), app.requests.toList()) // ni vérification du compte ni rechargement
+        assertNull(c.manualLoad.value)
+    }
+
+    @Test
+    fun changingTheAccountChecksItThenReloadsEverything() = runTest {
+        c.sync.refreshAll(a)
+        val seen = loadsSeen()
+        val result = PlaylistsViewModel(c).save(a, edit(address = "http://autre.tld", username = "toi", password = "neuf"))
+        assertEquals(EditResult.Saved, result)
+        val creds = c.playlists.credentials(a)!!
+        assertEquals(XtreamServer("http://autre.tld"), creds.server)
+        assertEquals("toi", creds.username)
+        assertEquals("neuf", creds.password)
+        waitIdle()
+        kotlin.test.assertTrue(seen.any { it?.playlistId == a && it.progress.keys == SyncStep.entries.toSet() }, "pas de rechargement complet : $seen")
+    }
+
+    @Test
+    fun refusedAccountChangesNothing() = runTest {
+        app.bodies = app.bodies + ("auth" to AUTH_ZERO)
+        val result = PlaylistsViewModel(c).save(a, edit(username = "toi"))
+        assertEquals(EditResult.Rejected("Identifiant ou mot de passe refusé."), result)
+        assertEquals("moi", c.playlistRepo.all().first { it.id == a }.username)
+    }
+
+    @Test
+    fun blankNameOrBadAddressIsRejected() = runTest {
+        val vm = PlaylistsViewModel(c)
+        assertEquals(EditResult.Rejected("Donne un nom à la playlist."), vm.save(a, edit(name = "  ")))
+        kotlin.test.assertTrue(vm.save(a, edit(address = "")) is EditResult.Rejected)
+        assertEquals("A", c.playlistRepo.all().first { it.id == a }.name)
     }
 
     // --- Révision du 15/12 : écran Playlists central.

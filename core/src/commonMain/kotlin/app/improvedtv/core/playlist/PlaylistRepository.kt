@@ -52,6 +52,9 @@ class PlaylistRepository(
 
     fun setProtection(id: Long, level: ProtectionLevel) = queries.setProtection(level.name, id)
 
+    /** Nom, adresse et identifiant (le mot de passe est dans le trousseau, voir PlaylistService). */
+    fun update(id: Long, name: String, server: XtreamServer, username: String) = queries.updateDetails(name, server.baseUrl, username, id)
+
     /** Supprimer la playlist active ne rend aucune autre active : c'est à l'utilisateur de choisir. */
     fun delete(id: Long) = queries.deleteById(id)
 

@@ -78,7 +78,7 @@ class AddPlaylistViewModel(private val c: AppContainer) : ViewModel() {
 
     private suspend fun addAndLoad(state: PlaylistFormState, credentials: XtreamCredentials): AddStatus {
         val auth = withContext(Dispatchers.IO) { c.clientFor(credentials).authenticate() }
-        if (auth !is AuthResult.Success) return AddStatus.Rejected(describe(auth))
+        if (auth !is AuthResult.Success) return AddStatus.Rejected(describeAuth(auth))
 
         val id = withContext(Dispatchers.IO) {
             c.playlists.add(PlaylistForm.displayName(state, credentials.server), credentials.server, credentials.username, credentials.password)
@@ -88,17 +88,18 @@ class AddPlaylistViewModel(private val c: AppContainer) : ViewModel() {
         c.reloadPlaylists()
         return AddStatus.Ready
     }
+}
 
-    private fun describe(result: AuthResult): String = when (result) {
-        is AuthResult.Success -> ""
-        AuthResult.InvalidCredentials -> "Identifiant ou mot de passe refusé."
-        is AuthResult.AccountUnavailable -> "Compte indisponible : " + when (result.status) {
-            AccountStatus.EXPIRED -> "abonnement expiré."
-            AccountStatus.BANNED -> "compte suspendu."
-            AccountStatus.DISABLED -> "compte désactivé."
-            else -> "statut inconnu."
-        }
-        is AuthResult.Unreachable -> "Serveur injoignable : ${result.reason}"
-        is AuthResult.UnexpectedResponse -> "Réponse inattendue du serveur : ${result.reason}"
+/** Message pour un compte refusé ou injoignable (ajout et modification d'une playlist). */
+internal fun describeAuth(result: AuthResult): String = when (result) {
+    is AuthResult.Success -> ""
+    AuthResult.InvalidCredentials -> "Identifiant ou mot de passe refusé."
+    is AuthResult.AccountUnavailable -> "Compte indisponible : " + when (result.status) {
+        AccountStatus.EXPIRED -> "abonnement expiré."
+        AccountStatus.BANNED -> "compte suspendu."
+        AccountStatus.DISABLED -> "compte désactivé."
+        else -> "statut inconnu."
     }
+    is AuthResult.Unreachable -> "Serveur injoignable : ${result.reason}"
+    is AuthResult.UnexpectedResponse -> "Réponse inattendue du serveur : ${result.reason}"
 }

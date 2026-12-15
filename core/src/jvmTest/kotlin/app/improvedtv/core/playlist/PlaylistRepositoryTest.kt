@@ -60,4 +60,16 @@ class PlaylistRepositoryTest {
         )
         assertEquals("u2", repo.all()[1].username)
     }
+
+    /** Révision du 15/12 (Pixel) : nom, adresse et identifiant modifiables. */
+    @Test
+    fun updateChangesNameServerAndUsername() {
+        val id = repo.add("P", XtreamServer("http://a.tld"), "moi")
+        repo.update(id, "Salon", XtreamServer("http://b.tld"), "toi")
+        val saved = repo.all().single()
+        kotlin.test.assertEquals("Salon", saved.name)
+        kotlin.test.assertEquals(XtreamServer("http://b.tld"), saved.server)
+        kotlin.test.assertEquals("toi", saved.username)
+        kotlin.test.assertTrue(saved.isActive)
+    }
 }

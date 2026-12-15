@@ -63,6 +63,7 @@ internal class DeviceTestApp(dbName: String, extraHiddenCategories: Int = 0) {
     val engine = RecordingEngine()
     @Volatile var delayMs = 0L
     private val extraCategories = (1..extraHiddenCategories).joinToString("") { """,{"category_id":"x$it","category_name":"DE | Kanal $it"}""" }
+    @Volatile var overrides: Map<String, String> = emptyMap()
     private val bodies = mapOf(
         "auth" to """{"user_info":{"auth":1,"status":"Active"}}""",
         "get_live_categories" to """[{"category_id":"1","category_name":"FR | Généraliste"},{"category_id":"3","category_name":"Événements"}$extraCategories]""",
@@ -93,7 +94,7 @@ internal class DeviceTestApp(dbName: String, extraHiddenCategories: Int = 0) {
             XtreamClient(creds, HttpClient(MockEngine { request ->
                 if (delayMs > 0) kotlinx.coroutines.delay(delayMs)
                 val key = if (request.url.encodedPath.endsWith("/xmltv.php")) "xmltv" else request.url.parameters["action"] ?: "auth"
-                respond((bodies[key] ?: "[]").encodeToByteArray(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+                respond((overrides[key] ?: bodies[key] ?: "[]").encodeToByteArray(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
             }))
         },
         nowEpochSeconds = { DEVICE_NOW },

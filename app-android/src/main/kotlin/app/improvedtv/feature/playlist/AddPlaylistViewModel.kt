@@ -3,17 +3,13 @@ package app.improvedtv.feature.playlist
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.improvedtv.AppContainer
-import app.improvedtv.core.catalog.CatalogKind
 import app.improvedtv.core.playlist.PlaylistForm
 import app.improvedtv.core.playlist.PlaylistFormState
-import app.improvedtv.core.sync.SyncState
-import app.improvedtv.core.sync.SyncStep
 import app.improvedtv.core.xtream.AccountStatus
 import app.improvedtv.core.xtream.AuthResult
 import app.improvedtv.core.xtream.XtreamAddressParser
 import app.improvedtv.core.xtream.XtreamCredentials
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,15 +23,14 @@ sealed interface AddStatus {
     data object Checking : AddStatus
     data class Rejected(val message: String) : AddStatus
 
-    /** Premier chargement : l'écran de progression ne bloque que jusqu'à la fin du direct (spec 1c). */
-    data class Loading(val step: SyncStep) : AddStatus
+    /** Playlist enregistrée et active ; son chargement (bloquant) est mené par l'app, pas par cet écran. */
     data object Ready : AddStatus
 }
 
 /**
  * Ajout d'une playlist : vérification du compte, enregistrement (mot de passe dans le trousseau), premier chargement.
- * L'app s'ouvre dès que le direct est chargé ; guide, films et séries continuent en arrière-plan. Si le direct ne peut
- * pas être chargé, la playlist n'est pas gardée et la raison est affichée.
+ * Révision du 15/12 : le chargement des quatre étapes est un chargement manuel bloquant (écran de chargement) ; en
+ * échec, la playlist est gardée et l'écran propose « Réessayer » ou « Playlists ».
  */
 class AddPlaylistViewModel(private val c: AppContainer) : ViewModel() {
     private val _form = MutableStateFlow(PlaylistFormState())
@@ -55,7 +50,7 @@ class AddPlaylistViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     fun submit() {
-        if (_status.value is AddStatus.Checking || _status.value is AddStatus.Loading) return
+        if (_status.value is AddStatus.Checking) return
         val state = _form.value
         PlaylistForm.problem(state)?.let {
             _status.value = AddStatus.Rejected(it)
@@ -82,31 +77,11 @@ class AddPlaylistViewModel(private val c: AppContainer) : ViewModel() {
         val id = withContext(Dispatchers.IO) {
             c.playlists.add(PlaylistForm.displayName(state, credentials.server), credentials.server, credentials.username, credentials.password)
         }
-        _status.value = AddStatus.Loading(SyncStep.LIVE)
-        val outcome = CompletableDeferred<AddStatus>()
-        // Toute la suite appartient à l'app, pas à l'écran : quitter l'écran ne laisse ni playlist à moitié ajoutée,
-        // ni chargement abandonné. Le direct d'abord ; guide, films et séries seulement s'il a réussi.
-        c.appScope.launch {
-            c.sync.refresh(id, setOf(SyncStep.LIVE))
-            if (c.catalogStore.state(id, CatalogKind.LIVE) == null) {
-                val reason = (c.sync.state.value as? SyncState.Failed)?.reason ?: "chargement interrompu"
-                c.sync.deletePlaylist(id)
-                outcome.complete(AddStatus.Rejected("Impossible de charger les chaînes : $reason"))
-                return@launch
-            }
-            c.playlistRepo.setActive(id)
-            c.reloadPlaylists()
-            outcome.complete(AddStatus.Ready)
-            c.sync.refresh(id, setOf(SyncStep.GUIDE, SyncStep.MOVIES, SyncStep.SERIES))
-        }
-        val progress = viewModelScope.launch {
-            c.sync.state.collect { s -> if (s is SyncState.Running && s.step == SyncStep.LIVE) _status.value = AddStatus.Loading(s.step) }
-        }
-        return try {
-            outcome.await()
-        } finally {
-            progress.cancel()
-        }
+        // L'écran de chargement couvre l'app avant que la playlist devienne active : jamais d'accueil à moitié vide.
+        c.startManualLoad(id)
+        withContext(Dispatchers.IO) { c.playlistRepo.setActive(id) }
+        c.reloadPlaylists()
+        return AddStatus.Ready
     }
 
     private fun describe(result: AuthResult): String = when (result) {

@@ -47,10 +47,9 @@ class SettingsScreensTest {
         compose.waitUntil(10_000) { compose.onAllNodes(hasText("TF1")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Réglages").performClick()
         compose.onNodeWithText("Recharger maintenant").performClick()
-        compose.waitUntil(3_000) { compose.onAllNodes(hasText("Continuer en arrière-plan")).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Rechargement de la playlist").assertIsDisplayed()
+        compose.waitUntil(3_000) { compose.onAllNodes(hasText("Chargement de", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Recharger maintenant").assertDoesNotExist() // rien d'autre n'est cliquable
-        compose.waitUntil(30_000) { compose.onAllNodes(hasText("Continuer en arrière-plan")).fetchSemanticsNodes().isEmpty() }
+        compose.waitUntil(30_000) { compose.onAllNodes(hasText("Chargement de", substring = true)).fetchSemanticsNodes().isEmpty() }
     }
 
     /** Retour du Pixel (15/12, 2e séance) : voir la version de l'app dans les réglages. */

@@ -23,9 +23,9 @@ class ReloadNowTest {
         app.requests.clear()
         app.delayMs = 50
         val job = assertNotNull(app.container.reloadNow())
-        assertTrue(app.container.manualReload.value)
+        assertNotNull(app.container.manualLoad.value)
         job.join()
-        assertFalse(app.container.manualReload.value)
+        assertNull(app.container.manualLoad.value)
         assertTrue("get_series" in app.requests) // tout a été rechargé, séries comprises
     }
 
@@ -36,18 +36,6 @@ class ReloadNowTest {
         val first = assertNotNull(app.container.reloadNow())
         assertNull(app.container.reloadNow())
         first.join()
-        assertEquals(false, app.container.manualReload.value)
-    }
-
-    @Test
-    fun continueInBackgroundHidesTheScreenButKeepsReloading() = runTest {
-        app.loadedPlaylist()
-        app.requests.clear()
-        app.delayMs = 50
-        val job = assertNotNull(app.container.reloadNow())
-        app.container.continueReloadInBackground()
-        assertFalse(app.container.manualReload.value)
-        job.join()
-        assertTrue("get_series" in app.requests)
+        assertEquals(null, app.container.manualLoad.value)
     }
 }

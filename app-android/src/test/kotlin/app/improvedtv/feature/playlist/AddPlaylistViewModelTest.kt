@@ -1,5 +1,11 @@
 package app.improvedtv.feature.playlist
 
+import app.improvedtv.core.sync.SyncStep
+import app.improvedtv.GUIDE
+import kotlin.test.assertNull
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import app.improvedtv.ManualLoad
 import app.improvedtv.AUTH_ZERO
 import app.improvedtv.LIVE_CATALOG
 import app.improvedtv.MainDispatcherRule
@@ -45,50 +51,35 @@ class AddPlaylistViewModelTest {
         assertTrue(app.requests.isEmpty())
     }
 
+    /** Révision du 15/12 : l'ajout lance un chargement manuel bloquant des quatre étapes ; l'app attend la fin. */
     @Test
-    fun successSavesPlaylistAndBecomesReadyWhenLiveLoaded() = runTest {
-        val app = TestApp()
+    fun successSavesPlaylistAndRunsABlockingLoadOfEveryStep() = runTest {
+        val app = TestApp(LIVE_CATALOG + ("xmltv" to GUIDE))
+        val loads = java.util.Collections.synchronizedList(mutableListOf<ManualLoad?>())
+        backgroundScope.launch(Dispatchers.Unconfined) { app.container.manualLoad.toList(loads) }
         val vm = AddPlaylistViewModel(app.container).apply { fill() }
         vm.submit()
         assertEquals(AddStatus.Ready, vm.outcome())
         val saved = app.container.playlistRepo.all().single()
         assertTrue(saved.isActive)
         assertEquals("d.tld", saved.name)
-        assertNotNull(app.container.catalogStore.state(saved.id, CatalogKind.LIVE))
-        assertEquals(listOf(saved), app.container.playlistsState.value)
+        withContext(Dispatchers.IO) { repeat(500) { if (app.container.manualLoad.value == null && loads.isNotEmpty()) return@withContext; Thread.sleep(10) } }
+        assertTrue(loads.any { it?.playlistId == saved.id }, "aucun chargement bloquant : $loads")
+        assertEquals(SyncStep.entries.toSet(), loads.first { it != null }!!.progress.keys)
+        assertTrue("xmltv" in app.requests && "get_vod_streams" in app.requests && "get_series" in app.requests, "${app.requests}")
+        assertNull(app.container.manualLoad.value)
     }
 
+    /** Révision du 15/12 : un échec ne supprime plus la playlist ; l'écran de chargement propose Réessayer ou Playlists. */
     @Test
-    fun liveFailureRemovesPlaylistAndShowsReason() = runTest {
+    fun liveFailureKeepsPlaylistAndTheLoadScreen() = runTest {
         val app = TestApp(LIVE_CATALOG + ("get_live_streams" to "<html/>"))
         val vm = AddPlaylistViewModel(app.container).apply { fill() }
         vm.submit()
-        val rejected = vm.outcome()
-        assertTrue(rejected is AddStatus.Rejected && "secret" !in rejected.message, "$rejected")
-        assertTrue(app.container.playlistRepo.all().isEmpty())
-    }
-
-    /** Revue finale I5 : un direct qui échoue est annoncé tout de suite, sans charger guide, films et séries pour rien. */
-    @Test
-    fun liveFailureStopsBeforeTheRest() = runTest {
-        val app = TestApp(LIVE_CATALOG + ("get_live_streams" to "<html/>"))
-        val vm = AddPlaylistViewModel(app.container).apply { fill() }
-        vm.submit()
-        assertTrue(vm.outcome() is AddStatus.Rejected)
-        assertTrue("get_vod_streams" !in app.requests && "get_series" !in app.requests, "${app.requests}")
-    }
-
-    /** Revue finale I5 : quitter l'écran pendant le chargement ne laisse pas de playlist à moitié ajoutée. */
-    @Test
-    fun leavingDuringLoadLeavesNoOrphan() = runTest {
-        val app = TestApp(LIVE_CATALOG + ("get_live_streams" to "<html/>")).apply { delayMs = 150 }
-        val vm = AddPlaylistViewModel(app.container).apply { fill() }
-        vm.submit()
-        vm.status.first { it is AddStatus.Loading }
-        vm.viewModelScope.cancel() // l'utilisateur quitte l'écran
-        withContext(Dispatchers.IO) {
-            repeat(500) { if (app.container.playlistRepo.all().isEmpty() && app.container.sync.state.value !is SyncState.Running) return@withContext; Thread.sleep(10) }
-        }
-        assertTrue(app.container.playlistRepo.all().isEmpty())
+        assertEquals(AddStatus.Ready, vm.outcome())
+        val load = app.container.manualLoad.first { it?.failure != null }!!
+        assertEquals(setOf(SyncStep.LIVE), load.failedSteps)
+        assertTrue("secret" !in load.failure.orEmpty())
+        assertEquals(1, app.container.playlistRepo.all().size)
     }
 }

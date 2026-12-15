@@ -45,7 +45,6 @@ fun AddPlaylistScreen(vm: AddPlaylistViewModel, onBack: (() -> Unit)? = null) {
     val status by vm.status.collectAsStateWithLifecycle()
     when (val s = status) {
         AddStatus.Checking -> SyncProgressScreen("Vérification du compte…")
-        is AddStatus.Loading -> SyncProgressScreen(s.step)
         else -> AddPlaylistForm(vm, (s as? AddStatus.Rejected)?.message, onBack)
     }
 }

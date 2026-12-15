@@ -1,5 +1,9 @@
 package app.improvedtv
 
+import app.improvedtv.core.sync.SyncState
+import app.improvedtv.core.sync.SyncStep
+import app.improvedtv.core.sync.StepStatus
+import app.improvedtv.core.sync.StepProgress
 import app.improvedtv.ui.theme.SharedPrefsAppearanceStore
 import app.improvedtv.ui.theme.InMemoryAppearanceStore
 import app.improvedtv.ui.theme.AppearanceStore
@@ -159,33 +163,78 @@ class AppContainer(
         }
     }
 
-    private val _manualReload = MutableStateFlow(false)
-    private var manualReloadJob: Job? = null
+    private val _manualLoad = MutableStateFlow<ManualLoad?>(null)
+    private var manualJob: Job? = null
 
-    /** Vrai pendant un « Recharger maintenant » : un écran de chargement couvre l'app (retour du Pixel, 15/12). */
-    val manualReload: StateFlow<Boolean> = _manualReload.asStateFlow()
+    /** Non nul : un chargement lancé à la main couvre l'app jusqu'au bout (révision du 15/12). */
+    val manualLoad: StateFlow<ManualLoad?> = _manualLoad.asStateFlow()
+
+    private val _showPlaylists = MutableStateFlow(false)
+
+    /** Vrai : l'écran Playlists est demandé (après un échec de chargement, ou un code annulé). */
+    val showPlaylists: StateFlow<Boolean> = _showPlaylists.asStateFlow()
+
+    fun closePlaylists() {
+        _showPlaylists.value = false
+    }
 
     /**
-     * « Recharger maintenant » (réglages, tirer pour recharger) : tout est rechargé derrière un écran de chargement.
-     * Null si aucune playlist n'est active ou si un rechargement demandé est déjà en cours.
+     * Chargement manuel des étapes [steps] de la playlist : rien d'autre n'est accessible pendant ce temps. Reste
+     * affiché en cas d'échec. Null si un chargement manuel est déjà en cours.
      */
-    fun reloadNow(): Job? {
-        val active = playlistsState.value?.firstOrNull { it.isActive } ?: return null
-        if (manualReloadJob?.isActive == true) return null
-        _manualReload.value = true
+    fun startManualLoad(playlistId: Long, steps: Set<SyncStep> = SyncStep.entries.toSet()): Job? {
+        if (manualJob?.isActive == true) return null
+        val previous = _manualLoad.value?.takeIf { it.playlistId == playlistId }
+        val title = playlistsState.value?.firstOrNull { it.id == playlistId }?.name
+            ?: previous?.title
+            ?: playlistRepo.all().firstOrNull { it.id == playlistId }?.name.orEmpty()
+        val merged = previous?.progress.orEmpty() + steps.associateWith { StepProgress(StepStatus.PENDING) }
+        _manualLoad.value = ManualLoad(playlistId, title, SyncStep.entries.filter { it in merged }.associateWith { merged.getValue(it) })
         return appScope.launch {
+            val observer = launch { sync.state.collect { state -> mergeProgress(steps, state) } }
             try {
-                sync.refreshAll(active.id)
+                sync.refresh(playlistId, steps)
             } finally {
-                _manualReload.value = false
+                observer.cancel()
             }
-        }.also { manualReloadJob = it }
+            mergeProgress(steps, sync.state.value)
+            val failed = _manualLoad.value?.progress?.filterKeys { it in steps }?.values?.filter { it.status == StepStatus.FAILED }.orEmpty()
+            if (failed.isEmpty()) {
+                _manualLoad.value = null
+            } else {
+                _manualLoad.update { it?.copy(failure = failed.mapNotNull { f -> f.reason }.distinct().joinToString(" ; ")) }
+            }
+            reloadPlaylists()
+        }.also { manualJob = it }
     }
 
-    /** Masque l'écran de chargement ; le rechargement continue (bouton « Continuer en arrière-plan »). */
-    fun continueReloadInBackground() {
-        _manualReload.value = false
+    /** Les états d'un rechargement automatique en cours (autres étapes) ne se mêlent pas à ceux du chargement manuel. */
+    private fun mergeProgress(steps: Set<SyncStep>, state: SyncState) {
+        val incoming = when (state) {
+            is SyncState.Running -> state.steps
+            is SyncState.Failed -> state.steps
+            SyncState.Idle -> return
+        }
+        if (incoming.keys != steps) return
+        _manualLoad.update { load -> load?.copy(progress = load.progress + incoming) }
     }
+
+    /** « Réessayer » : seulement les étapes en échec ; les autres restent acquises. */
+    fun retryManualLoad(): Job? {
+        val load = _manualLoad.value ?: return null
+        val failed = load.failedSteps.takeIf { it.isNotEmpty() } ?: return null
+        return startManualLoad(load.playlistId, failed)
+    }
+
+    /** « Playlists » depuis un chargement en échec. */
+    fun leaveManualLoadToPlaylists() {
+        _manualLoad.value = null
+        _showPlaylists.value = true
+    }
+
+    /** Réglages > « Recharger maintenant » : chargement manuel de toute la playlist active. */
+    fun reloadNow(): Job? = playlistsState.value?.firstOrNull { it.isActive }?.let { startManualLoad(it.id) }
+
 
     /** Par (playlist, série) : deux fournisseurs peuvent avoir les mêmes numéros. */
     private val seriesCache = TimedCache<Pair<Long, Long>, SeriesInfo>(SERIES_CACHE_SIZE, DETAILS_CACHE_SECONDS)

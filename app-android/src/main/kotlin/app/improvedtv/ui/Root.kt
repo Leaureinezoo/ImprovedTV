@@ -98,10 +98,31 @@ fun Root(container: AppContainer, television: Boolean) {
     CompositionLocalProvider(LocalSubtitlePrefs provides playerPrefs.subtitles) {
         Box(Modifier.fillMaxSize().background(NuitBleutee.Background)) {
             val playlists by container.playlistsState.collectAsStateWithLifecycle()
-            val reloading by container.manualReload.collectAsStateWithLifecycle()
+            val load by container.manualLoad.collectAsStateWithLifecycle()
+            val showPlaylists by container.showPlaylists.collectAsStateWithLifecycle()
+            var addingFromPlaylists by remember { mutableStateOf(false) }
             val loaded = playlists ?: return@Box // lecture en cours : fond seul, sans clignotement
-            if (reloading) {
-                Box(Modifier.safeDrawingPadding()) { ReloadScreen(container.sync.state, container::continueReloadInBackground) }
+            val current = load
+            if (current != null) {
+                Box(Modifier.safeDrawingPadding()) {
+                    ReloadScreen(current, onRetry = { container.retryManualLoad() }, onPlaylists = container::leaveManualLoadToPlaylists)
+                }
+            } else if (addingFromPlaylists) {
+                Box(Modifier.phoneScreenPadding()) {
+                    val vm = viewModel(key = "add-from-playlists") { AddPlaylistViewModel(container) }
+                    val status by vm.status.collectAsStateWithLifecycle()
+                    LaunchedEffect(status) {
+                        if (status == AddStatus.Ready) {
+                            addingFromPlaylists = false
+                            container.closePlaylists()
+                        }
+                    }
+                    AddPlaylistScreen(vm, onBack = { addingFromPlaylists = false })
+                }
+            } else if (showPlaylists) {
+                Box(Modifier.phoneScreenPadding()) {
+                    PlaylistsScreen(viewModel { PlaylistsViewModel(container) }, onAdd = { addingFromPlaylists = true }, onBack = container::closePlaylists)
+                }
             } else if (loaded.none { it.isActive }) {
                 Box(Modifier.phoneScreenPadding()) { AddPlaylistScreen(viewModel { AddPlaylistViewModel(container) }) }
             } else if (television) {

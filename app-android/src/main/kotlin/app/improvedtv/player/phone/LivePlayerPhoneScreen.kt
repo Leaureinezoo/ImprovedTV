@@ -72,7 +72,15 @@ private enum class Sheet { AUDIO, TEXT, OPTIONS }
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LivePlayerPhoneScreen(player: PlayerController, settings: PlayerSettings, vm: LiveViewModel, start: ChannelRow, onBack: () -> Unit) {
+fun LivePlayerPhoneScreen(
+    player: PlayerController,
+    settings: PlayerSettings,
+    vm: LiveViewModel,
+    start: ChannelRow,
+    onBack: () -> Unit,
+    onRowChange: (ChannelRow) -> Unit = {},
+    onOpenProgramme: (ChannelRow) -> Unit = {},
+) {
     var row by remember { mutableStateOf(start) }
     var controlsVisible by remember { mutableStateOf(true) }
     var sheet by remember { mutableStateOf<Sheet?>(null) }
@@ -88,6 +96,7 @@ fun LivePlayerPhoneScreen(player: PlayerController, settings: PlayerSettings, vm
             zapLock.withLock {
                 val next = vm.zap(row.item.id, forward) ?: return@withLock
                 row = next
+                onRowChange(next) // retrouvée au retour du programme TV
                 controlsVisible = true
                 vm.nowPlaying(next)?.let(player::play)
             }
@@ -125,6 +134,7 @@ fun LivePlayerPhoneScreen(player: PlayerController, settings: PlayerSettings, vm
             Controls(
                 row = row,
                 onBack = onBack,
+                onProgramme = { onOpenProgramme(row) },
                 onPrevious = { zap(forward = false) },
                 onNext = { zap(forward = true) },
                 onAudio = { sheet = Sheet.AUDIO },
@@ -152,6 +162,7 @@ fun LivePlayerPhoneScreen(player: PlayerController, settings: PlayerSettings, vm
 private fun Controls(
     row: ChannelRow,
     onBack: () -> Unit,
+    onProgramme: () -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onAudio: () -> Unit,
@@ -169,7 +180,7 @@ private fun Controls(
                 }
                 row.now?.let { Text(it.title, color = Color(0xFFCCCCCC), style = MaterialTheme.typography.bodySmall, maxLines = 1) }
             }
-            ControlIcon(AppIcons.Guide, "Programme TV (bientôt)", {}, enabled = false)
+            ControlIcon(AppIcons.Guide, "Programme TV", onProgramme)
             ControlIcon(AppIcons.Audio, "Audio", onAudio)
             ControlIcon(AppIcons.Subtitles, "Sous-titres", onSubtitles)
             ControlIcon(if (row.isFavorite) AppIcons.Star else AppIcons.StarBorder, if (row.isFavorite) "Retirer des favoris" else "Ajouter aux favoris", onFavorite)

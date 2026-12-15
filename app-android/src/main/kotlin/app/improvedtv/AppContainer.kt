@@ -2,6 +2,7 @@ package app.improvedtv
 
 import android.content.Context
 import app.improvedtv.core.catalog.CatalogSearch
+import app.improvedtv.core.epg.ProgrammeRow
 import app.improvedtv.core.catalog.CatalogStore
 import app.improvedtv.core.catalog.CatalogSync
 import app.improvedtv.core.catalog.CategoryFilter
@@ -189,6 +190,12 @@ class AppContainer(
         val info = clientFor(credentials).seriesInfo(seriesId)
         synchronized(seriesCache) { seriesCache[seriesId] = now to info }
         info
+    }
+
+    /** Guide court du fournisseur (`get_short_epg`) d'une chaîne : à défaut de guide XMLTV pour elle. */
+    suspend fun shortEpg(playlistId: Long, streamId: Long, limit: Int): List<ProgrammeRow> = withContext(Dispatchers.IO) {
+        val credentials = credentials(playlistId) ?: throw XtreamException("Mot de passe introuvable : ressaisis-le dans Réglages > Playlists.")
+        clientFor(credentials).shortEpg(streamId, limit)
     }
 
     private val _catalogVersion = MutableStateFlow(0L)

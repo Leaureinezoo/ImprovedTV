@@ -2,7 +2,9 @@ package app.improvedtv.feature.live.tv
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -52,7 +54,7 @@ fun hour(epochSeconds: Long): String = hourFormat.format(Instant.ofEpochSecond(e
 
 /**
  * Colonne de droite : aperçu vidéo (focusable : OK = plein écran), programme en cours et suivant de la chaîne
- * surlignée, puis les boutons de la fiche (Favori ; Programme TV au plan 1c-2). Conçue pour accueillir d'autres boutons.
+ * surlignée, puis les boutons de la fiche (Favori, Programme TV). Conçue pour accueillir d'autres boutons.
  */
 @Composable
 fun ChannelSheet(
@@ -64,6 +66,7 @@ fun ChannelSheet(
     buttonsFocus: FocusRequester,
     onOpenFullscreen: () -> Unit,
     onToggleFavorite: (ChannelRow) -> Unit,
+    onOpenProgramme: (ChannelRow) -> Unit,
     onVideoFocused: () -> Unit,
     onButtonsFocused: () -> Unit,
     modifier: Modifier = Modifier,
@@ -95,12 +98,16 @@ fun ChannelSheet(
                 Text("${hour(now.startEpochSeconds)} – ${hour(now.stopEpochSeconds)} · ${now.title}")
             }
             programme?.next?.let { next -> Text("Ensuite · ${hour(next.startEpochSeconds)} ${next.title}", color = NuitBleutee.TextSecondary) }
-            Row(Modifier.focusRequester(buttonsFocus).onFocusChanged { if (it.hasFocus) onButtonsFocused() }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Défile si les boutons ne tiennent pas dans la colonne (« Retirer des favoris » est long) : aucun n'est écrasé.
+            Row(
+                Modifier.focusRequester(buttonsFocus).onFocusChanged { if (it.hasFocus) onButtonsFocused() }.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Button(onClick = { onToggleFavorite(row) }) {
                     Icon(if (row.isFavorite) AppIcons.Star else AppIcons.StarBorder, contentDescription = null)
                     Text(if (row.isFavorite) "Retirer des favoris" else "Favori", Modifier.padding(start = 8.dp))
                 }
-                Button(onClick = {}, enabled = false) {
+                Button(onClick = { onOpenProgramme(row) }) {
                     Icon(AppIcons.Guide, contentDescription = null)
                     Text("Programme TV", Modifier.padding(start = 8.dp))
                 }

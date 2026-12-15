@@ -35,6 +35,8 @@ import app.improvedtv.feature.home.TvTab
 import app.improvedtv.feature.vod.tv.VodTvScreen
 import app.improvedtv.player.tv.VodPlayerTvScreen
 import app.improvedtv.core.model.Episode
+import app.improvedtv.feature.programme.ProgrammeScreen
+import app.improvedtv.feature.programme.ProgrammeViewModel
 import app.improvedtv.feature.search.SearchScreen
 import app.improvedtv.feature.search.SearchViewModel
 import app.improvedtv.feature.series.SeriesScreen
@@ -94,6 +96,7 @@ private object Routes {
     const val VOD_PLAYER = "vodPlayer"
     const val SERIES = "series"
     const val SEARCH = "search"
+    const val PROGRAMME = "programme"
     const val LANGUAGES = "languages"
     const val PLAYER_SETTINGS = "playerSettings"
 }
@@ -136,6 +139,7 @@ private fun PhoneRoot(container: AppContainer) {
     var vodPlaying by remember { mutableStateOf<NowPlaying?>(null) }
     var openSeries by remember { mutableStateOf<PosterRow?>(null) }
     var playingSeries by remember { mutableStateOf<SeriesViewModel?>(null) }
+    var programmeOf by remember { mutableStateOf<ChannelRow?>(null) }
     val scope = rememberCoroutineScope { Dispatchers.Main.immediate }
     val snackbar = remember { SnackbarHostState() }
 
@@ -244,10 +248,27 @@ private fun PhoneRoot(container: AppContainer) {
             if (row == null) {
                 LaunchedEffect(Unit) { nav.popBackStack() }
             } else {
-                LivePlayerPhoneScreen(container.player, container.playerSettings, liveVm, row, onBack = {
-                    container.player.stop()
-                    nav.popBackStack()
-                })
+                LivePlayerPhoneScreen(
+                    container.player, container.playerSettings, liveVm, row,
+                    onBack = {
+                        container.player.stop()
+                        nav.popBackStack()
+                    },
+                    onRowChange = { playing = it },
+                    onOpenProgramme = { channel ->
+                        programmeOf = channel
+                        nav.navigate(Routes.PROGRAMME)
+                    },
+                )
+            }
+        }
+        composable(Routes.PROGRAMME) {
+            val channel = programmeOf
+            if (channel == null) {
+                LaunchedEffect(Unit) { nav.popBackStack() }
+            } else {
+                val vm = viewModel(key = "programme-${channel.item.id}") { ProgrammeViewModel(container, channel) }
+                Box(Modifier.safeDrawingPadding()) { ProgrammeScreen(vm, channel, container.nowEpochSeconds, onBack = { nav.popBackStack() }) }
             }
         }
         settingsRoutes(nav, container, padded = true)
@@ -265,6 +286,7 @@ private fun TvRoot(container: AppContainer) {
     var vodPlaying by remember { mutableStateOf<NowPlaying?>(null) }
     var openSeries by remember { mutableStateOf<PosterRow?>(null) }
     var playingSeries by remember { mutableStateOf<SeriesViewModel?>(null) }
+    var programmeOf by remember { mutableStateOf<ChannelRow?>(null) }
     var tab by rememberSaveable { mutableStateOf(TvTab.LIVE) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope { Dispatchers.Main.immediate }
@@ -311,6 +333,10 @@ private fun TvRoot(container: AppContainer) {
                             playing = row
                             nav.navigate(Routes.PLAYER)
                         },
+                        onOpenProgramme = { row ->
+                            programmeOf = row
+                            nav.navigate(Routes.PROGRAMME)
+                        },
                         onMessage = message,
                     )
                     TvTab.MOVIES -> VodTvScreen(moviesVm, playVod, onOpenSeries = {}, onMessage = message)
@@ -330,7 +356,20 @@ private fun TvRoot(container: AppContainer) {
                     container.player, container.playerSettings, liveVm, row, container.nowEpochSeconds,
                     onRowChange = { playing = it }, // la chaîne zappée devient celle de l'aperçu au retour
                     onBack = { nav.popBackStack() },
+                    onOpenProgramme = { row ->
+                        programmeOf = row
+                        nav.navigate(Routes.PROGRAMME)
+                    },
                 )
+            }
+        }
+        composable(Routes.PROGRAMME) {
+            val channel = programmeOf
+            if (channel == null) {
+                LaunchedEffect(Unit) { nav.popBackStack() }
+            } else {
+                val vm = viewModel(key = "programme-${channel.item.id}") { ProgrammeViewModel(container, channel) }
+                ProgrammeScreen(vm, channel, container.nowEpochSeconds, onBack = { nav.popBackStack() })
             }
         }
         composable(Routes.SEARCH) {

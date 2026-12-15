@@ -62,6 +62,7 @@ fun LivePlayerTvScreen(
     nowEpochSeconds: () -> Long,
     onRowChange: (ChannelRow) -> Unit,
     onBack: () -> Unit,
+    onOpenProgramme: (ChannelRow) -> Unit = {},
 ) {
     val prefs by settings.prefs.collectAsStateWithLifecycle()
     val error by player.error.collectAsStateWithLifecycle()
@@ -146,6 +147,7 @@ fun LivePlayerTvScreen(
                     liveActions(
                         isFavorite = row.isFavorite,
                         onList = { overlay = LiveOverlay.CHANNEL_LIST },
+                        onProgramme = { onOpenProgramme(row) },
                         onAudio = { panel = SidePanel.AUDIO; overlay = LiveOverlay.OPTIONS },
                         onSubtitles = { panel = SidePanel.TEXT; overlay = LiveOverlay.OPTIONS },
                         onFavorite = {

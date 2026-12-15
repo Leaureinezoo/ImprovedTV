@@ -24,7 +24,7 @@ import androidx.tv.material3.IconButton
 import androidx.tv.material3.Text
 import app.improvedtv.ui.theme.AppIcons
 
-/** Icône de la rangée du lecteur ; [enabled] faux pour celles des plans suivants (Programme TV : 1c-2). */
+/** Icône de la rangée du lecteur ; [enabled] faux pour une icône pas encore utilisable. */
 data class PlayerActionItem(val icon: ImageVector, val label: String, val enabled: Boolean = true, val onClick: () -> Unit)
 
 /** Rangée d'icônes du plein écran ; le nom de l'icône sélectionnée s'affiche au-dessus (spec 1c). */
@@ -53,13 +53,14 @@ fun ActionRow(items: List<PlayerActionItem>, modifier: Modifier = Modifier) {
 internal fun liveActions(
     isFavorite: Boolean,
     onList: () -> Unit,
+    onProgramme: () -> Unit,
     onAudio: () -> Unit,
     onSubtitles: () -> Unit,
     onFavorite: () -> Unit,
     onOptions: () -> Unit,
 ) = listOf(
     PlayerActionItem(AppIcons.List, "Liste des chaînes", onClick = onList),
-    PlayerActionItem(AppIcons.Guide, "Programme TV (bientôt)", enabled = false) {},
+    PlayerActionItem(AppIcons.Guide, "Programme TV", onClick = onProgramme),
     PlayerActionItem(AppIcons.Audio, "Audio", onClick = onAudio),
     PlayerActionItem(AppIcons.Subtitles, "Sous-titres", onClick = onSubtitles),
     PlayerActionItem(if (isFavorite) AppIcons.Star else AppIcons.StarBorder, if (isFavorite) "Retirer des favoris" else "Ajouter aux favoris", onClick = onFavorite),

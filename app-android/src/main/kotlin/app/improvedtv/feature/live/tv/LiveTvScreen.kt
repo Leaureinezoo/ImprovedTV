@@ -59,6 +59,7 @@ fun LiveTvScreen(
     previewRow: ChannelRow?,
     onPreviewRowChange: (ChannelRow) -> Unit,
     onOpenFullscreen: (ChannelRow) -> Unit,
+    onOpenProgramme: (ChannelRow) -> Unit,
     onMessage: (String) -> Unit,
 ) {
     val categories by vm.categories.collectAsStateWithLifecycle()
@@ -189,6 +190,7 @@ fun LiveTvScreen(
                         vm.toggleFavorite(row.item.id)
                         highlightedRow = row.copy(isFavorite = !row.isFavorite)
                     },
+                    onOpenProgramme = onOpenProgramme,
                     onVideoFocused = { state = state.copy(focus = TvFocus.SHEET_VIDEO) },
                     onButtonsFocused = { state = state.copy(focus = TvFocus.SHEET_BUTTONS) },
                 )

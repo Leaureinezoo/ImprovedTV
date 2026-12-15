@@ -70,6 +70,12 @@ fun SeriesScreen(vm: SeriesViewModel, title: String, onPlay: (NowPlaying) -> Uni
                 Button(onClick = vm::retry) { Text("Réessayer") }
             }
             is SeriesUi.Loaded -> Column(Modifier.fillMaxSize()) {
+                s.next?.let { next ->
+                    Button(onClick = { play(next, fromStart = true) }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        Icon(AppIcons.Play, contentDescription = null)
+                        Text("Épisode suivant S${next.season} E${next.number} · ${next.title}", Modifier.padding(start = 8.dp))
+                    }
+                }
                 s.resume?.let { resume ->
                     vm.episodeOf(resume)?.let { episode ->
                         Button(onClick = { play(episode, fromStart = false) }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {

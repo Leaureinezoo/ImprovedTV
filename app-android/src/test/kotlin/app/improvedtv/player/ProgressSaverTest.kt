@@ -17,10 +17,14 @@ class ProgressSaverTest {
     private val engine = FakeEngine()
     private val player = PlayerController(scope.backgroundScope, engineFactory = { engine })
     private val saved = mutableListOf<Triple<Long, Long, Long>>() // id, position, durée
+    private val finals = mutableListOf<Boolean>()
     private val movie = NowPlaying(21, "Intouchables", "http://d.tld/movie/moi/secret/21.mp4", kind = PlayKind.MOVIE)
 
     init {
-        ProgressSaver(scope.backgroundScope, player, save = { item, position, duration -> saved += Triple(item.itemId, position, duration) })
+        ProgressSaver(scope.backgroundScope, player, save = { item, position, duration, final ->
+            saved += Triple(item.itemId, position, duration)
+            finals += final
+        })
     }
 
     @Test
@@ -67,5 +71,17 @@ class ProgressSaverTest {
         advanceTimeBy(30_000); runCurrent()
         player.onAppBackground(); player.stop(); runCurrent()
         assertTrue(saved.isEmpty())
+    }
+
+    /** Relecture finale : l'enregistrement périodique ne fait pas relire les listes (box 2 Go) ; la pause, si. */
+    @Test
+    fun periodicSaveIsNotFinalButPauseIs() = scope.runTest {
+        player.play(movie)
+        engine.firstFrame(); engine.playing.value = true
+        engine.position = 12_000
+        advanceTimeBy(15_000); runCurrent()
+        assertEquals(listOf(false), finals)
+        player.togglePause(); runCurrent()
+        assertEquals(listOf(false, true), finals)
     }
 }

@@ -97,8 +97,11 @@ class AppContainer(
 
     fun notifyResumeChanged() = _resumeVersion.update { it + 1 }
 
-    /** Écrit la reprise d'un film ou d'un épisode, hors du fil principal, pour la playlist active. */
-    private fun saveProgress(item: NowPlaying, positionMs: Long, durationMs: Long) {
+    /**
+     * Écrit la reprise d'un film ou d'un épisode, hors du fil principal, pour la playlist active. Seule une sauvegarde
+     * [final] (pause, arrêt, arrière-plan, fin) fait relire « Reprendre » et les marques des épisodes.
+     */
+    internal fun saveProgress(item: NowPlaying, positionMs: Long, durationMs: Long, final: Boolean) {
         appScope.launch {
             val playlistId = playlistsState.value?.firstOrNull { it.isActive }?.id ?: playlistRepo.active()?.id ?: return@launch
             when (item.kind) {
@@ -106,7 +109,7 @@ class AppContainer(
                 PlayKind.EPISODE -> item.episode?.let { userData.saveEpisodeProgress(playlistId, item.itemId, it, positionMs, durationMs) }
                 PlayKind.LIVE -> return@launch
             }
-            notifyResumeChanged()
+            if (final) notifyResumeChanged()
         }
     }
 

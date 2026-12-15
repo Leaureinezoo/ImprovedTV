@@ -84,11 +84,14 @@ class UserDataStoreTest {
         assertTrue(store.continueWatching(p, ResumeKind.MOVIE).isEmpty())
     }
 
+    /** Relecture finale : s'arrêter entre deux épisodes est le cas courant ; la série reste dans « Reprendre ». */
     @Test
-    fun finishedLastEpisodeHidesTheSeries() {
+    fun finishedLastEpisodeKeepsTheSeries() {
         clock = 10; store.saveEpisodeProgress(p, 701, ep(7, 1, 1), 1_000, 10_000)
         clock = 20; store.saveEpisodeProgress(p, 702, ep(7, 1, 2), 10_000, 10_000)
-        assertTrue(store.continueWatching(p, ResumeKind.EPISODE).isEmpty())
+        val resume = store.continueWatching(p, ResumeKind.EPISODE)
+        assertEquals(listOf(702L), resume.map { it.itemId })
+        assertTrue(resume.single().finished)
     }
 
     @Test

@@ -61,4 +61,25 @@ class SeriesViewModelTest {
         assertEquals(EpisodeRef(30, 1, 2, "Chapitre 2", "mkv"), playing.episode)
         assertEquals(3101L, vm.nextAfter(3002)?.id)
     }
+
+    /** Relecture finale : dernier épisode vu fini → « Épisode suivant S1 E2 » (plus de reprise d'un épisode plus ancien). */
+    @Test
+    fun finishedEpisodeOffersTheNextOne() = runTest {
+        val p = app.loadedPlaylist()
+        app.now = 100; c.userData.saveEpisodeProgress(p, 3002, EpisodeRef(30, 1, 2, "Chapitre 2", "mkv"), 20_000, 100_000)
+        app.now = 200; c.userData.saveEpisodeProgress(p, 3001, EpisodeRef(30, 1, 1, "Chapitre 1", "mkv"), 100_000, 100_000)
+        val ui = assertIs<SeriesUi.Loaded>(SeriesViewModel(c, lupin(p)).ui.first { it is SeriesUi.Loaded })
+        assertEquals(null, ui.resume)
+        assertEquals(3002L, ui.next?.id)
+    }
+
+    /** Relecture finale : le titre du lecteur reprend le nom nettoyé de la série (« FR| Lupin 4K » → « Lupin »). */
+    @Test
+    fun episodeTitleUsesCleanSeriesName() = runTest {
+        app.bodies = app.bodies + ("get_series" to """[{"series_id":30,"name":"FR| Lupin 4K","category_id":"4","last_modified":"200"}]""")
+        val p = app.loadedPlaylist()
+        val vm = SeriesViewModel(c, lupin(p))
+        vm.ui.first { it is SeriesUi.Loaded }
+        assertEquals("Lupin · S1 E2", vm.nowPlaying(Episode(3002, 1, 2, "Chapitre 2", "mkv"), fromStart = true)!!.title)
+    }
 }

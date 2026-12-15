@@ -1,5 +1,6 @@
 package app.improvedtv.feature.series
 
+import app.improvedtv.core.catalog.DisplayNames
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.improvedtv.AppContainer
@@ -31,8 +32,10 @@ sealed interface SeriesUi {
         val seasons: List<Pair<Int, List<Episode>>>,
         val selectedSeason: Int,
         val progress: Map<Long, ResumePoint>,
-        /** Dernier épisode entamé et non terminé de cette série (« Reprendre S1 E3 »). */
+        /** Dernier épisode regardé, s'il n'est pas terminé (« Reprendre S1 E3 »). */
         val resume: ResumePoint?,
+        /** Dernier épisode regardé terminé : le suivant (« Épisode suivant S1 E4 »), null après le dernier. */
+        val next: Episode? = null,
     ) : SeriesUi
 }
 
@@ -62,7 +65,7 @@ class SeriesViewModel(private val c: AppContainer, private val series: ItemRow) 
         val resume = c.userData.resumePoint(playlistId, ResumeKind.EPISODE, episode.id)
         NowPlaying(
             itemId = episode.id,
-            title = "${series.name} · S${episode.season} E${episode.number}",
+            title = "${DisplayNames.clean(series.name, c.languages.rules()).title} · S${episode.season} E${episode.number}",
             url = StreamUrls.episode(credentials, episode.id, episode.containerExtension),
             kind = PlayKind.EPISODE,
             startPositionMs = if (fromStart || resume == null || resume.finished) 0 else resume.positionMs,
@@ -83,9 +86,11 @@ class SeriesViewModel(private val c: AppContainer, private val series: ItemRow) 
             _ui.value = try {
                 episodes = c.seriesInfo(playlistId, series.id).episodes
                 val (progress, resume) = withContext(Dispatchers.IO) { readProgress(playlistId) }
+                val next = nextToWatch(progress)
                 val seasons = Episodes.bySeason(episodes)
-                val season = resume?.episode?.season?.takeIf { s -> seasons.any { it.first == s } } ?: seasons.firstOrNull()?.first ?: 0
-                SeriesUi.Loaded(seasons, season, progress, resume)
+                val wanted = resume?.episode?.season ?: next?.season
+                val season = wanted?.takeIf { s -> seasons.any { it.first == s } } ?: seasons.firstOrNull()?.first ?: 0
+                SeriesUi.Loaded(seasons, season, progress, resume, next)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: XtreamException) {
@@ -96,17 +101,24 @@ class SeriesViewModel(private val c: AppContainer, private val series: ItemRow) 
         }
     }
 
+    /** Reprises de la série ; « Reprendre » vaut pour le dernier épisode regardé, s'il n'est pas terminé. */
     private fun readProgress(playlistId: Long): Pair<Map<Long, ResumePoint>, ResumePoint?> {
         val progress = c.userData.episodeProgress(playlistId, series.id)
-        val resume = progress.values.filter { !it.finished && it.positionMs > 0 }.maxByOrNull { it.updatedAtEpochSeconds }
+        val resume = lastWatched(progress)?.takeIf { !it.finished && it.positionMs > 0 }
         return progress to resume
     }
+
+    private fun lastWatched(progress: Map<Long, ResumePoint>): ResumePoint? = progress.values.maxByOrNull { it.updatedAtEpochSeconds }
+
+    /** Dernier épisode regardé terminé : celui qui le suit. */
+    private fun nextToWatch(progress: Map<Long, ResumePoint>): Episode? =
+        lastWatched(progress)?.takeIf { it.finished }?.let { Episodes.next(episodes, it.itemId) }
 
     private fun refreshProgress() {
         val playlistId = activeId() ?: return
         viewModelScope.launch {
             val (progress, resume) = withContext(Dispatchers.IO) { readProgress(playlistId) }
-            _ui.update { if (it is SeriesUi.Loaded) it.copy(progress = progress, resume = resume) else it }
+            _ui.update { if (it is SeriesUi.Loaded) it.copy(progress = progress, resume = resume, next = nextToWatch(progress)) else it }
         }
     }
 }

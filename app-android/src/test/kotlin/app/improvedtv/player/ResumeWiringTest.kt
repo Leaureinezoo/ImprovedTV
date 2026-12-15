@@ -48,4 +48,15 @@ class ResumeWiringTest {
         waitFor { c.userData.episodeProgress(p, 30).isNotEmpty() }
         assertEquals(ref, c.userData.episodeProgress(p, 30).getValue(3002).episode)
     }
+
+    /** Relecture finale : une sauvegarde périodique écrit la reprise sans faire relire les écrans. */
+    @Test
+    fun periodicSaveDoesNotNotifyScreens() = runTest {
+        val p = app.loadedPlaylist()
+        val before = c.resumeVersion.value
+        c.saveProgress(NowPlaying(21, "Intouchables", "http://d.tld/movie/moi/secret/21.mp4", kind = PlayKind.MOVIE), 30_000, 6_000_000, final = false)
+        waitFor { c.userData.resumePoint(p, ResumeKind.MOVIE, 21) != null }
+        assertEquals(30_000, c.userData.resumePoint(p, ResumeKind.MOVIE, 21)?.positionMs)
+        assertEquals(before, c.resumeVersion.value)
+    }
 }

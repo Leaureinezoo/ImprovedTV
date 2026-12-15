@@ -57,7 +57,7 @@ continueWatchingEpisodes:
 SELECT p.kind, p.item_id, p.position_ms, p.duration_ms, p.updated_at, p.series_id, p.season, p.episode, p.title, p.container_ext
 FROM Progress p
 WHERE p.playlist_id = :playlistId AND p.kind = 'EPISODE'
-  AND p.position_ms > 0 AND p.duration_ms > 0 AND p.position_ms * 100 < p.duration_ms * 95
+  AND p.position_ms > 0 AND p.duration_ms > 0
   AND p.rowid = (
     SELECT p2.rowid FROM Progress p2
     WHERE p2.playlist_id = p.playlist_id AND p2.kind = 'EPISODE' AND p2.series_id = p.series_id

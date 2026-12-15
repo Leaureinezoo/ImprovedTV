@@ -79,4 +79,27 @@ class LanguagesViewModelTest {
         assertTrue("xmltv" in app.requests)
         assertEquals(setOf("fr", "en", "de"), c.languages.keptLanguages())
     }
+
+    /** Retour du Pixel (15/12) : l'écran ouvert pendant un rechargement ne se mettait pas à jour à la fin. */
+    @Test
+    fun listsRefreshWhenAReloadEnds() = runTest {
+        val p = app.loadedPlaylist()
+        val vm = LanguagesViewModel(c)
+        vm.toSort.first { list -> list.any { it.view.name == "Événements" } }
+        app.bodies = app.bodies + ("get_series_categories" to """[{"category_id":"9","category_name":"Documentaires"}]""")
+        c.sync.refreshAll(p)
+        vm.toSort.first { list -> list.any { it.view.name == "Documentaires" } }
+    }
+
+    /** Retour du Pixel (15/12) : « Tout remettre en automatique » efface les choix Montrer / Cacher. */
+    @Test
+    fun resetAllReturnsEveryCategoryToAutomatic() = runTest {
+        app.loadedPlaylist()
+        val vm = LanguagesViewModel(c)
+        vm.toSort.first { it.isNotEmpty() }
+        vm.show(CatalogKind.LIVE, "3")
+        vm.toSort.first { it.isEmpty() }
+        vm.resetAll()
+        assertEquals(listOf("Événements"), vm.toSort.first { it.isNotEmpty() }.map { it.view.name })
+    }
 }

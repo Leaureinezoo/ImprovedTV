@@ -33,10 +33,12 @@ class LanguagesViewModel(private val c: AppContainer) : ViewModel() {
         val hidden: List<CategoryEntry> = emptyList(),
     )
 
+    // Aussi à chaque étape d'un rechargement : l'écran ouvert pendant l'arrivée des films et séries se met à jour.
     private val data: StateFlow<Data> = combine(
         c.playlistsState.map { list -> list?.firstOrNull { it.isActive }?.id },
         c.catalogVersion,
-    ) { id, _ -> id }
+        c.sync.state,
+    ) { id, _, _ -> id }
         .mapLatest { id -> withContext(Dispatchers.IO) { load(id) } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, Data())
 
@@ -56,6 +58,15 @@ class LanguagesViewModel(private val c: AppContainer) : ViewModel() {
 
     fun show(kind: CatalogKind, categoryId: String) = decide(kind, categoryId, true)
     fun hide(kind: CatalogKind, categoryId: String) = decide(kind, categoryId, false)
+
+    /** « Tout remettre en automatique » : efface tous les choix Montrer / Cacher de la playlist active. */
+    fun resetAll() {
+        val id = activeId() ?: return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { c.filter.resetDecisions(id) }
+            c.notifyCatalogChanged()
+        }
+    }
 
     /** Retour à la règle automatique (langue détectée). */
     fun reset(kind: CatalogKind, categoryId: String) = decide(kind, categoryId, null)

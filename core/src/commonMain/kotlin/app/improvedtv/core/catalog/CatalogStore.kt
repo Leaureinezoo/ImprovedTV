@@ -121,6 +121,8 @@ class CatalogStore(private val db: ImprovedTVDatabase) {
     ) = ItemRow(itemId, name, categoryId, imageUrl, epgChannelId, hasArchive == 1L, archiveDays?.toInt(), containerExt, tmdbId, position.toInt(), addedAt)
 
     /** Décision de l'utilisateur : true = montrer, false = cacher, null = revenir à la règle automatique. */
+    fun resetDecisions(playlistId: Long) = q.deleteDecisionsForPlaylist(playlistId)
+
     fun setDecision(playlistId: Long, kind: CatalogKind, categoryId: String, visible: Boolean?) {
         if (visible == null) {
             q.deleteDecision(playlistId, kind.name, categoryId)

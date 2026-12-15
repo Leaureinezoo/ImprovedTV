@@ -1,5 +1,10 @@
 package app.improvedtv.feature.settings
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import app.improvedtv.ui.listPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -39,6 +44,16 @@ fun LanguagesScreen(vm: LanguagesViewModel, onBack: () -> Unit) {
     val available by vm.available.collectAsStateWithLifecycle()
     val toSort by vm.toSort.collectAsStateWithLifecycle()
     val hidden by vm.hidden.collectAsStateWithLifecycle()
+    var confirmReset by remember { mutableStateOf(false) }
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text("Tout remettre en automatique ?") },
+            text = { Text("Tes choix « Montrer » et « Cacher » sont effacés : chaque catégorie suit de nouveau sa langue détectée.") },
+            confirmButton = { TextButton(onClick = { confirmReset = false; vm.resetAll() }) { Text("Remettre") } },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Annuler") } },
+        )
+    }
     TitledScreen("Langues", onBack) {
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = listPadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Section("Langues gardées", "Les catégories dans ces langues sont montrées ; les autres sont masquées.") }
@@ -60,6 +75,9 @@ fun LanguagesScreen(vm: LanguagesViewModel, onBack: () -> Unit) {
                 OutlinedButton(onClick = { vm.show(entry.kind, entry.view.id) }) { Text("Montrer") }
                 OutlinedButton(onClick = { vm.hide(entry.kind, entry.view.id) }) { Text("Cacher") }
             }
+        }
+        item {
+            OutlinedButton(onClick = { confirmReset = true }) { Text("Tout remettre en automatique") }
         }
         item { Section("Masquées (${hidden.size})", "Pour rattraper une catégorie cachée à tort.") }
         items(hidden, key = { "h-${it.kind}-${it.view.id}" }) { entry ->

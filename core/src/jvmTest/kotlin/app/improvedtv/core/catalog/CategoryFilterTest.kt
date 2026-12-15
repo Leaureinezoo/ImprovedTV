@@ -57,4 +57,15 @@ class CategoryFilterTest {
         filter.decide(p, live, "fr", false)
         assertEquals(listOf("FR | Infos", "DE | Sport"), filter.hidden(p, live).map { it.name })
     }
+
+    /** Retour du Pixel (15/12) : un bouton remet tous les choix « Montrer / Cacher » en automatique. */
+    @Test
+    fun resetDecisionsReturnsToAutomatic() {
+        filter.decide(p, live, "4k", true)
+        filter.decide(p, live, "fr", false)
+        assertEquals(listOf("4K UHD"), shownNames())
+        filter.resetDecisions(p)
+        assertEquals(listOf("FR | Infos"), shownNames())
+        assertEquals(listOf("4K UHD"), filter.toSort(p, live).map { it.name })
+    }
 }

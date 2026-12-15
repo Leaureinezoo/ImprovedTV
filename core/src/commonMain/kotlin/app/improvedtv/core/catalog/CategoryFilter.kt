@@ -28,6 +28,9 @@ class CategoryFilter(private val store: CatalogStore, private val settings: Lang
     fun decide(playlistId: Long, kind: CatalogKind, categoryId: String, visible: Boolean?) =
         store.setDecision(playlistId, kind, categoryId, visible)
 
+    /** « Tout remettre en automatique » : efface les choix Montrer / Cacher de la playlist. */
+    fun resetDecisions(playlistId: Long) = store.resetDecisions(playlistId)
+
     /** Après une modification des règles : recalcule la langue de toutes les catégories de la playlist. */
     fun reclassify(playlistId: Long) {
         val rules = settings.rules()

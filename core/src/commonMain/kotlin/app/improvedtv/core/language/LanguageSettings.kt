@@ -51,8 +51,13 @@ class LanguageSettings(private val db: ImprovedTVDatabase) {
      */
     fun consumeReclassifyPending(): Boolean {
         ensureSeeded()
-        if (q.getSetting(RECLASSIFY_KEY).executeAsOneOrNull() != "1") return false
-        q.putSetting(RECLASSIFY_KEY, "0")
+        val rulesChanged = q.getSetting(RECLASSIFY_KEY).executeAsOneOrNull() == "1"
+        val detectorChanged = q.getSetting(DETECTOR_KEY).executeAsOneOrNull() != DETECTOR_VERSION
+        if (!rulesChanged && !detectorChanged) return false
+        db.transaction {
+            q.putSetting(RECLASSIFY_KEY, "0")
+            q.putSetting(DETECTOR_KEY, DETECTOR_VERSION)
+        }
         return true
     }
 
@@ -65,6 +70,7 @@ class LanguageSettings(private val db: ImprovedTVDatabase) {
                 }
                 DEFAULT_KEPT.forEach(q::insertKept)
                 q.putSetting(SEEDED_KEY, SEED_VERSION)
+                q.putSetting(DETECTOR_KEY, DETECTOR_VERSION)
             }
             "1" -> upgradeFromFirstRules()
         }
@@ -90,6 +96,9 @@ class LanguageSettings(private val db: ImprovedTVDatabase) {
         const val SEEDED_KEY = "language.seeded"
         const val RECLASSIFY_KEY = "language.reclassify"
         const val SEED_VERSION = "2"
+        /** Version de LanguageDetector : 2 = codes de pays reconnus (15/12). */
+        const val DETECTOR_KEY = "language.detector"
+        const val DETECTOR_VERSION = "2"
         val DEFAULT_KEPT = listOf("fr", "en", "us")
     }
 }

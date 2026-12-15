@@ -68,4 +68,14 @@ class LanguageSettingsTest {
     fun freshInstallNeedsNoReclassify() {
         assertFalse(settings.consumeReclassifyPending())
     }
+
+    /** La détection a changé (pays reconnus) : les catégories déjà enregistrées sont reclassées une fois. */
+    @Test
+    fun detectorChangeTriggersReclassifyOnce() {
+        settings.keptLanguages() // installation à jour
+        t.db.languageQueries.putSetting("language.detector", "1") // détection d'une version précédente
+        val s = LanguageSettings(t.db)
+        assertTrue(s.consumeReclassifyPending())
+        assertFalse(s.consumeReclassifyPending())
+    }
 }

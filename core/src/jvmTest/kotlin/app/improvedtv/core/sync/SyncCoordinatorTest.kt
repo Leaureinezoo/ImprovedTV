@@ -71,7 +71,10 @@ class SyncCoordinatorTest {
                 if (delayMs > 0) kotlinx.coroutines.delay(delayMs)
                 val key = if (request.url.encodedPath.endsWith("/xmltv.php")) "xmltv" else request.url.parameters["action"]!!
                 requests += key
-                respond((bodies[key] ?: "[]").toString().encodeToByteArray(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+                when (val body = bodies[key]) {
+                    is HttpStatusCode -> respond(ByteArray(0), body)
+                    else -> respond((body ?: "[]").toString().encodeToByteArray(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+                }
             },
         ),
     )
@@ -97,8 +100,8 @@ class SyncCoordinatorTest {
         val seen = mutableListOf<SyncState>()
         backgroundScope.launch(Dispatchers.Unconfined) { coordinator.state.toList(seen) }
         coordinator.refreshAll(p)
-        val live = seen.indexOf(SyncState.Running(SyncStep.LIVE, liveReady = false))
-        val guide = seen.indexOf(SyncState.Running(SyncStep.GUIDE, liveReady = true))
+        val live = seen.indexOfFirst { it is SyncState.Running && it.step == SyncStep.LIVE && !it.liveReady }
+        val guide = seen.indexOfFirst { it is SyncState.Running && it.step == SyncStep.GUIDE && it.liveReady }
         assertTrue(live >= 0 && guide > live, "états vus : $seen")
     }
 
@@ -148,5 +151,63 @@ class SyncCoordinatorTest {
     fun refreshRunsOnlyTheGivenSteps() = runTest {
         coordinator.refresh(p, setOf(SyncStep.LIVE))
         assertEquals(listOf("get_live_categories", "get_live_streams"), requests.toList())
+    }
+
+    // --- Révisions du 15/12 : chargements manuels bloquants, étapes cochées une à une.
+
+    @Test
+    fun stepsReportedOneByOne() = runTest {
+        val seen = Collections.synchronizedList(mutableListOf<SyncState>())
+        backgroundScope.launch(Dispatchers.Unconfined) { coordinator.state.toList(seen) }
+        coordinator.refreshAll(p)
+        val guide = seen.filterIsInstance<SyncState.Running>().first { it.step == SyncStep.GUIDE }
+        assertEquals(StepStatus.DONE, guide.steps.getValue(SyncStep.LIVE).status)
+        assertEquals(StepStatus.RUNNING, guide.steps.getValue(SyncStep.GUIDE).status)
+        assertEquals(StepStatus.PENDING, guide.steps.getValue(SyncStep.SERIES).status)
+    }
+
+    @Test
+    fun failureMarksTheStepAndOthersContinue() = runTest {
+        bodies = bodies + ("get_vod_streams" to "<html/>")
+        coordinator.refreshAll(p)
+        val failed = assertIs<SyncState.Failed>(coordinator.state.value)
+        assertEquals(setOf(SyncStep.MOVIES), failed.failedSteps)
+        assertEquals(StepStatus.DONE, failed.steps.getValue(SyncStep.SERIES).status)
+        assertFalse("secret" in failed.steps.getValue(SyncStep.MOVIES).reason.orEmpty())
+    }
+
+    /** Revue de conception : un fournisseur sans guide n'empêche pas d'ouvrir la playlist. */
+    @Test
+    fun missingGuideIsUnavailableNotFailure() = runTest {
+        bodies = bodies + ("xmltv" to HttpStatusCode.NotFound)
+        val seen = Collections.synchronizedList(mutableListOf<SyncState>())
+        backgroundScope.launch(Dispatchers.Unconfined) { coordinator.state.toList(seen) }
+        coordinator.refreshAll(p)
+        assertEquals(SyncState.Idle, coordinator.state.value)
+        val last = seen.filterIsInstance<SyncState.Running>().last()
+        assertEquals(StepStatus.UNAVAILABLE, last.steps.getValue(SyncStep.GUIDE).status)
+        assertTrue(epgStore.state(p) != null)
+        assertTrue(coordinator.isComplete(p))
+    }
+
+    @Test
+    fun noGuideChannelIsUnavailable() = runTest {
+        bodies = bodies + ("get_live_streams" to """[{"stream_id":10,"name":"FR| TF1","category_id":"1"}]""")
+        coordinator.refreshAll(p)
+        assertEquals(SyncState.Idle, coordinator.state.value)
+        assertTrue(epgStore.state(p) != null)
+        assertTrue(coordinator.isComplete(p))
+    }
+
+    @Test
+    fun completeOnlyWhenEveryStepSucceededOnce() = runTest {
+        coordinator.refresh(p, setOf(SyncStep.LIVE))
+        assertFalse(coordinator.isComplete(p))
+        assertEquals(null, coordinator.lastLoadedAt(p))
+        coordinator.refresh(p, setOf(SyncStep.GUIDE, SyncStep.MOVIES))
+        clock = NOW + 1 * H
+        coordinator.refresh(p, setOf(SyncStep.SERIES))
+        assertTrue(coordinator.isComplete(p))
+        assertEquals(NOW, coordinator.lastLoadedAt(p)) // la partie la plus ancienne
     }
 }

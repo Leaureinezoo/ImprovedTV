@@ -53,7 +53,7 @@ class EpgSyncEdgeTest {
     }
 
     @Test
-    fun withoutShownChannelsNothingIsDownloadedNorSaved() = runTest {
+    fun withoutShownChannelsNothingIsDownloadedAndGuideIsUnavailable() = runTest {
         var guideRequests = 0
         val client = XtreamClient(SYNC_CREDS, HttpClient(MockEngine { request ->
             if (request.url.encodedPath.endsWith("/xmltv.php")) guideRequests++
@@ -62,7 +62,9 @@ class EpgSyncEdgeTest {
         val report = sync.refresh(p, client)
         assertEquals(0, report.programmeCount)
         assertEquals(0, guideRequests)
-        assertNull(store.state(p)) // rien n'est daté « frais » : le prochain lancement réessaiera
+        // Révision du 15/12 : guide « indisponible », enregistré vide pour que la playlist soit complète.
+        assertTrue(report.unavailable)
+        assertEquals(0, store.state(p)?.programmeCount)
     }
 
     @Test

@@ -72,7 +72,10 @@ sealed interface AuthResult {
 }
 
 /** Échec d'un appel Xtream. [reason] est déjà débarrassée des identifiants. */
-class XtreamException(val reason: String) : Exception(reason)
+open class XtreamException(val reason: String) : Exception(reason)
+
+/** Le fournisseur n'a pas de guide TV (xmltv.php en 404 ou 410) : ce n'est pas une panne. */
+class GuideUnavailableException : XtreamException("Guide TV indisponible chez le fournisseur")
 
 class XtreamClient(
     private val credentials: XtreamCredentials,
@@ -219,6 +222,7 @@ class XtreamClient(
         }
         try {
             statement.execute { response ->
+                if (response.status.value == 404 || response.status.value == 410) throw GuideUnavailableException()
                 if (!response.status.isSuccess()) throw XtreamException("HTTP ${response.status.value} (xmltv.php)")
                 val channel = response.bodyAsChannel()
                 var written = 0L

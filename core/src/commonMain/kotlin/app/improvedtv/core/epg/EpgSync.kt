@@ -4,6 +4,7 @@ import app.improvedtv.core.db.ImprovedTVDatabase
 import app.improvedtv.core.language.LanguageRules
 import app.improvedtv.core.language.LanguageSettings
 import app.improvedtv.core.xtream.XtreamClient
+import app.improvedtv.core.xtream.GuideUnavailableException
 import app.improvedtv.core.xtream.XtreamException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -19,7 +20,8 @@ import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import kotlin.time.TimeSource
 
-data class EpgSyncReport(val programmeCount: Int, val skippedCount: Int, val durationMs: Long)
+/** [unavailable] : pas de guide chez le fournisseur, ou aucune chaîne montrée qui en ait un ; ce n'est pas une erreur. */
+data class EpgSyncReport(val programmeCount: Int, val skippedCount: Int, val durationMs: Long, val unavailable: Boolean = false)
 
 /**
  * Recharge le guide TV d'une playlist : `xmltv.php` est téléchargé en flux dans un fichier temporaire, puis lu
@@ -51,14 +53,18 @@ class EpgSync(
             .map(EpgIds::normalize)
             .toSet()
         if (shown.isEmpty()) {
-            // Rien à afficher : ne pas télécharger 100 Mo pour rien, et ne pas dater un guide vide comme « frais ».
-            return EpgSyncReport(0, 0, started.elapsedNow().inWholeMilliseconds)
+            // Aucune chaîne montrée n'a de guide : rien à télécharger ; guide « indisponible » (la playlist reste complète).
+            return unavailable(playlistId, now, started)
         }
         val previousCount = store.state(playlistId)?.programmeCount ?: 0
         val coroutine = currentCoroutineContext()
         val file = Path(cacheDir, "xmltv-$playlistId.xml")
         try {
-            client.downloadXmltv(file, fileSystem)
+            try {
+                client.downloadXmltv(file, fileSystem)
+            } catch (e: GuideUnavailableException) {
+                return unavailable(playlistId, now, started)
+            }
             val generation = store.beginGeneration(playlistId)
             var count = 0
             val skipped: Int
@@ -120,6 +126,12 @@ class EpgSync(
         } finally {
             fileSystem.delete(file, mustExist = false)
         }
+    }
+
+    /** Guide indisponible : un guide vide est enregistré s'il n'y en a aucun (un guide précédent est gardé). */
+    private fun unavailable(playlistId: Long, now: Long, started: TimeSource.Monotonic.ValueTimeMark): EpgSyncReport {
+        if (store.state(playlistId) == null) store.commitGeneration(playlistId, store.beginGeneration(playlistId), now, 0)
+        return EpgSyncReport(0, 0, started.elapsedNow().inWholeMilliseconds, unavailable = true)
     }
 
     /** Langue des titres : celles gardées par l'utilisateur, dans l'ordre des règles (français et anglais d'abord). */

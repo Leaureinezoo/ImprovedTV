@@ -18,7 +18,11 @@ val releaseSigning: Properties? = run {
     val path = System.getenv("IMPROVEDTV_SIGNING") ?: "${System.getProperty("user.home")}/.improvedtv/signing.properties"
     val f = file(path)
     if (!f.exists()) return@run null
-    Properties().apply { f.inputStream().use { load(it) } }
+    Properties().apply {
+        f.inputStream().use { load(it) }
+        // Chemin de la clé relatif au dossier du fichier de réglages (ou absolu).
+        setProperty("storeFile", f.parentFile.resolve(getProperty("storeFile")).path)
+    }
 }
 
 android {

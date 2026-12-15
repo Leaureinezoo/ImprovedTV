@@ -59,7 +59,6 @@ fun LiveTvScreen(
     previewRow: ChannelRow?,
     onPreviewRowChange: (ChannelRow) -> Unit,
     onOpenFullscreen: (ChannelRow) -> Unit,
-    onOpenSettings: () -> Unit,
     onMessage: (String) -> Unit,
 ) {
     val categories by vm.categories.collectAsStateWithLifecycle()
@@ -143,28 +142,20 @@ fun LiveTvScreen(
     }
 
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 20.dp).onPreviewKeyEvent { event ->
-            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-            val key = TvKey.of(event.key.nativeKeyCode) ?: return@onPreviewKeyEvent false
-            if (key == TvKey.CENTER || key == TvKey.BACK) return@onPreviewKeyEvent false
-            val transition = LiveTvKeys.reduce(state.copy(previewEnabled = prefs.previewEnabled), key)
-            if (!transition.handled) return@onPreviewKeyEvent false
-            apply(transition, null)
-            true
-        },
+        Modifier.fillMaxSize()
+            // Le focus part vers la barre du haut (TvHome) : l'état le sait, retour y quitte l'app.
+            .onFocusChanged { if (!it.hasFocus && state.focus != TvFocus.HEADER) state = state.copy(focus = TvFocus.HEADER) }
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                val key = TvKey.of(event.key.nativeKeyCode) ?: return@onPreviewKeyEvent false
+                if (key == TvKey.CENTER || key == TvKey.BACK) return@onPreviewKeyEvent false
+                val transition = LiveTvKeys.reduce(state.copy(previewEnabled = prefs.previewEnabled), key)
+                if (!transition.handled) return@onPreviewKeyEvent false
+                apply(transition, null)
+                true
+            },
     ) {
-        Row(
-            Modifier.onFocusChanged { if (it.hasFocus) state = state.copy(focus = TvFocus.HEADER) },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Direct", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-            Text("   Films · Séries : bientôt", color = NuitBleutee.TextSecondary, modifier = Modifier.weight(1f))
-            // Rien au-dessus de la barre : « haut » ne doit pas faire disparaître le focus.
-            IconButton(onClick = onOpenSettings, modifier = Modifier.focusProperties { up = FocusRequester.Cancel }) {
-                Icon(AppIcons.Settings, contentDescription = "Réglages")
-            }
-        }
-        Row(Modifier.fillMaxSize().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             CategoryColumn(
                 categories, selected, vm::select, categoriesFocus,
                 Modifier.weight(0.24f).fillMaxHeight().onFocusChanged { if (it.hasFocus) state = state.copy(focus = TvFocus.CATEGORIES) },

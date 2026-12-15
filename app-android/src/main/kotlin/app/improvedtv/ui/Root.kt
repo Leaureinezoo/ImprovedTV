@@ -28,7 +28,12 @@ import app.improvedtv.AppContainer
 import app.improvedtv.feature.live.ChannelRow
 import app.improvedtv.feature.live.LiveViewModel
 import app.improvedtv.core.catalog.CatalogKind
+import androidx.compose.runtime.saveable.rememberSaveable
 import app.improvedtv.feature.home.PhoneHome
+import app.improvedtv.feature.home.TvHome
+import app.improvedtv.feature.home.TvTab
+import app.improvedtv.feature.vod.tv.VodTvScreen
+import app.improvedtv.player.tv.VodPlayerTvScreen
 import app.improvedtv.core.model.Episode
 import app.improvedtv.feature.series.SeriesScreen
 import app.improvedtv.feature.series.SeriesViewModel
@@ -199,38 +204,7 @@ private fun PhoneRoot(container: AppContainer) {
             }
         }
         composable(Routes.VOD_PLAYER) {
-            val item = vodPlaying
-            var nextUp by remember { mutableStateOf<Episode?>(null) }
-            if (item == null) {
-                LaunchedEffect(Unit) { nav.popBackStack() }
-            } else {
-                val leave = {
-                    container.player.stop()
-                    nav.popBackStack()
-                }
-                VodPlayerPhoneScreen(container.player, container.playerSettings, item, onBack = { leave() }, onEnded = { ended ->
-                    val next = if (ended.kind == PlayKind.EPISODE) playingSeries?.nextAfter(ended.itemId) else null
-                    if (next != null) nextUp = next else leave()
-                })
-                nextUp?.let { next ->
-                    NextEpisodeOverlay(
-                        label = "S${next.season} E${next.number} · ${next.title}",
-                        onPlayNow = {
-                            nextUp = null
-                            scope.launch {
-                                playingSeries?.nowPlaying(next, fromStart = true)?.let { following ->
-                                    container.player.play(following)
-                                    vodPlaying = following
-                                }
-                            }
-                        },
-                        onCancel = {
-                            nextUp = null
-                            leave()
-                        },
-                    )
-                }
-            }
+            VodPlayerRoute(container, vodPlaying, playingSeries, television = false, onPlaying = { vodPlaying = it }, onLeave = { nav.popBackStack() })
         }
         composable(Routes.PLAYER) {
             val row = playing
@@ -252,9 +226,21 @@ private fun PhoneRoot(container: AppContainer) {
 private fun TvRoot(container: AppContainer) {
     val nav = rememberNavController()
     val liveVm = viewModel { LiveViewModel(container) }
+    val moviesVm = viewModel(key = "vod-MOVIE") { VodViewModel(container, CatalogKind.MOVIE) }
+    val seriesVm = viewModel(key = "vod-SERIES") { VodViewModel(container, CatalogKind.SERIES) }
     var playing by remember { mutableStateOf<ChannelRow?>(null) }
+    var vodPlaying by remember { mutableStateOf<NowPlaying?>(null) }
+    var openSeries by remember { mutableStateOf<PosterRow?>(null) }
+    var playingSeries by remember { mutableStateOf<SeriesViewModel?>(null) }
+    var tab by rememberSaveable { mutableStateOf(TvTab.LIVE) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope { Dispatchers.Main.immediate }
+    val message: (String) -> Unit = { text -> scope.launch { snackbar.showSnackbar(text) } }
+    val playVod: (NowPlaying) -> Unit = { item ->
+        container.player.play(item)
+        vodPlaying = item
+        nav.navigate(Routes.VOD_PLAYER)
+    }
 
     NavHost(
         nav,
@@ -266,22 +252,38 @@ private fun TvRoot(container: AppContainer) {
         popExitTransition = { ExitTransition.None },
     ) {
         composable(Routes.LIVE) {
-            LiveTvScreen(
-                vm = liveVm,
-                player = container.player,
-                settings = container.playerSettings,
-                previewRow = playing,
-                onPreviewRowChange = { row -> playing = row },
-                onOpenFullscreen = { row ->
-                    playing = row
-                    nav.navigate(Routes.PLAYER)
+            TvHome(
+                tab = tab,
+                onTab = { next ->
+                    if (tab == TvTab.LIVE && next != TvTab.LIVE) container.player.stop() // l'aperçu s'arrête en quittant le direct
+                    tab = next
                 },
+                onSearch = { message("La recherche arrive à la prochaine étape.") },
                 onOpenSettings = {
-                    container.player.stop() // l'aperçu s'arrête en quittant l'écran du direct
+                    container.player.stop()
                     nav.navigate(Routes.SETTINGS)
                 },
-                onMessage = { message -> scope.launch { snackbar.showSnackbar(message) } },
-            )
+            ) { current ->
+                when (current) {
+                    TvTab.LIVE -> LiveTvScreen(
+                        vm = liveVm,
+                        player = container.player,
+                        settings = container.playerSettings,
+                        previewRow = playing,
+                        onPreviewRowChange = { row -> playing = row },
+                        onOpenFullscreen = { row ->
+                            playing = row
+                            nav.navigate(Routes.PLAYER)
+                        },
+                        onMessage = message,
+                    )
+                    TvTab.MOVIES -> VodTvScreen(moviesVm, playVod, onOpenSeries = {}, onMessage = message)
+                    TvTab.SERIES -> VodTvScreen(seriesVm, playVod, onOpenSeries = { row ->
+                        openSeries = row
+                        nav.navigate(Routes.SERIES)
+                    }, onMessage = message)
+                }
+            }
         }
         composable(Routes.PLAYER) {
             val row = playing
@@ -295,7 +297,74 @@ private fun TvRoot(container: AppContainer) {
                 )
             }
         }
+        composable(Routes.SERIES) {
+            val row = openSeries
+            if (row == null) {
+                LaunchedEffect(Unit) { nav.popBackStack() }
+            } else {
+                val vm = viewModel(key = "series-${row.item.id}") { SeriesViewModel(container, row.item) }
+                SeriesScreen(vm, row.name.title, onPlay = { item ->
+                    playingSeries = vm
+                    playVod(item)
+                }, onBack = { nav.popBackStack() }, onMessage = message)
+            }
+        }
+        composable(Routes.VOD_PLAYER) {
+            VodPlayerRoute(container, vodPlaying, playingSeries, television = true, onPlaying = { vodPlaying = it }, onLeave = { nav.popBackStack() })
+        }
         settingsRoutes(nav, container, padded = false)
     }
     Box(Modifier.fillMaxSize()) { SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)) }
+}
+
+/**
+ * Plein écran d'un film ou d'un épisode (téléphone ou télé). À la fin d'un épisode, l'épisode suivant est proposé avec
+ * un compte à rebours annulable (si la série a été ouverte) ; sinon, retour à la liste.
+ */
+@Composable
+private fun VodPlayerRoute(
+    container: AppContainer,
+    item: NowPlaying?,
+    series: SeriesViewModel?,
+    television: Boolean,
+    onPlaying: (NowPlaying) -> Unit,
+    onLeave: () -> Unit,
+) {
+    val scope = rememberCoroutineScope { Dispatchers.Main.immediate }
+    var nextUp by remember { mutableStateOf<Episode?>(null) }
+    if (item == null) {
+        LaunchedEffect(Unit) { onLeave() }
+        return
+    }
+    val leave = {
+        container.player.stop()
+        onLeave()
+    }
+    val onEnded: (NowPlaying) -> Unit = { ended ->
+        val next = if (ended.kind == PlayKind.EPISODE) series?.nextAfter(ended.itemId) else null
+        if (next != null) nextUp = next else leave()
+    }
+    if (television) {
+        VodPlayerTvScreen(container.player, container.playerSettings, item, onBack = { leave() }, onEnded = onEnded)
+    } else {
+        VodPlayerPhoneScreen(container.player, container.playerSettings, item, onBack = { leave() }, onEnded = onEnded)
+    }
+    nextUp?.let { next ->
+        NextEpisodeOverlay(
+            label = "S${next.season} E${next.number} · ${next.title}",
+            onPlayNow = {
+                nextUp = null
+                scope.launch {
+                    series?.nowPlaying(next, fromStart = true)?.let { following ->
+                        container.player.play(following)
+                        onPlaying(following)
+                    }
+                }
+            },
+            onCancel = {
+                nextUp = null
+                leave()
+            },
+        )
+    }
 }

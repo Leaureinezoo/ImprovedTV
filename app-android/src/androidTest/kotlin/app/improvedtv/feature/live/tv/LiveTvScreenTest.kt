@@ -75,7 +75,8 @@ class LiveTvScreenTest {
     fun okOnGearOpensSettings() {
         show()
         press(Key.DirectionDown)
-        repeat(3) { press(Key.DirectionUp) } // première chaîne, engrenage, puis un appui de trop : le focus reste sur l'engrenage
+        repeat(3) { press(Key.DirectionUp) }    // barre du haut, puis un appui de trop : le focus ne disparaît pas
+        repeat(6) { press(Key.DirectionRight) } // jusqu'à l'engrenage, le plus à droite
         press(Key.DirectionCenter)
         compose.waitUntil(5_000) { compose.onAllNodes(hasText("Recharger maintenant")).fetchSemanticsNodes().isNotEmpty() }
         assertTrue(app.engine.loads.isEmpty()) // aucun aperçu lancé

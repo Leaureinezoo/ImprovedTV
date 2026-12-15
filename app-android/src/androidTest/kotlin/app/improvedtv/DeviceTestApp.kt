@@ -49,12 +49,14 @@ internal class RecordingEngine : PlaybackEngine {
 }
 
 /** Conteneur sur une base de test dédiée (jamais celle de l'app), fournisseur simulé, lecteur simulé. */
-internal class DeviceTestApp(dbName: String) {
+internal class DeviceTestApp(dbName: String, extraHiddenCategories: Int = 0) {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     val engine = RecordingEngine()
+    @Volatile var delayMs = 0L
+    private val extraCategories = (1..extraHiddenCategories).joinToString("") { """,{"category_id":"x$it","category_name":"DE | Kanal $it"}""" }
     private val bodies = mapOf(
         "auth" to """{"user_info":{"auth":1,"status":"Active"}}""",
-        "get_live_categories" to """[{"category_id":"1","category_name":"FR | Généraliste"},{"category_id":"3","category_name":"Événements"}]""",
+        "get_live_categories" to """[{"category_id":"1","category_name":"FR | Généraliste"},{"category_id":"3","category_name":"Événements"}$extraCategories]""",
         "get_live_streams" to """[{"stream_id":10,"name":"FR| TF1 FHD","category_id":"1","epg_channel_id":"tf1.fr"},
             {"stream_id":12,"name":"FR| France 2 HD","category_id":"1","epg_channel_id":"france2.fr"},
             {"stream_id":13,"name":"Match du soir","category_id":"3"}]""",
@@ -71,6 +73,7 @@ internal class DeviceTestApp(dbName: String) {
         cacheDir = Path(context.cacheDir.path),
         clientFor = { creds ->
             XtreamClient(creds, HttpClient(MockEngine { request ->
+                if (delayMs > 0) kotlinx.coroutines.delay(delayMs)
                 val key = if (request.url.encodedPath.endsWith("/xmltv.php")) "xmltv" else request.url.parameters["action"] ?: "auth"
                 respond((bodies[key] ?: "[]").encodeToByteArray(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
             }))

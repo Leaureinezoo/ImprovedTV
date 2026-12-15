@@ -118,6 +118,34 @@ class AppContainer(
         }
     }
 
+    private val _manualReload = MutableStateFlow(false)
+    private var manualReloadJob: Job? = null
+
+    /** Vrai pendant un « Recharger maintenant » : un écran de chargement couvre l'app (retour du Pixel, 15/12). */
+    val manualReload: StateFlow<Boolean> = _manualReload.asStateFlow()
+
+    /**
+     * « Recharger maintenant » (réglages, tirer pour recharger) : tout est rechargé derrière un écran de chargement.
+     * Null si aucune playlist n'est active ou si un rechargement demandé est déjà en cours.
+     */
+    fun reloadNow(): Job? {
+        val active = playlistsState.value?.firstOrNull { it.isActive } ?: return null
+        if (manualReloadJob?.isActive == true) return null
+        _manualReload.value = true
+        return appScope.launch {
+            try {
+                sync.refreshAll(active.id)
+            } finally {
+                _manualReload.value = false
+            }
+        }.also { manualReloadJob = it }
+    }
+
+    /** Masque l'écran de chargement ; le rechargement continue (bouton « Continuer en arrière-plan »). */
+    fun continueReloadInBackground() {
+        _manualReload.value = false
+    }
+
     private val _catalogVersion = MutableStateFlow(0L)
 
     /** Change quand l'utilisateur montre ou cache des catégories, ou change de langues : les listes se relisent. */

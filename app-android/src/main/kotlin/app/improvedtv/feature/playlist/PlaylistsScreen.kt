@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import app.improvedtv.core.playlist.SavedPlaylist
+import app.improvedtv.ui.TitledScreen
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -44,11 +45,8 @@ fun PlaylistsScreen(vm: PlaylistsViewModel, onAdd: () -> Unit, onBack: () -> Uni
     val pending by vm.pendingDelete.collectAsStateWithLifecycle()
     val deleting by vm.deleting.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<SavedPlaylist?>(null) }
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(AppIcons.Back, contentDescription = "Retour") }
-            Text("Playlists", style = MaterialTheme.typography.headlineSmall)
-        }
+    TitledScreen("Playlists", onBack) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         LazyColumn(Modifier.weight(1f).widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             items(playlists, key = { it.id }) { p ->
                 Row(
@@ -77,6 +75,7 @@ fun PlaylistsScreen(vm: PlaylistsViewModel, onAdd: () -> Unit, onBack: () -> Uni
             Icon(AppIcons.Add, contentDescription = null)
             Text("Ajouter une playlist", Modifier.padding(start = 8.dp))
         }
+    }
     }
     pending?.let { p ->
         AlertDialog(

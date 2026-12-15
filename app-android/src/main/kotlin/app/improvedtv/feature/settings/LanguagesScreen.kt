@@ -22,7 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.improvedtv.core.catalog.CatalogKind
-import app.improvedtv.ui.theme.AppIcons
+import app.improvedtv.ui.TitledScreen
 import app.improvedtv.ui.theme.NuitBleutee
 
 private fun CatalogKind.label() = when (this) {
@@ -38,13 +38,8 @@ fun LanguagesScreen(vm: LanguagesViewModel, onBack: () -> Unit) {
     val available by vm.available.collectAsStateWithLifecycle()
     val toSort by vm.toSort.collectAsStateWithLifecycle()
     val hidden by vm.hidden.collectAsStateWithLifecycle()
-    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(AppIcons.Back, contentDescription = "Retour") }
-                Text("Langues", style = MaterialTheme.typography.headlineSmall)
-            }
-        }
+    TitledScreen("Langues", onBack) {
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Section("Langues gardées", "Les catégories dans ces langues sont montrées ; les autres sont masquées.") }
         item {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -72,6 +67,7 @@ fun LanguagesScreen(vm: LanguagesViewModel, onBack: () -> Unit) {
                 if (entry.view.userDecision == false) OutlinedButton(onClick = { vm.reset(entry.kind, entry.view.id) }) { Text("Automatique") }
             }
         }
+    }
     }
 }
 

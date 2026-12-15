@@ -21,7 +21,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.improvedtv.core.sync.SyncState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import app.improvedtv.feature.playlist.label
+import app.improvedtv.ui.TitledScreen
 import app.improvedtv.ui.theme.AppIcons
 import app.improvedtv.ui.theme.NuitBleutee
 import kotlinx.coroutines.flow.StateFlow
@@ -37,11 +40,8 @@ fun SettingsScreen(
     onBack: () -> Unit,
 ) {
     val sync by syncState.collectAsStateWithLifecycle()
-    Column(Modifier.fillMaxSize().padding(16.dp).widthIn(max = 720.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(AppIcons.Back, contentDescription = "Retour") }
-            Text("Réglages", style = MaterialTheme.typography.headlineSmall)
-        }
+    TitledScreen("Réglages", onBack) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).widthIn(max = 720.dp)) {
         SettingsEntry(AppIcons.List, "Playlists", "Ajouter, choisir l'active, modifier, supprimer", onPlaylists)
         SettingsEntry(AppIcons.Info, "Langues", "Langues gardées, catégories à trier et masquées", onLanguages)
         SettingsEntry(AppIcons.Play, "Lecteur", "Aperçu, calage de cadence, format du direct", onPlayer)
@@ -56,6 +56,7 @@ fun SettingsScreen(
             },
             onClick = { if (refreshing == null) onRefreshNow() },
         )
+    }
     }
 }
 

@@ -53,8 +53,11 @@ fun Root(container: AppContainer, television: Boolean) {
     theme {
         Box(Modifier.fillMaxSize().background(NuitBleutee.Background)) {
             val playlists by container.playlistsState.collectAsStateWithLifecycle()
+            val reloading by container.manualReload.collectAsStateWithLifecycle()
             val loaded = playlists ?: return@Box // lecture en cours : fond seul, sans clignotement
-            if (loaded.none { it.isActive }) {
+            if (reloading) {
+                Box(Modifier.safeDrawingPadding()) { ReloadScreen(container.sync.state, container::continueReloadInBackground) }
+            } else if (loaded.none { it.isActive }) {
                 Box(Modifier.safeDrawingPadding()) { AddPlaylistScreen(viewModel { AddPlaylistViewModel(container) }) }
             } else if (television) {
                 TvRoot(container)
@@ -85,11 +88,7 @@ private fun NavGraphBuilder.settingsRoutes(nav: NavHostController, container: Ap
                 onPlaylists = { nav.navigate(Routes.PLAYLISTS) },
                 onLanguages = { nav.navigate(Routes.LANGUAGES) },
                 onPlayer = { nav.navigate(Routes.PLAYER_SETTINGS) },
-                onRefreshNow = {
-                    container.playlistsState.value?.firstOrNull { it.isActive }?.let { active ->
-                        container.appScope.launch { container.sync.refreshAll(active.id) }
-                    }
-                },
+                onRefreshNow = { container.reloadNow() },
                 onBack = { nav.popBackStack() },
             )
         }
@@ -142,11 +141,8 @@ private fun PhoneRoot(container: AppContainer) {
                             }
                         }
                     },
-                    onRefresh = {
-                        container.playlistsState.value?.firstOrNull { it.isActive }?.let { active ->
-                            container.appScope.launch { container.sync.refreshAll(active.id) }
-                        }
-                    },
+                    onRefresh = { container.reloadNow() },
+                    onSearch = { scope.launch { snackbar.showSnackbar("La recherche arrive avec les films et les séries, à la prochaine étape.") } },
                     onOpenSettings = { nav.navigate(Routes.SETTINGS) },
                 )
             }

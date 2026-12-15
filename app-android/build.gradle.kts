@@ -3,10 +3,10 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-val appVersionName = "0.1.3"
-val appVersionCode = 4
+val appVersionName = "0.1.4"
+val appVersionCode = 5
 
-// Le fichier produit porte la version : improvedtv-0.1.3-release.apk
+// Le fichier produit porte la version : improvedtv-0.1.4-release.apk
 base.archivesName.set("improvedtv-$appVersionName")
 
 android {

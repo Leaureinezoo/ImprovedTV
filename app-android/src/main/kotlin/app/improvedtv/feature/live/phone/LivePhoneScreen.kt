@@ -55,13 +55,14 @@ fun LivePhoneScreen(
     nowEpochSeconds: () -> Long,
     onPlay: (ChannelRow) -> Unit,
     onRefresh: () -> Unit,
+    onSearch: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("ImprovedTV", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            IconButton(onClick = {}, enabled = false) { Icon(AppIcons.Search, contentDescription = "Rechercher (bientôt)") }
+            IconButton(onClick = onSearch) { Icon(AppIcons.Search, contentDescription = "Rechercher") }
             IconButton(onClick = onOpenSettings) { Icon(AppIcons.Settings, contentDescription = "Réglages") }
         }
         PrimaryTabRow(selectedTabIndex = tab, containerColor = NuitBleutee.Background) {
@@ -102,7 +103,8 @@ private fun LiveList(
         Text("Rechargement incomplet : ${(sync as SyncState.Failed).reason}", color = MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
     }
-    PullToRefreshBox(isRefreshing = sync is SyncState.Running, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
+    // Le rechargement demandé ici s'affiche en plein écran (ReloadScreen) : pas d'indicateur qui reste affiché.
+    PullToRefreshBox(isRefreshing = false, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
         if (selected is LiveCategory.ToSort) {
             ToSortList(vm)
         } else {

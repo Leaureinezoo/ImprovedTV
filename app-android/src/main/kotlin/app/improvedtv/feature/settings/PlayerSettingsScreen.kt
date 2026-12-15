@@ -21,18 +21,17 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.improvedtv.core.xtream.OutputFormat
 import app.improvedtv.player.PlayerSettings
-import app.improvedtv.ui.theme.AppIcons
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import app.improvedtv.ui.TitledScreen
 import app.improvedtv.ui.theme.NuitBleutee
 
 /** Réglages > Lecteur : aperçu vidéo (télé), calage de cadence, format du direct (TS par défaut). */
 @Composable
 fun PlayerSettingsScreen(settings: PlayerSettings, onBack: () -> Unit) {
     val prefs by settings.prefs.collectAsStateWithLifecycle()
-    Column(Modifier.fillMaxSize().padding(16.dp).widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(AppIcons.Back, contentDescription = "Retour") }
-            Text("Lecteur", style = MaterialTheme.typography.headlineSmall)
-        }
+    TitledScreen("Lecteur", onBack) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Toggle("Aperçu vidéo (télé)", "Premier OK sur une chaîne : aperçu dans la fiche ; désactivé : plein écran directement.", prefs.previewEnabled) { on ->
             settings.update { it.copy(previewEnabled = on) }
         }
@@ -46,6 +45,7 @@ fun PlayerSettingsScreen(settings: PlayerSettings, onBack: () -> Unit) {
                 FilterChip(selected = prefs.liveFormat == format, onClick = { settings.update { it.copy(liveFormat = format) } }, label = { Text(label) })
             }
         }
+    }
     }
 }
 

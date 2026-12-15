@@ -3,7 +3,9 @@ package app.improvedtv
 import android.os.Build
 import android.os.Bundle
 import android.view.Display
+import android.graphics.Color
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.Lifecycle
@@ -24,7 +26,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // L'app est toujours sombre : barres système transparentes à icônes claires, même si le téléphone est en mode clair.
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+        )
         originalMode = currentDisplay().mode.toInfo()
         val television = isTelevision(this)
         setContent { Root(container, television) }

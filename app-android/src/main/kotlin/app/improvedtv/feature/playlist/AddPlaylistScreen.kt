@@ -31,6 +31,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.improvedtv.R
+import app.improvedtv.ui.TitledScreen
 import app.improvedtv.ui.theme.AppIcons
 import app.improvedtv.ui.theme.NuitBleutee
 
@@ -51,15 +52,12 @@ fun AddPlaylistScreen(vm: AddPlaylistViewModel, onBack: (() -> Unit)? = null) {
 @Composable
 private fun AddPlaylistForm(vm: AddPlaylistViewModel, problem: String?, onBack: (() -> Unit)?) {
     val form by vm.form.collectAsStateWithLifecycle()
+    TitledScreen(stringResource(R.string.add_playlist), onBack) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (onBack != null) {
-                IconButton(onClick = onBack) { Icon(AppIcons.Back, contentDescription = "Retour") }
-            }
-            Text(stringResource(R.string.add_playlist), style = MaterialTheme.typography.headlineSmall)
             Text(
                 "Colle l'adresse de ta playlist Xtream, ou saisis le serveur, l'identifiant et le mot de passe.",
                 color = NuitBleutee.TextSecondary,
@@ -101,5 +99,6 @@ private fun AddPlaylistForm(vm: AddPlaylistViewModel, problem: String?, onBack: 
             if (problem != null) Text(problem, color = MaterialTheme.colorScheme.error)
             Button(onClick = vm::submit, modifier = Modifier.fillMaxWidth()) { Text("Se connecter") }
         }
+    }
     }
 }

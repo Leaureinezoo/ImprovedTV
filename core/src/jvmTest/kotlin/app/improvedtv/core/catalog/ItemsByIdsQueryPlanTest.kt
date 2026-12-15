@@ -37,7 +37,7 @@ class ItemsByIdsQueryPlanTest {
     fun migrationFromVersionOneAddsTheIndex() {
         val t = TestDatabase()
         t.driver.execute(null, "DROP INDEX CatalogItem_byItem", 0)
-        ImprovedTVDatabase.Schema.migrate(t.driver, 1, ImprovedTVDatabase.Schema.version)
+        ImprovedTVDatabase.Schema.migrate(t.driver, 1, 2) // migration 1.sqm seule ; 2.sqm est testée par MigrationTest
         assertEquals(1L, t.count("SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'CatalogItem_byItem'"))
         assertTrue(ImprovedTVDatabase.Schema.version >= 2)
     }

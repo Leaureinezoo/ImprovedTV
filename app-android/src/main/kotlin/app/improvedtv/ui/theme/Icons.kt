@@ -1,5 +1,6 @@
 package app.improvedtv.ui.theme
 
+import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.List
@@ -64,4 +65,5 @@ object AppIcons {
     val Edit = Icons.Rounded.Edit
     val Expand = Icons.Rounded.ExpandMore
     val Info = Icons.Rounded.Info
+    val Theme = Icons.Rounded.Contrast
 }

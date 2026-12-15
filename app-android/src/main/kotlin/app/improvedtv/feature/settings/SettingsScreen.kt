@@ -39,6 +39,8 @@ fun SettingsScreen(
     onPlaylists: () -> Unit,
     onLanguages: () -> Unit,
     onPlayer: () -> Unit,
+    themeLabel: String,
+    onAppearance: () -> Unit,
     onRefreshNow: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -48,6 +50,7 @@ fun SettingsScreen(
         SettingsEntry(AppIcons.List, "Playlists", "Ajouter, choisir l'active, modifier, supprimer", onPlaylists)
         SettingsEntry(AppIcons.Info, "Langues", "Langues gardées, catégories à trier et masquées", onLanguages)
         SettingsEntry(AppIcons.Play, "Lecteur", "Aperçu, calage de cadence, format du direct", onPlayer)
+        SettingsEntry(AppIcons.Theme, "Apparence", "Thème : $themeLabel", onAppearance)
         val refreshing = sync as? SyncState.Running
         SettingsEntry(
             AppIcons.Refresh,

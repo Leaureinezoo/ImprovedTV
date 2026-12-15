@@ -119,7 +119,7 @@ private fun ProgrammeLine(p: ProgrammeRow, now: Long, modifier: Modifier) {
                 LinearProgressIndicator(
                     progress = { ((now - p.startEpochSeconds).toFloat() / span).coerceIn(0f, 1f) },
                     modifier = Modifier.padding(top = 6.dp).fillMaxWidth(0.6f).height(3.dp),
-                    color = NuitBleutee.Accent, trackColor = Color(0xFF2A2F39), strokeCap = StrokeCap.Round, drawStopIndicator = {},
+                    color = NuitBleutee.Accent, trackColor = NuitBleutee.Selected, strokeCap = StrokeCap.Round, drawStopIndicator = {},
                 )
             }
         }

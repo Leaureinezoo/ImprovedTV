@@ -1,5 +1,9 @@
 package app.improvedtv
 
+import app.improvedtv.ui.theme.SharedPrefsAppearanceStore
+import app.improvedtv.ui.theme.InMemoryAppearanceStore
+import app.improvedtv.ui.theme.AppearanceStore
+import app.improvedtv.ui.theme.AppearanceSettings
 import app.improvedtv.core.model.TitleDetails
 import android.content.Context
 import app.improvedtv.core.catalog.CatalogSearch
@@ -58,7 +62,11 @@ class AppContainer(
     clientFor: ((XtreamCredentials) -> XtreamClient)? = null,
     val nowEpochSeconds: () -> Long = { Clock.System.now().epochSeconds },
     private val engineFactory: () -> PlaybackEngine = { error("Aucun lecteur vidéo dans ce conteneur") },
+    appearanceStore: AppearanceStore = InMemoryAppearanceStore(),
 ) {
+    /** Thème choisi dans Réglages > Apparence (lu tout de suite : le premier écran a déjà le bon thème). */
+    val appearance = AppearanceSettings(appearanceStore)
+
     private val http by lazy { createHttpClient() }
     val clientFor: (XtreamCredentials) -> XtreamClient = clientFor ?: { XtreamClient(it, http) }
 
@@ -256,6 +264,7 @@ class AppContainer(
             secrets = AndroidKeystoreSecretStore(context),
             cacheDir = Path(context.cacheDir.path),
             engineFactory = { ExoPlayerEngine(context.applicationContext) },
+            appearanceStore = SharedPrefsAppearanceStore(context.applicationContext),
         )
     }
 }

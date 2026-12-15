@@ -110,7 +110,7 @@ fun MovieScreen(vm: MovieViewModel, television: Boolean, onPlay: (NowPlaying) ->
                         LinearProgressIndicator(
                             progress = { resume.fraction },
                             modifier = Modifier.fillMaxWidth().height(3.dp),
-                            color = NuitBleutee.Accent, trackColor = Color(0x33888888), strokeCap = StrokeCap.Round, drawStopIndicator = {},
+                            color = NuitBleutee.Accent, trackColor = NuitBleutee.Selected, strokeCap = StrokeCap.Round, drawStopIndicator = {},
                         )
                         remainingLabel(resume.positionMs, resume.durationMs)?.let { Text(it, color = NuitBleutee.TextSecondary) }
                     }

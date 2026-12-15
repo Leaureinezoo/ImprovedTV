@@ -26,7 +26,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // L'app est toujours sombre : barres système transparentes à icônes claires, même si le téléphone est en mode clair.
+        // Barres système transparentes ; la couleur de leurs icônes suit le thème choisi (Root, Réglages > Apparence).
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),

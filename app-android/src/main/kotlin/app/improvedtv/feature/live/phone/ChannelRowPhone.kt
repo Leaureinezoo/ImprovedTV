@@ -57,7 +57,7 @@ fun QualityBadge(quality: String) {
         quality,
         fontSize = 10.sp,
         color = NuitBleutee.TextSecondary,
-        modifier = Modifier.border(1.dp, Color(0xFF3A404B), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
+        modifier = Modifier.border(1.dp, NuitBleutee.TextSecondary.copy(alpha = 0.6f), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
     )
 }
 
@@ -70,7 +70,7 @@ fun NowLine(programme: ProgrammeRow, nowEpochSeconds: Long) {
         progress = { progress },
         modifier = Modifier.padding(top = 4.dp).fillMaxWidth(0.8f).height(2.dp),
         color = NuitBleutee.Accent,
-        trackColor = Color(0xFF2A2F39),
+        trackColor = NuitBleutee.Selected,
         strokeCap = StrokeCap.Round,
         drawStopIndicator = {},
     )

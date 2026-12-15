@@ -1,5 +1,11 @@
 package app.improvedtv.ui
 
+import app.improvedtv.feature.settings.AppearanceScreen
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.SideEffect
+import androidx.compose.foundation.isSystemInDarkTheme
+import android.app.Activity
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.background
@@ -70,7 +76,21 @@ import kotlinx.coroutines.launch
 /** Racine de l'interface : premier lancement tant qu'aucune playlist n'est active, sinon le direct. */
 @Composable
 fun Root(container: AppContainer, television: Boolean) {
-    val theme: @Composable (@Composable () -> Unit) -> Unit = if (television) { c -> ImprovedTvTvTheme(c) } else { c -> ImprovedTvTheme(c) }
+    val mode by container.appearance.mode.collectAsStateWithLifecycle()
+    val dark = mode.isDark(isSystemInDarkTheme())
+    // Icônes de l'heure et de la barre de gestes : claires sur le thème sombre, foncées sur le clair.
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            (view.context as? Activity)?.window?.let { window ->
+                WindowCompat.getInsetsController(window, view).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
+            }
+        }
+    }
+    val theme: @Composable (@Composable () -> Unit) -> Unit = if (television) { c -> ImprovedTvTvTheme(dark, c) } else { c -> ImprovedTvTheme(dark, c) }
     theme {
         Box(Modifier.fillMaxSize().background(NuitBleutee.Background)) {
             val playlists by container.playlistsState.collectAsStateWithLifecycle()
@@ -102,6 +122,7 @@ private object Routes {
     const val MOVIE = "movie"
     const val LANGUAGES = "languages"
     const val PLAYER_SETTINGS = "playerSettings"
+    const val APPEARANCE = "appearance"
 }
 
 /** Réglages, communs au téléphone et à la télé. [padded] : marges des barres système (téléphone). */
@@ -115,12 +136,15 @@ private fun NavGraphBuilder.settingsRoutes(nav: NavHostController, container: Ap
                 onPlaylists = { nav.navigate(Routes.PLAYLISTS) },
                 onLanguages = { nav.navigate(Routes.LANGUAGES) },
                 onPlayer = { nav.navigate(Routes.PLAYER_SETTINGS) },
+                themeLabel = container.appearance.mode.collectAsStateWithLifecycle().value.label,
+                onAppearance = { nav.navigate(Routes.APPEARANCE) },
                 onRefreshNow = { container.reloadNow() },
                 onBack = { nav.popBackStack() },
             )
         }
     }
     composable(Routes.LANGUAGES) { Box(frame()) { LanguagesScreen(viewModel { LanguagesViewModel(container) }, onBack = { nav.popBackStack() }) } }
+    composable(Routes.APPEARANCE) { Box(frame()) { AppearanceScreen(container.appearance, onBack = { nav.popBackStack() }) } }
     composable(Routes.PLAYER_SETTINGS) { Box(frame()) { PlayerSettingsScreen(container.playerSettings, onBack = { nav.popBackStack() }) } }
     composable(Routes.PLAYLISTS) {
         Box(frame()) { PlaylistsScreen(viewModel { PlaylistsViewModel(container) }, onAdd = { nav.navigate(Routes.ADD_PLAYLIST) }, onBack = { nav.popBackStack() }) }

@@ -20,7 +20,24 @@ class ThemeColorsTest {
         var color = Color.Unspecified
         compose.setContent { ImprovedTvTheme { val c = androidx.compose.material3.LocalContentColor.current; SideEffect { color = c } } }
         compose.waitForIdle()
-        assertEquals(NuitBleutee.Text, color)
+        assertEquals(DarkPalette.text, color)
+    }
+
+    /** Révision 1c (15/12) : en thème clair, le texte par défaut est foncé. */
+    @Test
+    fun lightThemeTextIsDark() {
+        var phone = Color.Unspecified
+        var tv = Color.Unspecified
+        compose.setContent {
+            ImprovedTvTvTheme(dark = false) {
+                val p = androidx.compose.material3.LocalContentColor.current
+                val t = androidx.tv.material3.LocalContentColor.current
+                SideEffect { phone = p; tv = t }
+            }
+        }
+        compose.waitForIdle()
+        assertEquals(LightPalette.text, phone)
+        assertEquals(LightPalette.text, tv)
     }
 
     @Test
@@ -35,7 +52,7 @@ class ThemeColorsTest {
             }
         }
         compose.waitForIdle()
-        assertEquals(NuitBleutee.Text, phone)
-        assertEquals(NuitBleutee.Text, tv)
+        assertEquals(DarkPalette.text, phone)
+        assertEquals(DarkPalette.text, tv)
     }
 }

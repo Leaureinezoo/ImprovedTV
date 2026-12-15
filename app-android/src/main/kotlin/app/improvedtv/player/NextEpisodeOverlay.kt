@@ -1,5 +1,8 @@
 package app.improvedtv.player
 
+import kotlinx.coroutines.flow.first
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -29,17 +32,21 @@ import kotlinx.coroutines.delay
 
 /**
  * Fin d'un épisode (spec 1c, « épisode suivant proposé automatiquement ») : compte à rebours de [seconds] s, visible
- * et annulable ; « Lire maintenant » ou la fin du compte lance le suivant, « Annuler » ou retour l'empêche.
+ * et annulable ; « Lire maintenant » ou la fin du compte lance le suivant, « Annuler » ou retour l'empêche. Le compte
+ * s'arrête quand l'app n'est plus au premier plan.
  */
 @Composable
 fun NextEpisodeOverlay(label: String, onPlayNow: () -> Unit, onCancel: () -> Unit, seconds: Int = 10) {
     var remaining by remember { mutableIntStateOf(seconds) }
     val focus = remember { FocusRequester() }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(Unit) {
         runCatching { focus.requestFocus() }
+        // Le compte ne tourne que quand l'app est au premier plan : l'épisode suivant ne démarre jamais caché.
         while (remaining > 0) {
+            lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
             delay(1_000)
-            remaining--
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) remaining--
         }
         onPlayNow()
     }

@@ -71,6 +71,9 @@ fun VodPlayerTvScreen(player: PlayerController, settings: PlayerSettings, item: 
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     var lastKeyAt by remember { mutableLongStateOf(0L) }
+    // Touche maintenue : la barre avance tout de suite, le flux n'est déplacé qu'au relâchement (un seul déplacement,
+    // pas une réouverture à chaque répétition : certains comptes n'acceptent qu'une connexion).
+    var pendingSeekMs by remember { mutableLongStateOf(0L) }
     val rootFocus = remember { FocusRequester() }
 
     LaunchedEffect(Unit) { player.ended.collect { onEnded(it) } }
@@ -88,6 +91,14 @@ fun VodPlayerTvScreen(player: PlayerController, settings: PlayerSettings, item: 
             overlay = VodOverlay.NONE
         }
     }
+    // Filet de sécurité si le relâchement n'arrive pas : déplacement après une courte pause.
+    LaunchedEffect(pendingSeekMs) {
+        if (pendingSeekMs != 0L) {
+            delay(SEEK_FLUSH_MS)
+            player.seekBy(pendingSeekMs)
+            pendingSeekMs = 0
+        }
+    }
     BackHandler {
         val transition = VodPlayerTvKeys.reduce(overlay, TvKey.BACK, 0)
         overlay = transition.overlay
@@ -98,6 +109,15 @@ fun VodPlayerTvScreen(player: PlayerController, settings: PlayerSettings, item: 
         Modifier.fillMaxSize().background(Color.Black).testTag("vodTvPlayer")
             .focusRequester(rootFocus).focusable()
             .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyUp) {
+                    val released = TvKey.of(event.key.nativeKeyCode)
+                    if ((released == TvKey.LEFT || released == TvKey.RIGHT) && pendingSeekMs != 0L) {
+                        player.seekBy(pendingSeekMs)
+                        pendingSeekMs = 0
+                        return@onPreviewKeyEvent true
+                    }
+                    return@onPreviewKeyEvent false
+                }
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val key = TvKey.of(event.key.nativeKeyCode) ?: return@onPreviewKeyEvent false
                 if (key == TvKey.BACK) return@onPreviewKeyEvent false // par le gestionnaire de retour d'Android
@@ -107,7 +127,8 @@ fun VodPlayerTvScreen(player: PlayerController, settings: PlayerSettings, item: 
                 overlay = transition.overlay
                 when (val action = transition.action) {
                     VodAction.TogglePause -> player.togglePause()
-                    is VodAction.SeekBy -> player.seekBy(action.deltaMs)
+                    is VodAction.SeekBy ->
+                        if (event.nativeKeyEvent.repeatCount == 0) player.seekBy(action.deltaMs) else pendingSeekMs += action.deltaMs
                     VodAction.Close -> onBack()
                     VodAction.None -> Unit
                 }
@@ -126,12 +147,12 @@ fun VodPlayerTvScreen(player: PlayerController, settings: PlayerSettings, item: 
             ) {
                 Text(item.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = Color.White)
                 LinearProgressIndicator(
-                    progress = { if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f },
+                    progress = { if (duration > 0) ((position + pendingSeekMs).toFloat() / duration).coerceIn(0f, 1f) else 0f },
                     modifier = Modifier.fillMaxWidth().height(4.dp),
                     color = NuitBleutee.Accent, trackColor = Color(0x55FFFFFF), strokeCap = StrokeCap.Round, drawStopIndicator = {},
                 )
                 Row {
-                    Text(formatPlaybackTime(position), color = Color.White, modifier = Modifier.weight(1f))
+                    Text(formatPlaybackTime((position + pendingSeekMs).coerceAtLeast(0)), color = Color.White, modifier = Modifier.weight(1f))
                     Text(formatPlaybackTime(duration), color = Color.White)
                 }
                 if (overlay == VodOverlay.CONTROLS) {
@@ -160,3 +181,5 @@ fun VodPlayerTvScreen(player: PlayerController, settings: PlayerSettings, item: 
         }
     }
 }
+
+private const val SEEK_FLUSH_MS = 700L

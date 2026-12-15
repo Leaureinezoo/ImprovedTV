@@ -45,7 +45,8 @@ internal class RecordingEngine : PlaybackEngine {
     override fun load(url: String, playWhenReady: Boolean) { loads += url }
     override fun play() { playing.value = true }
     override fun pause() { playing.value = false }
-    override fun stop() { playing.value = false }
+    @Volatile var stops = 0
+    override fun stop() { stops++; playing.value = false }
     override fun seekTo(positionMs: Long) { seeks += positionMs; position = positionMs }
     override fun positionMs(): Long = position
     override fun durationMs(): Long = duration

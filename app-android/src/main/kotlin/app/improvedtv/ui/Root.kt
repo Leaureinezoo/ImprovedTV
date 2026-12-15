@@ -339,11 +339,11 @@ private fun TvRoot(container: AppContainer) {
                         },
                         onMessage = message,
                     )
-                    TvTab.MOVIES -> VodTvScreen(moviesVm, playVod, onOpenSeries = {}, onMessage = message)
+                    TvTab.MOVIES -> VodTvScreen(moviesVm, playVod, onOpenSeries = {}, onMessage = message, onBack = { tab = TvTab.LIVE })
                     TvTab.SERIES -> VodTvScreen(seriesVm, playVod, onOpenSeries = { row ->
                         openSeries = row
                         nav.navigate(Routes.SERIES)
-                    }, onMessage = message)
+                    }, onMessage = message, onBack = { tab = TvTab.LIVE })
                 }
             }
         }
@@ -383,7 +383,8 @@ private fun TvRoot(container: AppContainer) {
                         container.player.play(item)
                         playing = row
                         tab = TvTab.LIVE
-                        nav.navigate(Routes.PLAYER)
+                        // Retour du plein écran : les trois colonnes avec l'aperçu en cours (spec §2), pas la recherche.
+                        nav.navigate(Routes.PLAYER) { popUpTo(Routes.LIVE) }
                     }
                 },
                 onPlayMovie = { row, fromStart ->

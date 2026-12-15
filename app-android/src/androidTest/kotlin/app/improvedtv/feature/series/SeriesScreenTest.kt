@@ -64,7 +64,8 @@ class SeriesScreenTest {
         compose.waitForIdle()
         Thread.sleep(1_500)
         assertEquals(1, app.engine.loads.size)
-        assertTrue(!has("Épisode suivant"))
+        assertTrue(!has("Épisode suivant dans")) // plus de compte à rebours
+        compose.waitUntil(5_000) { has("Épisode suivant S1 E2") } // la fiche de la série propose la suite
     }
 
     @Test

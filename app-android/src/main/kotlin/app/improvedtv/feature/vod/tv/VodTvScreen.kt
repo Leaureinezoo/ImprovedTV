@@ -1,5 +1,6 @@
 package app.improvedtv.feature.vod.tv
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -57,7 +58,7 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun VodTvScreen(vm: VodViewModel, onPlay: (NowPlaying) -> Unit, onOpenSeries: (PosterRow) -> Unit, onMessage: (String) -> Unit) {
+fun VodTvScreen(vm: VodViewModel, onPlay: (NowPlaying) -> Unit, onOpenSeries: (PosterRow) -> Unit, onMessage: (String) -> Unit, onBack: () -> Unit) {
     val categories by vm.categories.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope { Dispatchers.Main.immediate }
@@ -65,6 +66,12 @@ fun VodTvScreen(vm: VodViewModel, onPlay: (NowPlaying) -> Unit, onOpenSeries: (P
     var initialFocus by remember { mutableStateOf(true) }
     val gridFocus = remember { FocusRequester() }
     val categoriesFocus = remember { FocusRequester() }
+    var contentHasFocus by remember { mutableStateOf(false) }
+
+    // Retour : de la grille (ou de « À trier ») aux catégories, puis des catégories à l'onglet Direct ; jamais hors de l'app.
+    BackHandler {
+        if (contentHasFocus) runCatching { categoriesFocus.requestFocus() } else onBack()
+    }
 
     fun play(row: PosterRow, fromStart: Boolean) {
         scope.launch { vm.nowPlayingMovie(row, fromStart)?.let(onPlay) ?: onMessage("Mot de passe introuvable : ressaisis-le dans Réglages > Playlists.") }
@@ -95,7 +102,7 @@ fun VodTvScreen(vm: VodViewModel, onPlay: (NowPlaying) -> Unit, onOpenSeries: (P
             }
         }
         if (selected is VodCategory.ToSort) {
-            ToSortColumn(vm, Modifier.weight(0.76f).fillMaxHeight())
+            ToSortColumn(vm, Modifier.weight(0.76f).fillMaxHeight().onFocusChanged { contentHasFocus = it.hasFocus })
         } else {
             val posters = vm.posters.collectAsLazyPagingItems()
             val firstId = if (posters.itemCount > 0) posters.peek(0)?.item?.id else null
@@ -110,7 +117,8 @@ fun VodTvScreen(vm: VodViewModel, onPlay: (NowPlaying) -> Unit, onOpenSeries: (P
                 contentPadding = PaddingValues(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
-                modifier = Modifier.weight(0.76f).fillMaxHeight().focusRequester(gridFocus).focusRestorer(),
+                modifier = Modifier.weight(0.76f).fillMaxHeight().focusRequester(gridFocus).focusRestorer()
+                    .onFocusChanged { contentHasFocus = it.hasFocus },
             ) {
                 items(posters.itemCount, key = posters.itemKey { it.item.id }) { index ->
                     val row = posters[index] ?: return@items

@@ -84,5 +84,21 @@ class VodTvScreenTest {
         compose.waitForIdle()
         val steps = app.engine.seeks.zipWithNext { a, b -> b - a }
         assertTrue(steps.any { it >= 30_000L }, "pas : $steps")
+        // Relecture finale : maintenir la touche ne rouvre pas le flux à chaque répétition (fournisseur à une connexion).
+        assertTrue(app.engine.seeks.size <= 3, "${app.engine.seeks.size} déplacements : ${app.engine.seeks}")
+    }
+
+    /** Relecture finale : retour dans Films ne quitte pas l'app : grille → catégories → onglet Direct. */
+    @Test
+    fun backFromFilmsGoesToCategoriesThenLive() {
+        openFilmsTab(started = false)
+        compose.waitForIdle()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        assertTrue(!compose.activity.isFinishing, "l'app s'est fermée")
+        assertTrue(has("Intouchables"), "toujours dans Films")
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitUntil(5_000) { has("Le JT") } // onglet Direct : la liste des chaînes et leur programme
+        assertTrue(!compose.activity.isFinishing, "l'app s'est fermée")
     }
 }

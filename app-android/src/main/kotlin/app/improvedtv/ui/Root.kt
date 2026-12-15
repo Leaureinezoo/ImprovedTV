@@ -1,5 +1,7 @@
 package app.improvedtv.ui
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -113,7 +115,15 @@ private fun PhoneRoot(container: AppContainer) {
     val scope = rememberCoroutineScope { Dispatchers.Main.immediate }
     val snackbar = remember { SnackbarHostState() }
 
-    NavHost(nav, startDestination = Routes.LIVE) {
+    NavHost(
+        nav,
+        startDestination = Routes.LIVE,
+        // Pas de fondu entre écrans : une vidéo (SurfaceView) ne s'estompe pas et resterait visible par-dessus le menu.
+        enterTransition = { EnterTransition.None },
+        exitTransition = { ExitTransition.None },
+        popEnterTransition = { EnterTransition.None },
+        popExitTransition = { ExitTransition.None },
+    ) {
         composable(Routes.LIVE) {
             Box(Modifier.safeDrawingPadding()) {
                 LivePhoneScreen(
@@ -165,7 +175,15 @@ private fun TvRoot(container: AppContainer) {
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope { Dispatchers.Main.immediate }
 
-    NavHost(nav, startDestination = Routes.LIVE) {
+    NavHost(
+        nav,
+        startDestination = Routes.LIVE,
+        // Pas de fondu entre écrans : une vidéo (SurfaceView) ne s'estompe pas et resterait visible par-dessus le menu.
+        enterTransition = { EnterTransition.None },
+        exitTransition = { ExitTransition.None },
+        popEnterTransition = { EnterTransition.None },
+        popExitTransition = { ExitTransition.None },
+    ) {
         composable(Routes.LIVE) {
             LiveTvScreen(
                 vm = liveVm,

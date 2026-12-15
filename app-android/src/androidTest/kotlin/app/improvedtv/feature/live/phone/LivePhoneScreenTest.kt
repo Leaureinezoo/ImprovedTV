@@ -58,4 +58,37 @@ class LivePhoneScreenTest {
         compose.waitUntil(5_000) { app.engine.loads.size == 2 }
         assertTrue(app.engine.loads.last().endsWith("/12.ts"))
     }
+
+    private fun openPlayer() {
+        show()
+        compose.onNodeWithText("TF1").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodes(androidx.compose.ui.test.hasTestTag("livePlayer")).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
+    }
+
+    /** Retour du Pixel (15/12) : l'écran s'assombrissait puis se verrouillait pendant la lecture. */
+    @Test
+    fun screenStaysOnWhileWatching() {
+        openPlayer()
+        val flags = compose.activity.window.attributes.flags
+        assertTrue(flags and android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0)
+    }
+
+    /** Retour du Pixel (15/12) : pas de paysage imposé, le lecteur suit la rotation du téléphone. */
+    @Test
+    fun playerFollowsPhoneRotation() {
+        openPlayer()
+        kotlin.test.assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, compose.activity.requestedOrientation)
+    }
+
+    /** Retour du Pixel (15/12) : au retour à la liste, la vidéo restait visible une seconde par-dessus le menu. */
+    @Test
+    fun backLeavesThePlayerAtOnce() {
+        openPlayer()
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.mainClock.advanceTimeBy(100)
+        compose.onNodeWithTag("livePlayer").assertDoesNotExist()
+        compose.mainClock.autoAdvance = true
+    }
 }

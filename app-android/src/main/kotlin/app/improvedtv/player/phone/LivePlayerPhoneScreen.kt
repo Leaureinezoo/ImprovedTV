@@ -1,7 +1,6 @@
 package app.improvedtv.player.phone
 
 import android.app.Activity
-import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -95,7 +94,7 @@ fun LivePlayerPhoneScreen(player: PlayerController, settings: PlayerSettings, vm
         }
     }
 
-    ImmersiveLandscape()
+    ImmersiveMode()
     BackHandler { if (sheet != null) sheet = null else onBack() }
     LaunchedEffect(controlsVisible, row, sheet) {
         if (controlsVisible && sheet == null) {
@@ -190,20 +189,15 @@ private fun ControlIcon(icon: ImageVector, label: String, onClick: () -> Unit, e
     }
 }
 
-/** Plein écran : barres système masquées et paysage, rétablis en quittant le lecteur. */
+/** Plein écran : barres système masquées, rétablies en quittant le lecteur. La rotation suit le réglage du téléphone. */
 @Composable
-private fun ImmersiveLandscape() {
+private fun ImmersiveMode() {
     val activity = LocalContext.current as? Activity ?: return
     val view = LocalView.current
     DisposableEffect(activity) {
         val controller = WindowCompat.getInsetsController(activity.window, view)
-        val previousOrientation = activity.requestedOrientation
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         controller.hide(WindowInsetsCompat.Type.systemBars())
-        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        onDispose {
-            controller.show(WindowInsetsCompat.Type.systemBars())
-            activity.requestedOrientation = previousOrientation
-        }
+        onDispose { controller.show(WindowInsetsCompat.Type.systemBars()) }
     }
 }

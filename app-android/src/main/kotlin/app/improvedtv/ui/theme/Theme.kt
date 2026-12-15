@@ -3,6 +3,7 @@ package app.improvedtv.ui.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 
 /** Style « Nuit bleutée » (spec 1c) : bleu nuit, accent bleu, focus contrasté pour la télécommande. */
@@ -53,12 +54,19 @@ private val TvColors = androidx.tv.material3.darkColorScheme(
     border = NuitBleutee.FocusOutline,
 )
 
-/** Thème des écrans téléphone (Material 3). */
+/**
+ * Thème des écrans téléphone (Material 3). Couleur de texte par défaut claire : MaterialTheme ne la fixe pas (seule
+ * une Surface le fait), et tout texte posé directement sur le fond serait noir, donc invisible.
+ */
 @Composable
-fun ImprovedTvTheme(content: @Composable () -> Unit) = MaterialTheme(colorScheme = PhoneColors, content = content)
+fun ImprovedTvTheme(content: @Composable () -> Unit) = MaterialTheme(colorScheme = PhoneColors) {
+    CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides NuitBleutee.Text, content = content)
+}
 
 /** Thème des écrans télé (Compose for TV) ; le thème Material 3 reste disponible pour les éléments communs. */
 @Composable
 fun ImprovedTvTvTheme(content: @Composable () -> Unit) = ImprovedTvTheme {
-    androidx.tv.material3.MaterialTheme(colorScheme = TvColors, content = content)
+    androidx.tv.material3.MaterialTheme(colorScheme = TvColors) {
+        CompositionLocalProvider(androidx.tv.material3.LocalContentColor provides NuitBleutee.Text, content = content)
+    }
 }

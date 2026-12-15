@@ -43,8 +43,10 @@ fun VideoSurface(player: PlayerController, mode: ViewMode, aspect: AspectMode, m
     BoxWithConstraints(modifier.background(Color.Black).clipToBounds(), contentAlignment = Alignment.Center) {
         val (w, h) = VideoFrame.size(constraints.maxWidth, constraints.maxHeight, videoAspect, aspect)
         val density = LocalDensity.current
+        val cues by player.cues.collectAsStateWithLifecycle()
         Box(Modifier.requiredSize(with(density) { w.toDp() }, with(density) { h.toDp() })) {
             AndroidView(factory = { surface }, modifier = Modifier.requiredSize(with(density) { w.toDp() }, with(density) { h.toDp() }))
+            SubtitleOverlay(cues, w, h)
         }
     }
 }

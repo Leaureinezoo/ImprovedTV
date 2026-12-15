@@ -2,6 +2,8 @@
 
 package app.improvedtv.player
 
+import androidx.media3.common.text.CueGroup
+import androidx.media3.common.text.Cue
 import android.content.Context
 import android.os.SystemClock
 import android.view.SurfaceView
@@ -43,6 +45,8 @@ class ExoPlayerEngine(context: Context) : PlaybackEngine {
     private val _playing = MutableStateFlow(false)
     override val playing: StateFlow<Boolean> = _playing.asStateFlow()
 
+    private val _cues = MutableStateFlow<List<Cue>>(emptyList())
+    override val cues: StateFlow<List<Cue>> = _cues.asStateFlow()
     private val _tracks = MutableStateFlow<Map<TrackKind, List<TrackOption>>>(emptyMap())
     override val tracks: StateFlow<Map<TrackKind, List<TrackOption>>> = _tracks.asStateFlow()
 
@@ -62,6 +66,7 @@ class ExoPlayerEngine(context: Context) : PlaybackEngine {
         declaredFps = null
         _videoAspect.value = null
         _tracks.value = emptyMap()
+        _cues.value = emptyList()
         _techInfo.value = TechInfo()
         loadStartedAt = SystemClock.elapsedRealtime()
         player.setMediaItem(MediaItem.fromUri(url))
@@ -71,7 +76,10 @@ class ExoPlayerEngine(context: Context) : PlaybackEngine {
 
     override fun play() = player.play()
     override fun pause() = player.pause()
-    override fun stop() = player.stop()
+    override fun stop() {
+        player.stop()
+        _cues.value = emptyList()
+    }
     override fun seekTo(positionMs: Long) = player.seekTo(positionMs)
     override fun positionMs(): Long = player.currentPosition.coerceAtLeast(0)
     override fun durationMs(): Long = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0
@@ -98,6 +106,11 @@ class ExoPlayerEngine(context: Context) : PlaybackEngine {
     }
 
     private fun playerListener() = object : Player.Listener {
+        // Sans PlayerView, rien n'affiche les sous-titres : ils sont dessinés par VideoSurface.
+        override fun onCues(cueGroup: CueGroup) {
+            _cues.value = cueGroup.cues
+        }
+
         override fun onRenderedFirstFrame() {
             _techInfo.update { it.copy(timeToFirstFrameMs = SystemClock.elapsedRealtime() - loadStartedAt) }
             listener?.onFirstFrame()

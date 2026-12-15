@@ -29,6 +29,7 @@ internal class RecordingEngine : PlaybackEngine {
     override var listener: PlaybackEngine.Listener? = null
     override val techInfo = MutableStateFlow(TechInfo())
     override val videoAspect = MutableStateFlow<Float?>(16f / 9f)
+    override val cues = MutableStateFlow<List<androidx.media3.common.text.Cue>>(emptyList())
     override val tracks = MutableStateFlow<Map<TrackKind, List<TrackOption>>>(
         mapOf(
             TrackKind.AUDIO to listOf(

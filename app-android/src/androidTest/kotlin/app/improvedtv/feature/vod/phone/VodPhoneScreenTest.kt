@@ -99,4 +99,15 @@ class VodPhoneScreenTest {
         compose.waitUntil(5_000) { app.container.userData.resumePoint(playlistId, ResumeKind.MOVIE, 21)?.positionMs == 120_000L }
         assertEquals(120_000L, app.container.userData.resumePoint(playlistId, ResumeKind.MOVIE, 21)?.positionMs)
     }
+
+    /** Retour du Pixel (15/12) : une piste de sous-titres choisie ne s'affichait pas (rien ne dessinait le texte). */
+    @Test
+    fun subtitlesAreDrawnOverTheVideo() {
+        showFilms(started = true)
+        openPlayerFromStart()
+        compose.runOnUiThread { app.engine.cues.value = listOf(androidx.media3.common.text.Cue.Builder().setText("Bonjour Driss").build()) }
+        compose.waitUntil(5_000) { has("Bonjour Driss") }
+        compose.runOnUiThread { app.engine.cues.value = emptyList() }
+        compose.waitUntil(5_000) { !has("Bonjour Driss") }
+    }
 }

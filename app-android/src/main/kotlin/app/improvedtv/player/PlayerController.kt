@@ -1,5 +1,6 @@
 package app.improvedtv.player
 
+import androidx.media3.common.text.Cue
 import android.view.SurfaceView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -67,6 +68,9 @@ class PlayerController(
 
     val videoAspect: StateFlow<Float?> get() = engine.videoAspect
     val tracks: StateFlow<Map<TrackKind, List<TrackOption>>> get() = engine.tracks
+
+    /** Sous-titres à afficher par-dessus la vidéo. */
+    val cues: StateFlow<List<Cue>> get() = engine.cues
 
     fun selectTrack(kind: TrackKind, id: String?) = engine.selectTrack(kind, id)
 

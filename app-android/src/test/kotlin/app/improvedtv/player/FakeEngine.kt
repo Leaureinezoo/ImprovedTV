@@ -25,6 +25,7 @@ internal class FakeEngine : PlaybackEngine {
     override val techInfo = MutableStateFlow(TechInfo())
     override val videoAspect = MutableStateFlow<Float?>(null)
     override val tracks = MutableStateFlow<Map<TrackKind, List<TrackOption>>>(emptyMap())
+    override val cues = MutableStateFlow<List<androidx.media3.common.text.Cue>>(emptyList())
     val selections = mutableListOf<Pair<TrackKind, String?>>()
     override fun selectTrack(kind: TrackKind, id: String?) { selections += kind to id }
     fun firstFrame() = listener!!.onFirstFrame()

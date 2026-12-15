@@ -1,5 +1,6 @@
 package app.improvedtv.player
 
+import androidx.media3.common.text.Cue
 import android.view.SurfaceView
 import kotlinx.coroutines.flow.StateFlow
 
@@ -38,6 +39,9 @@ interface PlaybackEngine {
 
     /** Lecture en cours (ni en pause, ni en chargement, ni terminée). */
     val playing: StateFlow<Boolean>
+
+    /** Sous-titres à afficher maintenant (texte ou image), vides sans piste de sous-titres choisie. */
+    val cues: StateFlow<List<Cue>>
     fun attach(surface: SurfaceView?)
 
     /** Retire [surface] si c'est encore elle qui affiche la vidéo (une autre a pu prendre le relais entre-temps). */

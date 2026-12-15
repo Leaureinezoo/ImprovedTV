@@ -6,6 +6,7 @@ import app.improvedtv.core.model.Category
 import app.improvedtv.core.model.Episode
 import app.improvedtv.core.model.LiveChannel
 import app.improvedtv.core.model.SeriesInfo
+import app.improvedtv.core.model.TitleDetails
 import app.improvedtv.core.model.SeriesItem
 import app.improvedtv.core.model.VodItem
 import io.ktor.client.HttpClient
@@ -181,7 +182,8 @@ class XtreamClient(
                 return
             }
             val id = dto.id ?: return
-            episodes += Episode(id, dto.season ?: seasonHint ?: 0, dto.episodeNum ?: 0, dto.title ?: "", dto.containerExtension)
+            val (image, minutes) = TitleDetailsParser.episodeExtras(element)
+            episodes += Episode(id, dto.season ?: seasonHint ?: 0, dto.episodeNum ?: 0, dto.title ?: "", dto.containerExtension, image, minutes)
         }
         when (val raw = root["episodes"]) {
             is JsonObject -> raw.forEach { (season, list) ->
@@ -193,7 +195,15 @@ class XtreamClient(
             else -> Unit
         }
         val sorted = episodes.sortedWith(compareBy({ it.season }, { it.number }))
-        return SeriesInfo(sorted.map { it.season }.distinct(), sorted)
+        return SeriesInfo(sorted.map { it.season }.distinct(), sorted, TitleDetailsParser.parse(root["info"]))
+    }
+
+    /** Fiche d'un film (`get_vod_info`) : résumé, genre, acteurs, année, durée, note, images. */
+    suspend fun vodInfo(vodId: Long): TitleDetails {
+        val action = "get_vod_info"
+        val body = download(action, mapOf("vod_id" to vodId.toString())).readString()
+        val root = parseJson(body) as? JsonObject ?: throw XtreamException("Réponse inattendue pour $action")
+        return TitleDetailsParser.parse(root["info"])
     }
 
     /**

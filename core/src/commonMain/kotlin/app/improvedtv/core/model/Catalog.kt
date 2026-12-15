@@ -37,7 +37,31 @@ data class SeriesItem(
     val addedAtEpochSeconds: Long? = null,
 )
 
-data class Episode(val id: Long, val season: Int, val number: Int, val title: String, val containerExtension: String?)
+data class Episode(
+    val id: Long,
+    val season: Int,
+    val number: Int,
+    val title: String,
+    val containerExtension: String?,
+    val imageUrl: String? = null,
+    val durationMinutes: Int? = null,
+)
 
-/** Saisons et épisodes, triés par saison puis par numéro. */
-data class SeriesInfo(val seasons: List<Int>, val episodes: List<Episode>)
+/** Saisons et épisodes, triés par saison puis par numéro, et la fiche de la série. */
+data class SeriesInfo(val seasons: List<Int>, val episodes: List<Episode>, val details: TitleDetails = TitleDetails())
+
+/**
+ * Fiche d'un film ou d'une série chez le fournisseur (`get_vod_info`, partie `info` de `get_series_info`). Toute
+ * donnée absente, vide ou illisible vaut null : sa ligne disparaît de la fiche.
+ */
+data class TitleDetails(
+    val plot: String? = null,
+    val genre: String? = null,
+    val cast: String? = null,
+    val director: String? = null,
+    val year: Int? = null,
+    val durationMinutes: Int? = null,
+    val rating: Double? = null,
+    val posterUrl: String? = null,
+    val backdropUrl: String? = null,
+)

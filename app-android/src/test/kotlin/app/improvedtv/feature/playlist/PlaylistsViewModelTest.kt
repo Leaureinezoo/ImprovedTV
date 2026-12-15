@@ -46,9 +46,9 @@ class PlaylistsViewModelTest {
     }
 
     @Test
-    fun selectSwitchesActivePlaylist() = runTest {
+    fun openSwitchesActivePlaylist() = runTest {
         val vm = PlaylistsViewModel(c)
-        vm.select(b)
+        vm.open(b)
         vm.playlists.first { list -> list.singleOrNull { it.isActive }?.id == b }
         assertEquals(b, c.playlistRepo.active()?.id)
     }
@@ -85,5 +85,68 @@ class PlaylistsViewModelTest {
         vm.viewModelScope.cancel() // l'utilisateur quitte l'écran
         withContext(Dispatchers.IO) { repeat(1_000) { if (c.playlistRepo.all().none { it.id == b }) return@withContext; Thread.sleep(10) } }
         assertEquals(listOf(a), c.playlistRepo.all().map { it.id })
+    }
+
+    // --- Révision du 15/12 : écran Playlists central.
+
+    private suspend fun kotlinx.coroutines.test.TestScope.loadsSeen(): MutableList<app.improvedtv.ManualLoad?> {
+        val seen = java.util.Collections.synchronizedList(mutableListOf<app.improvedtv.ManualLoad?>())
+        backgroundScope.launch(Dispatchers.Unconfined) { c.manualLoad.collect { seen += it } }
+        return seen
+    }
+
+    private suspend fun waitIdle() = withContext(Dispatchers.IO) {
+        repeat(500) { if (c.manualLoad.value == null && c.sync.state.value !is SyncState.Running) return@withContext; Thread.sleep(10) }
+    }
+
+    @Test
+    fun emptyHubOffersAdd() = runTest {
+        val empty = TestApp().container
+        empty.reloadPlaylists()
+        assertEquals(emptyList(), PlaylistsViewModel(empty).rows.first())
+    }
+
+    @Test
+    fun openCompleteFreshPlaylistOpensAtOnce() = runTest {
+        c.sync.refreshAll(b)
+        c.reloadPlaylists()
+        val seen = loadsSeen()
+        PlaylistsViewModel(c).open(b)
+        c.playlistsState.first { list -> list?.firstOrNull { it.isActive }?.id == b }
+        waitIdle()
+        kotlin.test.assertTrue(seen.none { it != null }, "chargement bloquant inattendu : $seen")
+    }
+
+    @Test
+    fun openIncompletePlaylistRunsManualLoad() = runTest {
+        val seen = loadsSeen()
+        PlaylistsViewModel(c).open(b) // jamais chargée
+        c.playlistsState.first { list -> list?.firstOrNull { it.isActive }?.id == b }
+        waitIdle()
+        kotlin.test.assertTrue(seen.any { it?.playlistId == b }, "pas de chargement bloquant : $seen")
+        kotlin.test.assertTrue(c.sync.isComplete(b))
+    }
+
+    /** Review Focus 1 : app tuée en plein chargement → au lancement suivant, chargement bloquant, pas d'app à moitié vide. */
+    @Test
+    fun startupWithIncompleteActivePlaylistRunsManualLoad() = runTest {
+        c.reloadPlaylists()
+        val seen = loadsSeen()
+        c.startup().join()
+        waitIdle()
+        kotlin.test.assertTrue(seen.any { it?.playlistId == a }, "pas de chargement bloquant : $seen")
+        kotlin.test.assertTrue(c.sync.isComplete(a))
+    }
+
+    @Test
+    fun statusLineSaysWhatHappened() = runTest {
+        app.bodies = app.bodies + ("get_vod_streams" to "<html/>")
+        c.sync.refreshAll(a)
+        c.reloadPlaylists()
+        val rows = PlaylistsViewModel(c).rows.first { list -> list.size == 2 && list.first { it.id == a }.status.startsWith("Chargement incomplet") }
+        val rowA = rows.first { it.id == a }
+        kotlin.test.assertTrue("films" in rowA.status, rowA.status)
+        kotlin.test.assertTrue(rowA.incomplete)
+        assertEquals("Jamais chargée", rows.first { it.id == b }.status)
     }
 }

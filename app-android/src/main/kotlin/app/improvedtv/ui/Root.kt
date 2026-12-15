@@ -119,12 +119,16 @@ fun Root(container: AppContainer, television: Boolean) {
                     }
                     AddPlaylistScreen(vm, onBack = { addingFromPlaylists = false })
                 }
-            } else if (showPlaylists) {
+            } else if (showPlaylists || loaded.none { it.isActive }) {
+                // Écran Playlists central (révision du 15/12) : premier lancement, échec de chargement, code annulé.
                 Box(Modifier.phoneScreenPadding()) {
-                    PlaylistsScreen(viewModel { PlaylistsViewModel(container) }, onAdd = { addingFromPlaylists = true }, onBack = container::closePlaylists)
+                    val hasOpenPlaylist = loaded.any { it.isActive }
+                    PlaylistsScreen(
+                        viewModel(key = "playlists-hub") { PlaylistsViewModel(container) },
+                        onAdd = { addingFromPlaylists = true },
+                        onBack = if (hasOpenPlaylist) container::closePlaylists else null,
+                    )
                 }
-            } else if (loaded.none { it.isActive }) {
-                Box(Modifier.phoneScreenPadding()) { AddPlaylistScreen(viewModel { AddPlaylistViewModel(container) }) }
             } else if (television) {
                 TvRoot(container)
             } else {
@@ -173,7 +177,14 @@ private fun NavGraphBuilder.settingsRoutes(nav: NavHostController, container: Ap
     composable(Routes.APPEARANCE) { Box(frame()) { AppearanceScreen(container.appearance, onBack = { nav.popBackStack() }) } }
     composable(Routes.PLAYER_SETTINGS) { Box(frame()) { PlayerSettingsScreen(container.playerSettings, onBack = { nav.popBackStack() }) } }
     composable(Routes.PLAYLISTS) {
-        Box(frame()) { PlaylistsScreen(viewModel { PlaylistsViewModel(container) }, onAdd = { nav.navigate(Routes.ADD_PLAYLIST) }, onBack = { nav.popBackStack() }) }
+        Box(frame()) {
+            PlaylistsScreen(
+                viewModel { PlaylistsViewModel(container) },
+                onAdd = { nav.navigate(Routes.ADD_PLAYLIST) },
+                onBack = { nav.popBackStack() },
+                onOpened = { nav.popBackStack(Routes.LIVE, inclusive = false) },
+            )
+        }
     }
     composable(Routes.ADD_PLAYLIST) {
         val vm = viewModel { AddPlaylistViewModel(container) }

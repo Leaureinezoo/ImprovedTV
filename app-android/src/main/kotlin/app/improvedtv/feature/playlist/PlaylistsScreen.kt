@@ -40,35 +40,50 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.improvedtv.ui.theme.AppIcons
 import app.improvedtv.ui.theme.NuitBleutee
 
+/**
+ * Écran Playlists (révision du 15/12) : au premier lancement, après un échec de chargement, depuis Réglages.
+ * Chaque playlist : son nom et son état ; un appui l'ouvre ; « Réessayer » si son chargement est incomplet.
+ * [onBack] null : rien derrière (aucune playlist ouverte), le retour quitte l'app.
+ */
 @Composable
-fun PlaylistsScreen(vm: PlaylistsViewModel, onAdd: () -> Unit, onBack: () -> Unit) {
+fun PlaylistsScreen(vm: PlaylistsViewModel, onAdd: () -> Unit, onBack: (() -> Unit)?, onOpened: () -> Unit = {}) {
+    val rows by vm.rows.collectAsStateWithLifecycle()
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     val pending by vm.pendingDelete.collectAsStateWithLifecycle()
     val deleting by vm.deleting.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<SavedPlaylist?>(null) }
     TitledScreen("Playlists", onBack) {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        LazyColumn(Modifier.weight(1f).widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            items(playlists, key = { it.id }) { p ->
+        if (rows.isEmpty()) {
+            Text("Aucune playlist pour l'instant.", color = NuitBleutee.TextSecondary, modifier = Modifier.padding(8.dp))
+        }
+        LazyColumn(Modifier.weight(1f, fill = rows.isNotEmpty()).widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            items(rows, key = { it.id }) { row ->
                 Row(
-                    Modifier.fillMaxWidth().clickable { vm.select(p.id) }.padding(horizontal = 8.dp, vertical = 12.dp),
+                    Modifier.fillMaxWidth().clickable {
+                        vm.open(row.id)
+                        onOpened()
+                    }.padding(horizontal = 8.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    if (p.isActive) {
+                    if (row.active) {
                         Icon(AppIcons.Check, contentDescription = "Active", tint = NuitBleutee.Accent)
                     } else {
                         androidx.compose.foundation.layout.Spacer(Modifier.size(24.dp))
                     }
                     Column(Modifier.weight(1f)) {
-                        Text(p.name, style = MaterialTheme.typography.titleMedium)
+                        Text(row.name, style = MaterialTheme.typography.titleMedium)
                         Text(
-                            if (p.id in deleting) "Suppression… (après le rechargement en cours)" else p.server.baseUrl.substringAfter("://"),
-                            color = NuitBleutee.TextSecondary,
+                            if (row.id in deleting) "Suppression… (après le rechargement en cours)" else row.status,
+                            color = if (row.incomplete) MaterialTheme.colorScheme.error else NuitBleutee.TextSecondary,
                         )
                     }
-                    IconButton(onClick = { editing = p }) { Icon(AppIcons.Edit, contentDescription = "Modifier le mot de passe de ${p.name}") }
-                    IconButton(onClick = { vm.requestDelete(p.id) }) { Icon(AppIcons.Delete, contentDescription = "Supprimer ${p.name}") }
+                    if (row.incomplete) TextButton(onClick = { vm.retry(row.id) }) { Text("Réessayer") }
+                    IconButton(onClick = { editing = playlists.firstOrNull { it.id == row.id } }) {
+                        Icon(AppIcons.Edit, contentDescription = "Modifier ${row.name}")
+                    }
+                    IconButton(onClick = { vm.requestDelete(row.id) }) { Icon(AppIcons.Delete, contentDescription = "Supprimer ${row.name}") }
                 }
             }
         }

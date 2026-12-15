@@ -1,5 +1,6 @@
 package app.improvedtv
 
+import app.improvedtv.core.catalog.CatalogKind
 import app.improvedtv.core.sync.SyncState
 import app.improvedtv.core.sync.SyncStep
 import app.improvedtv.core.sync.StepStatus
@@ -307,7 +308,34 @@ class AppContainer(
             }
         }
         reloadPlaylists()
-        playlistRepo.active()?.let { sync.refreshIfNeeded(it.id) }
+        val active = playlistRepo.active() ?: return@launch
+        // Playlist jamais chargée en entier (échec, app tuée en plein chargement) : chargement bloquant (révision du 15/12).
+        if (withContext(Dispatchers.IO) { sync.isComplete(active.id) }) {
+            sync.refreshIfNeeded(active.id)
+        } else {
+            startManualLoad(active.id, missingSteps(active.id))?.join()
+        }
+    }
+
+    /** Étapes dont la playlist n'a encore aucune donnée (toutes si elle n'a jamais été chargée). */
+    fun missingSteps(playlistId: Long): Set<SyncStep> = buildSet {
+        if (catalogStore.state(playlistId, CatalogKind.LIVE) == null) add(SyncStep.LIVE)
+        if (epgStore.state(playlistId) == null) add(SyncStep.GUIDE)
+        if (catalogStore.state(playlistId, CatalogKind.MOVIE) == null) add(SyncStep.MOVIES)
+        if (catalogStore.state(playlistId, CatalogKind.SERIES) == null) add(SyncStep.SERIES)
+    }.ifEmpty { SyncStep.entries.toSet() }
+
+    /**
+     * « Ouvrir » depuis l'écran Playlists : complète → active tout de suite (parties périmées rechargées en
+     * arrière-plan) ; incomplète → chargement bloquant de ce qui manque, puis active.
+     */
+    fun openPlaylist(playlistId: Long): Job = appScope.launch {
+        val complete = withContext(Dispatchers.IO) { sync.isComplete(playlistId) }
+        if (!complete) startManualLoad(playlistId, withContext(Dispatchers.IO) { missingSteps(playlistId) })
+        withContext(Dispatchers.IO) { playlistRepo.setActive(playlistId) }
+        reloadPlaylists()
+        closePlaylists()
+        if (complete) sync.refreshIfNeeded(playlistId)
     }
 
     companion object {

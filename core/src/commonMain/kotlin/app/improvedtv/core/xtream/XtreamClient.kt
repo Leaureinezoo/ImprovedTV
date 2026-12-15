@@ -154,12 +154,13 @@ class XtreamClient(
             posterUrl = dto.icon,
             containerExtension = dto.containerExtension,
             tmdbId = dto.tmdb?.takeIf { it > 0 },
+            addedAtEpochSeconds = dto.added?.takeIf { it > 0 },
         )
     }
 
     fun seriesFlow(): Flow<SeriesItem> = fetchFlow("get_series", SeriesDto.serializer()) { dto ->
         val id = dto.seriesId ?: return@fetchFlow null
-        SeriesItem(id, dto.name ?: "", dto.categoryId, dto.cover, dto.tmdb?.takeIf { it > 0 })
+        SeriesItem(id, dto.name ?: "", dto.categoryId, dto.cover, dto.tmdb?.takeIf { it > 0 }, dto.lastModified?.takeIf { it > 0 })
     }
 
     /** Versions « liste », pour les petits usages (sonde). Pour le catalogue complet, utiliser les flux. */

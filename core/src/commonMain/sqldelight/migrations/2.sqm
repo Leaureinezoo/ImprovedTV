@@ -1,0 +1,8 @@
+-- Version 2 → 3 (phase 1c-2) : date d'ajout des films et séries (« Ajoutés récemment »), reprises d'épisodes avec leur série.
+ALTER TABLE CatalogItem ADD COLUMN added_at INTEGER;
+CREATE INDEX IF NOT EXISTS CatalogItem_byAdded ON CatalogItem(playlist_id, kind, generation, added_at);
+ALTER TABLE Progress ADD COLUMN series_id INTEGER;
+ALTER TABLE Progress ADD COLUMN season INTEGER;
+ALTER TABLE Progress ADD COLUMN episode INTEGER;
+ALTER TABLE Progress ADD COLUMN title TEXT;
+ALTER TABLE Progress ADD COLUMN container_ext TEXT;

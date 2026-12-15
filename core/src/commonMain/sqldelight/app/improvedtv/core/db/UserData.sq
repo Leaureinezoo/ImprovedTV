@@ -14,6 +14,11 @@ CREATE TABLE Progress (
     position_ms INTEGER NOT NULL,
     duration_ms INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
+    series_id INTEGER,
+    season INTEGER,
+    episode INTEGER,
+    title TEXT,
+    container_ext TEXT,
     PRIMARY KEY (playlist_id, kind, item_id)
 );
 

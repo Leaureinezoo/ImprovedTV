@@ -135,10 +135,10 @@ class CatalogSync(
             ItemRow(it.streamId, it.name, it.categoryId, it.logoUrl, it.epgChannelId, it.hasArchive, it.archiveDays, null, null, 0)
         }
         CatalogKind.MOVIE -> client.vodStreamsFlow().map {
-            ItemRow(it.streamId, it.name, it.categoryId, it.posterUrl, null, false, null, it.containerExtension, it.tmdbId, 0)
+            ItemRow(it.streamId, it.name, it.categoryId, it.posterUrl, null, false, null, it.containerExtension, it.tmdbId, 0, it.addedAtEpochSeconds)
         }
         CatalogKind.SERIES -> client.seriesFlow().map {
-            ItemRow(it.seriesId, it.name, it.categoryId, it.coverUrl, null, false, null, null, it.tmdbId, 0)
+            ItemRow(it.seriesId, it.name, it.categoryId, it.coverUrl, null, false, null, null, it.tmdbId, 0, it.addedAtEpochSeconds)
         }
     }
 

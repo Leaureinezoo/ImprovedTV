@@ -18,6 +18,8 @@ data class ItemRow(
     val containerExtension: String?,
     val tmdbId: Long?,
     val position: Int,
+    /** Date d'ajout chez le fournisseur (films, séries), pour « Ajoutés récemment ». */
+    val addedAtEpochSeconds: Long? = null,
 )
 
 /** Catégorie de la génération courante, avec sa langue détectée et la décision éventuelle de l'utilisateur. */
@@ -53,7 +55,7 @@ class CatalogStore(private val db: ImprovedTVDatabase) {
             q.insertItem(
                 playlistId, kind.name, generation, row.id, row.name, row.categoryId, row.imageUrl, row.epgChannelId,
                 if (row.hasArchive) 1L else 0L, row.archiveDays?.toLong(), row.containerExtension, row.tmdbId,
-                row.position.toLong(),
+                row.position.toLong(), row.addedAtEpochSeconds,
             )
             val rowId = q.lastInsertRowId().executeAsOne()
             q.insertSearch(TextNormalizer.normalize(row.name), rowId)
@@ -99,6 +101,10 @@ class CatalogStore(private val db: ImprovedTVDatabase) {
     fun items(playlistId: Long, kind: CatalogKind, categoryId: String, offset: Long, limit: Long, generation: Long): List<ItemRow> =
         q.itemsByCategory(playlistId, kind.name, generation, categoryId, limit, offset, ::itemRow).executeAsList()
 
+    /** « Ajoutés récemment » : catégories montrées seulement, plus récents d'abord, dans une génération imposée (pagination). */
+    fun recentlyAdded(playlistId: Long, kind: CatalogKind, keptLanguages: Set<String>, offset: Long, limit: Long, generation: Long): List<ItemRow> =
+        q.recentlyAdded(playlistId, kind.name, generation, keptLanguages, limit, offset, ::itemRow).executeAsList()
+
     /** Éléments de [ids] dans la génération courante, dans l'ordre de [ids] ; les ids disparus sont ignorés. */
     fun itemsByIds(playlistId: Long, kind: CatalogKind, ids: List<Long>): List<ItemRow> {
         val generation = state(playlistId, kind)?.generation ?: return emptyList()
@@ -111,8 +117,8 @@ class CatalogStore(private val db: ImprovedTVDatabase) {
     @Suppress("LongParameterList")
     private fun itemRow(
         itemId: Long, name: String, categoryId: String?, imageUrl: String?, epgChannelId: String?, hasArchive: Long,
-        archiveDays: Long?, containerExt: String?, tmdbId: Long?, position: Long,
-    ) = ItemRow(itemId, name, categoryId, imageUrl, epgChannelId, hasArchive == 1L, archiveDays?.toInt(), containerExt, tmdbId, position.toInt())
+        archiveDays: Long?, containerExt: String?, tmdbId: Long?, position: Long, addedAt: Long?,
+    ) = ItemRow(itemId, name, categoryId, imageUrl, epgChannelId, hasArchive == 1L, archiveDays?.toInt(), containerExt, tmdbId, position.toInt(), addedAt)
 
     /** Décision de l'utilisateur : true = montrer, false = cacher, null = revenir à la règle automatique. */
     fun setDecision(playlistId: Long, kind: CatalogKind, categoryId: String, visible: Boolean?) {

@@ -140,4 +140,30 @@ class CatalogStoreTest {
         assertEquals(ids, store.itemsByIds(p, live, ids).map { it.id })
         assertEquals(listOf(3L), store.itemsByIds(p, live, listOf(99_999L, 3L)).map { it.id }) // id disparu ignoré
     }
+
+    /** Phase 1c-2, « Ajoutés récemment » : plus récents d'abord, catégories montrées seulement. */
+    @Test
+    fun recentlyAddedNewestFirstInShownCategoriesOnly() {
+        val movie = CatalogKind.MOVIE
+        val g = commit(
+            listOf(
+                item(1, "fr").copy(addedAtEpochSeconds = 10), item(2, "fr").copy(addedAtEpochSeconds = 30),
+                item(3, "fr").copy(addedAtEpochSeconds = 20), item(4, "de").copy(addedAtEpochSeconds = 40),
+            ),
+            kind = movie,
+            categories = listOf(CategoryRow("fr", "FR | Films", 0, "fr"), CategoryRow("de", "DE | Filme", 1, "de")),
+        )
+        assertEquals(listOf(2L, 3L, 1L), store.recentlyAdded(p, movie, setOf("fr", "en"), 0, 10, g).map { it.id })
+    }
+
+    @Test
+    fun recentlyAddedWithoutDateComesLast() {
+        val movie = CatalogKind.MOVIE
+        val g = commit(
+            listOf(item(1, "fr"), item(2, "fr").copy(addedAtEpochSeconds = 5), item(3, "fr").copy(addedAtEpochSeconds = 0)),
+            kind = movie,
+            categories = listOf(CategoryRow("fr", "FR | Films", 0, "fr")),
+        )
+        assertEquals(2L, store.recentlyAdded(p, movie, setOf("fr"), 0, 10, g).first().id)
+    }
 }

@@ -48,11 +48,14 @@ CREATE TABLE CatalogItem (
     archive_days INTEGER,
     container_ext TEXT,
     tmdb_id INTEGER,
-    position INTEGER NOT NULL
+    position INTEGER NOT NULL,
+    added_at INTEGER
 );
 CREATE INDEX CatalogItem_byCategory ON CatalogItem(playlist_id, kind, generation, category_id, position);
 -- Favoris, reprises et zapping : recherche d'une chaîne par identifiant (migration 1.sqm pour les bases existantes).
 CREATE INDEX CatalogItem_byItem ON CatalogItem(playlist_id, kind, generation, item_id);
+-- « Ajoutés récemment » : parcours par date d'ajout décroissante (migration 2.sqm pour les bases existantes).
+CREATE INDEX CatalogItem_byAdded ON CatalogItem(playlist_id, kind, generation, added_at);
 
 -- Index plein texte sur les noms normalisés (TextNormalizer) ; item_rowid → CatalogItem.id.
 CREATE VIRTUAL TABLE CatalogSearch USING fts4(name_norm TEXT NOT NULL, item_rowid INTEGER NOT NULL, notindexed=item_rowid);
@@ -103,14 +106,14 @@ DELETE FROM CategoryDecision WHERE playlist_id = ?;
 -- ---------- éléments ----------
 insertItem:
 INSERT INTO CatalogItem(playlist_id, kind, generation, item_id, name, category_id, image_url, epg_channel_id,
-    has_archive, archive_days, container_ext, tmdb_id, position)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    has_archive, archive_days, container_ext, tmdb_id, position, added_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 lastInsertRowId:
 SELECT last_insert_rowid();
 
 itemsByCategory:
-SELECT item_id, name, category_id, image_url, epg_channel_id, has_archive, archive_days, container_ext, tmdb_id, position
+SELECT item_id, name, category_id, image_url, epg_channel_id, has_archive, archive_days, container_ext, tmdb_id, position, added_at
 FROM CatalogItem
 WHERE playlist_id = ? AND kind = ? AND generation = ? AND category_id = ?
 ORDER BY position
@@ -118,9 +121,21 @@ LIMIT ? OFFSET ?;
 
 -- Favoris, reprises : éléments d'une liste d'ids (par paquets de 500, sous la limite de 999 variables d'Android 8).
 itemsByIds:
-SELECT item_id, name, category_id, image_url, epg_channel_id, has_archive, archive_days, container_ext, tmdb_id, position
+SELECT item_id, name, category_id, image_url, epg_channel_id, has_archive, archive_days, container_ext, tmdb_id, position, added_at
 FROM CatalogItem
 WHERE playlist_id = ? AND kind = ? AND generation = ? AND item_id IN ?;
+
+-- « Ajoutés récemment » : catégories montrées seulement (même règle que `search`), plus récents d'abord. L'ordre
+-- suit l'index CatalogItem_byAdded (les éléments sans date, NULL, viennent en dernier en ordre décroissant).
+recentlyAdded:
+SELECT i.item_id, i.name, i.category_id, i.image_url, i.epg_channel_id, i.has_archive, i.archive_days, i.container_ext, i.tmdb_id, i.position, i.added_at
+FROM CatalogItem i
+JOIN Category c ON c.playlist_id = i.playlist_id AND c.kind = i.kind AND c.generation = i.generation AND c.category_id = i.category_id
+LEFT JOIN CategoryDecision d ON d.playlist_id = c.playlist_id AND d.kind = c.kind AND d.category_id = c.category_id
+WHERE i.playlist_id = :playlistId AND i.kind = :kind AND i.generation = :generation
+  AND (d.visible = 1 OR (d.visible IS NULL AND c.language IN :keptLanguages))
+ORDER BY i.added_at DESC
+LIMIT :limit OFFSET :offset;
 
 
 

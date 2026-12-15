@@ -102,6 +102,7 @@ internal data class VodStreamDto(
     @SerialName("stream_icon") @Serializable(FlexibleStringSerializer::class) val icon: String? = null,
     @SerialName("container_extension") @Serializable(FlexibleStringSerializer::class) val containerExtension: String? = null,
     @JsonNames("tmdb_id") @Serializable(FlexibleLongSerializer::class) val tmdb: Long? = null,
+    @Serializable(FlexibleLongSerializer::class) val added: Long? = null,
 )
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -112,6 +113,7 @@ internal data class SeriesDto(
     @SerialName("category_id") @Serializable(FlexibleStringSerializer::class) val categoryId: String? = null,
     @Serializable(FlexibleStringSerializer::class) val cover: String? = null,
     @JsonNames("tmdb_id") @Serializable(FlexibleLongSerializer::class) val tmdb: Long? = null,
+    @SerialName("last_modified") @Serializable(FlexibleLongSerializer::class) val lastModified: Long? = null,
 )
 
 @Serializable

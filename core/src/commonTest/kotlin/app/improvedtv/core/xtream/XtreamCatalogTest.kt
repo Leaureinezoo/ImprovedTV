@@ -2,6 +2,7 @@ package app.improvedtv.core.xtream
 
 import app.improvedtv.core.model.Category
 import app.improvedtv.core.model.LiveChannel
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -53,5 +54,19 @@ class XtreamCatalogTest {
         }
         assertFalse("secret" in e.reason)
         assertFalse("moi" in e.reason)
+    }
+
+    /** Phase 1c-2 : date d'ajout, pour « Ajoutés récemment ». */
+    @Test
+    fun vodAddedDateParsed() = runTest {
+        val v = clientReturning("""[{"stream_id":1,"name":"A","added":"1765000000"},{"stream_id":2,"name":"B","added":""},{"stream_id":3,"name":"C"}]""").vodStreams()
+        assertEquals(listOf(1_765_000_000L, null, null), v.map { it.addedAtEpochSeconds })
+    }
+
+    @Test
+    fun seriesLastModifiedParsed() = runTest {
+        val s = clientReturning("""[{"series_id":3,"name":"Lupin","last_modified":"1765000100"},{"series_id":4,"name":"X","last_modified":0}]""")
+            .seriesFlow().toList()
+        assertEquals(listOf(1_765_000_100L, null), s.map { it.addedAtEpochSeconds })
     }
 }

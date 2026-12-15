@@ -6,6 +6,15 @@ import app.improvedtv.core.xtream.XtreamServer
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
+/** Protection d'une playlist (révision du 15/12) : code pour la modifier (PROTECTED) ou à chaque accès (PARENTAL). */
+enum class ProtectionLevel { NONE, PROTECTED, PARENTAL }
+
+/** Clés du trousseau propres à une playlist : son code (empreinte) et ses essais faux. */
+object PlaylistSecrets {
+    fun pinKey(playlistId: Long) = "playlist.$playlistId.pin"
+    fun attemptsKey(playlistId: Long) = "playlist.$playlistId.pinAttempts"
+}
+
 /** Playlist enregistrée. Le mot de passe n'en fait pas partie : il vit dans le trousseau du système. */
 data class SavedPlaylist(
     val id: Long,
@@ -13,6 +22,7 @@ data class SavedPlaylist(
     val server: XtreamServer,
     val username: String,
     val isActive: Boolean,
+    val protection: ProtectionLevel = ProtectionLevel.NONE,
 )
 
 /** Plusieurs playlists enregistrées, au plus une active. La première ajoutée devient active. */
@@ -40,10 +50,15 @@ class PlaylistRepository(
         queries.activate(id)
     }
 
+    fun setProtection(id: Long, level: ProtectionLevel) = queries.setProtection(level.name, id)
+
     /** Supprimer la playlist active ne rend aucune autre active : c'est à l'utilisateur de choisir. */
     fun delete(id: Long) = queries.deleteById(id)
 
-    private fun Playlist.toSaved() = SavedPlaylist(id, name, XtreamServer(server_url), username, is_active == 1L)
+    private fun Playlist.toSaved() = SavedPlaylist(
+        id, name, XtreamServer(server_url), username, is_active == 1L,
+        ProtectionLevel.entries.firstOrNull { it.name == protection } ?: ProtectionLevel.NONE,
+    )
 }
 
 @OptIn(ExperimentalTime::class)

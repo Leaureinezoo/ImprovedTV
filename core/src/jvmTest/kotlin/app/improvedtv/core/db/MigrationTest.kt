@@ -35,6 +35,18 @@ class MigrationTest {
         assertEquals(1L, t.count("SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'CatalogItem_byAdded'"))
         assertEquals(1L, t.count("SELECT COUNT(*) FROM Progress WHERE item_id = 21 AND position_ms = 5000"))
         assertEquals(1L, t.count("SELECT COUNT(*) FROM CatalogItem WHERE item_id = 21"))
-        assertEquals(3L, ImprovedTVDatabase.Schema.version)
+        assertTrue(ImprovedTVDatabase.Schema.version >= 3)
+    }
+
+    /** Révision du 15/12 : protection des playlists ; une base en version 3 (Pixel, 0.2.x) passe en 4 sans perte. */
+    @Test
+    fun migration3to4AddsProtectionNone() {
+        val t = TestDatabase()
+        t.driver.execute(null, "ALTER TABLE Playlist DROP COLUMN protection", 0)
+        t.driver.execute(null, "INSERT INTO Playlist(name, server_url, username, is_active, created_at) VALUES ('P', 'http://d.tld', 'moi', 1, 7)", 0)
+        ImprovedTVDatabase.Schema.migrate(t.driver, 3, 4)
+        assertTrue("protection" in columns(t, "Playlist"))
+        assertEquals(1L, t.count("SELECT COUNT(*) FROM Playlist WHERE name = 'P' AND is_active = 1 AND protection = 'NONE'"))
+        assertEquals(4L, ImprovedTVDatabase.Schema.version)
     }
 }

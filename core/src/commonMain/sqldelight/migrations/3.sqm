@@ -1,0 +1,2 @@
+-- Version 3 → 4 (révision du 15/12) : protection d'une playlist par un code (le code lui-même n'est jamais en base).
+ALTER TABLE Playlist ADD COLUMN protection TEXT NOT NULL DEFAULT 'NONE';

@@ -1,0 +1,68 @@
+package app.improvedtv.security
+
+import app.improvedtv.TestApp
+import app.improvedtv.core.playlist.PlaylistSecrets
+import app.improvedtv.core.playlist.ProtectionLevel
+import app.improvedtv.core.xtream.XtreamServer
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+/** Révision du 15/12 : protection par code (protégée, contrôle parental), essais limités, suppression sans code. */
+class PlaylistProtectionTest {
+    private val app = TestApp()
+    private val repo = app.container.playlistRepo
+    private val secrets = app.secrets
+    private var now = 1_000L
+    private val protection = PlaylistProtection(repo, secrets) { now }
+    private val id = app.container.playlists.add("Enfants", XtreamServer("http://d.tld"), "moi", "secret")
+
+    @Test
+    fun levelIsPersisted() {
+        protection.protect(id, ProtectionLevel.PARENTAL, "1234")
+        assertEquals(ProtectionLevel.PARENTAL, repo.all().single().protection)
+        assertEquals(PinCheck.Ok, protection.check(id, "1234"))
+    }
+
+    @Test
+    fun fiveWrongCodesLockFor30Seconds() {
+        protection.protect(id, ProtectionLevel.PROTECTED, "1234")
+        assertEquals(PinCheck.Wrong(4), protection.check(id, "0000"))
+        assertEquals(PinCheck.Wrong(3), protection.check(id, "0000"))
+        assertEquals(PinCheck.Wrong(2), protection.check(id, "0000"))
+        assertEquals(PinCheck.Wrong(1), protection.check(id, "0000"))
+        assertEquals(PinCheck.Locked(30), protection.check(id, "0000"))
+        now += 10
+        assertEquals(PinCheck.Locked(20), protection.check(id, "1234")) // même le bon code attend
+        now += 20
+        assertEquals(PinCheck.Ok, protection.check(id, "1234"))
+    }
+
+    /** Review Focus 4 : redémarrer l'app ne remet pas le compteur à zéro. */
+    @Test
+    fun lockoutSurvivesRestart() {
+        protection.protect(id, ProtectionLevel.PARENTAL, "1234")
+        repeat(5) { protection.check(id, "0000") }
+        val restarted = PlaylistProtection(repo, secrets) { now }
+        assertEquals(PinCheck.Locked(30), restarted.check(id, "1234"))
+    }
+
+    @Test
+    fun unprotectNeedsTheCode() {
+        protection.protect(id, ProtectionLevel.PROTECTED, "1234")
+        assertEquals(PinCheck.Wrong(4), protection.unprotect(id, "9999"))
+        assertEquals(ProtectionLevel.PROTECTED, repo.all().single().protection)
+        assertEquals(PinCheck.Ok, protection.unprotect(id, "1234"))
+        assertEquals(ProtectionLevel.NONE, repo.all().single().protection)
+        assertNull(secrets.get(PlaylistSecrets.pinKey(id)))
+    }
+
+    @Test
+    fun deletingAPlaylistNeedsNoCodeAndForgetsIt() {
+        protection.protect(id, ProtectionLevel.PARENTAL, "1234")
+        repeat(2) { protection.check(id, "0000") }
+        app.container.playlists.delete(id)
+        assertNull(secrets.get(PlaylistSecrets.pinKey(id)))
+        assertNull(secrets.get(PlaylistSecrets.attemptsKey(id)))
+    }
+}

@@ -48,6 +48,9 @@ class PlaylistService(
         epgStore.deletePlaylistData(playlistId)
         userData.deletePlaylistData(playlistId)
         secrets.remove(secretKey(playlistId))
+        // Supprimer ne demande pas le code (révision du 15/12) : c'est aussi le recours en cas de code oublié.
+        secrets.remove(PlaylistSecrets.pinKey(playlistId))
+        secrets.remove(PlaylistSecrets.attemptsKey(playlistId))
         repo.delete(playlistId)
     }
 

@@ -5,7 +5,9 @@ CREATE TABLE Playlist (
     server_url TEXT NOT NULL,
     username TEXT NOT NULL,
     is_active INTEGER NOT NULL DEFAULT 0,
-    created_at INTEGER NOT NULL
+    created_at INTEGER NOT NULL,
+    -- Révision du 15/12 : NONE, PROTECTED (code pour modifier), PARENTAL (code à chaque accès). Le code vit dans le trousseau (empreinte).
+    protection TEXT NOT NULL DEFAULT 'NONE'
 );
 
 insert:
@@ -34,3 +36,6 @@ UPDATE Playlist SET is_active = 1 WHERE id = ?;
 
 deleteById:
 DELETE FROM Playlist WHERE id = ?;
+
+setProtection:
+UPDATE Playlist SET protection = ? WHERE id = ?;

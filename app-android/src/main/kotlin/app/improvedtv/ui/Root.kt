@@ -35,6 +35,8 @@ import app.improvedtv.feature.home.TvTab
 import app.improvedtv.feature.vod.tv.VodTvScreen
 import app.improvedtv.player.tv.VodPlayerTvScreen
 import app.improvedtv.core.model.Episode
+import app.improvedtv.feature.search.SearchScreen
+import app.improvedtv.feature.search.SearchViewModel
 import app.improvedtv.feature.series.SeriesScreen
 import app.improvedtv.feature.series.SeriesViewModel
 import app.improvedtv.feature.vod.PosterRow
@@ -91,6 +93,7 @@ private object Routes {
     const val SETTINGS = "settings"
     const val VOD_PLAYER = "vodPlayer"
     const val SERIES = "series"
+    const val SEARCH = "search"
     const val LANGUAGES = "languages"
     const val PLAYER_SETTINGS = "playerSettings"
 }
@@ -175,9 +178,39 @@ private fun PhoneRoot(container: AppContainer) {
                         nav.navigate(Routes.SERIES)
                     },
                     onRefresh = { container.reloadNow() },
-                    onSearch = { scope.launch { snackbar.showSnackbar("La recherche arrive avec les films et les séries, à la prochaine étape.") } },
+                    onSearch = { nav.navigate(Routes.SEARCH) },
                     onOpenSettings = { nav.navigate(Routes.SETTINGS) },
                     onMessage = { message -> scope.launch { snackbar.showSnackbar(message) } },
+                )
+            }
+        }
+        composable(Routes.SEARCH) {
+            val searchVm = viewModel { SearchViewModel(container) }
+            Box(Modifier.safeDrawingPadding()) {
+                SearchScreen(
+                    vm = searchVm,
+                    onOpenChannel = { found ->
+                        scope.launch {
+                            val row = liveVm.openFromSearch(found.hit) ?: return@launch
+                            val item = liveVm.nowPlaying(row) ?: return@launch snackbar.showSnackbar("Mot de passe introuvable : ressaisis-le dans Réglages > Playlists.").let {}
+                            container.player.play(item)
+                            playing = row
+                            nav.navigate(Routes.PLAYER)
+                        }
+                    },
+                    onPlayMovie = { row, fromStart ->
+                        scope.launch {
+                            val item = moviesVm.nowPlayingMovie(row, fromStart) ?: return@launch snackbar.showSnackbar("Mot de passe introuvable : ressaisis-le dans Réglages > Playlists.").let {}
+                            container.player.play(item)
+                            vodPlaying = item
+                            nav.navigate(Routes.VOD_PLAYER)
+                        }
+                    },
+                    onOpenSeries = { row ->
+                        openSeries = row
+                        nav.navigate(Routes.SERIES)
+                    },
+                    onBack = { nav.popBackStack() },
                 )
             }
         }
@@ -258,7 +291,10 @@ private fun TvRoot(container: AppContainer) {
                     if (tab == TvTab.LIVE && next != TvTab.LIVE) container.player.stop() // l'aperçu s'arrête en quittant le direct
                     tab = next
                 },
-                onSearch = { message("La recherche arrive à la prochaine étape.") },
+                onSearch = {
+                    container.player.stop() // l'aperçu du direct s'arrête en quittant l'écran
+                    nav.navigate(Routes.SEARCH)
+                },
                 onOpenSettings = {
                     container.player.stop()
                     nav.navigate(Routes.SETTINGS)
@@ -296,6 +332,33 @@ private fun TvRoot(container: AppContainer) {
                     onBack = { nav.popBackStack() },
                 )
             }
+        }
+        composable(Routes.SEARCH) {
+            val searchVm = viewModel { SearchViewModel(container) }
+            SearchScreen(
+                vm = searchVm,
+                onOpenChannel = { found ->
+                    scope.launch {
+                        val row = liveVm.openFromSearch(found.hit) ?: return@launch
+                        val item = liveVm.nowPlaying(row) ?: return@launch message("Mot de passe introuvable : ressaisis-le dans Réglages > Playlists.")
+                        container.player.play(item)
+                        playing = row
+                        tab = TvTab.LIVE
+                        nav.navigate(Routes.PLAYER)
+                    }
+                },
+                onPlayMovie = { row, fromStart ->
+                    scope.launch {
+                        val item = moviesVm.nowPlayingMovie(row, fromStart) ?: return@launch message("Mot de passe introuvable : ressaisis-le dans Réglages > Playlists.")
+                        playVod(item)
+                    }
+                },
+                onOpenSeries = { row ->
+                    openSeries = row
+                    nav.navigate(Routes.SERIES)
+                },
+                onBack = { nav.popBackStack() },
+            )
         }
         composable(Routes.SERIES) {
             val row = openSeries

@@ -1,6 +1,7 @@
 package app.improvedtv
 
 import android.content.Context
+import app.improvedtv.core.catalog.CatalogSearch
 import app.improvedtv.core.catalog.CatalogStore
 import app.improvedtv.core.catalog.CatalogSync
 import app.improvedtv.core.catalog.CategoryFilter
@@ -63,6 +64,7 @@ class AppContainer(
     val catalogStore = CatalogStore(db)
     val epgStore = EpgStore(db)
     val languages = LanguageSettings(db)
+    val catalogSearch = CatalogSearch(db, languages)
     val filter = CategoryFilter(catalogStore, languages)
     val userData = UserDataStore(db, nowEpochSeconds)
     val playlists = PlaylistService(playlistRepo, secrets, catalogStore, userData, epgStore)

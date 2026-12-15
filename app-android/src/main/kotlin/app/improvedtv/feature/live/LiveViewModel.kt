@@ -8,6 +8,7 @@ import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import app.improvedtv.AppContainer
 import app.improvedtv.core.catalog.CatalogKind
+import app.improvedtv.core.catalog.SearchHit
 import app.improvedtv.core.catalog.CategoryView
 import app.improvedtv.core.catalog.DisplayName
 import app.improvedtv.core.catalog.DisplayNames
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
@@ -132,6 +134,18 @@ class LiveViewModel(private val c: AppContainer) : ViewModel() {
 
     fun select(category: LiveCategory) {
         chosen.value = category
+    }
+
+    /**
+     * Chaîne ouverte depuis la recherche : sa catégorie devient la catégorie choisie (le zapping se fait dans celle-ci,
+     * spec 1c) ; renvoie la ligne de la chaîne à lire, ou null si elle n'est plus au catalogue.
+     */
+    suspend fun openFromSearch(hit: SearchHit): ChannelRow? {
+        val snap = snapshot.filterNotNull().first()
+        snap.categories.firstOrNull { it is LiveCategory.Normal && it.view.id == hit.categoryId }?.let(::select)
+        return withContext(Dispatchers.IO) {
+            rows(snap, c.catalogStore.itemsByIds(snap.playlistId, CatalogKind.LIVE, listOf(hit.itemId))).firstOrNull()
+        }
     }
 
     fun toggleFavorite(itemId: Long) {

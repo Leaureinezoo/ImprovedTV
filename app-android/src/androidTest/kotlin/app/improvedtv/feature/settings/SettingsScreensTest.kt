@@ -52,14 +52,4 @@ class SettingsScreensTest {
         compose.onNodeWithText("Recharger maintenant").assertDoesNotExist() // rien d'autre n'est cliquable
         compose.waitUntil(30_000) { compose.onAllNodes(hasText("Continuer en arrière-plan")).fetchSemanticsNodes().isEmpty() }
     }
-
-    /** Retour du Pixel (15/12) : la loupe ne restait pas sans réponse. */
-    @Test
-    fun searchIconExplainsWhenSearchArrives() {
-        runBlocking { app.load() }
-        compose.setContent { Root(app.container, television = false) }
-        compose.waitUntil(10_000) { compose.onAllNodes(hasText("TF1")).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithContentDescription("Rechercher").performClick()
-        compose.waitUntil(3_000) { compose.onAllNodes(hasText("La recherche arrive", substring = true)).fetchSemanticsNodes().isNotEmpty() }
-    }
 }

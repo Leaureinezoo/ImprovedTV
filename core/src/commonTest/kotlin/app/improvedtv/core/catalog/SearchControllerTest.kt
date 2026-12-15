@@ -17,7 +17,7 @@ class SearchControllerTest {
     private fun hit(name: String) = SearchHit(CatalogKind.LIVE, 1, name, null)
 
     private fun TestScope.controller(scope: CoroutineScope, search: suspend (String) -> List<SearchHit>) =
-        SearchController(scope, search, debounceMs = 200, searchDispatcher = UnconfinedTestDispatcher(testScheduler))
+        SearchController(scope, search, empty = emptyList(), debounceMs = 200, searchDispatcher = UnconfinedTestDispatcher(testScheduler))
 
     @Test
     fun typingQuicklySearchesOnce() = runTest {

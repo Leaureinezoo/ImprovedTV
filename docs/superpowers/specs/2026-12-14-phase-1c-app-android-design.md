@@ -291,3 +291,27 @@ La 1c est volumineuse. Elle sera exécutée en **trois plans**, chacun livrant u
   - écran des saisons et épisodes (maquette en 1c-2) ;
   - fonctionnalités de la phase 3 ;
   - nom et icône définitifs de l'app sur le lanceur.
+
+## 12. Révisions après la séance Pixel du 15/12/2026 (phase 1c-2)
+
+Retours de l'utilisateur sur la 0.2.0, puis choix faits sur maquettes (`.superpowers/brainstorm/fiche/fiche-et-theme.html`).
+Ils remplacent ce qui précède quand ils le contredisent.
+
+### Fiche film et fiche série (mise en page B, « compacte »)
+- Un appui (ou OK) sur l'affiche d'un film **ouvre sa fiche** au lieu de lancer la lecture ; idem depuis « Reprendre » et la recherche. Une série ouvre sa fiche, qui contient ses saisons et ses épisodes.
+- Téléphone, télé : l'**affiche à gauche**, à droite le titre, l'année, la durée (ou le nombre de saisons), le genre, la note et le badge de qualité ; pas de grande image de fond.
+- Boutons : principal « Lecture », ou « Reprendre à 42:10 » avec « Depuis le début » à côté si le film est entamé (barre d'avancement et « Il reste 1 h 10 ») ; pour une série « Reprendre S1 E3 », « Épisode suivant S1 E4 » ou « Regarder S1 E1 ». Bouton **favori** (☆) : les favoris forment une catégorie « Favoris » en tête de Films et de Séries, comme pour le direct.
+- Ensuite le résumé (replié, « Plus »), « Avec … », « Réalisation … ». Une donnée absente chez le fournisseur fait simplement disparaître sa ligne ; un échec de chargement des infos n'empêche jamais de lancer la lecture.
+- Série : saisons en pastilles, puis les épisodes avec leur image, leur durée ou « Il reste 27 min », et ✓ si vu.
+- Télé : à l'ouverture, le focus est sur le bouton principal (OK lance ou reprend) ; retour revient à la grille.
+- Données : `get_vod_info` (film) et la partie `info` de `get_series_info` (série, épisodes), lues à l'ouverture, avec un petit cache.
+
+### Thème clair et thème sombre
+- Les deux thèmes, **partout, télé comprise**. Par défaut le thème suit celui du système ; Réglages > Apparence : Système, Clair, Sombre.
+- Le thème clair garde la disposition ; le bleu y est plus foncé (lisibilité sur fond blanc). Le lecteur plein écran reste noir.
+
+### Autres changements
+- **Plus de « tirer pour recharger »** dans la liste des chaînes : le rechargement se demande dans Réglages.
+- **Plus de zapping par glissement** sur téléphone : les boutons chaîne précédente / suivante suffisent.
+- **Bords de l'écran (téléphone)** : le haut commence sous l'heure, le bas reste libre ; les listes défilent jusqu'au bord sous la barre de gestes, leur dernière ligne reste atteignable.
+- **Version** affichée dans Réglages. **Clé de signature définitive** gardée hors du dépôt ; la recherche et l'installation des mises à jour depuis l'app viennent dans une étape suivante (publication des versions sur GitHub).

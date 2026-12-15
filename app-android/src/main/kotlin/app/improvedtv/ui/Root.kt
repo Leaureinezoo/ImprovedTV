@@ -29,7 +29,13 @@ import app.improvedtv.feature.live.ChannelRow
 import app.improvedtv.feature.live.LiveViewModel
 import app.improvedtv.core.catalog.CatalogKind
 import app.improvedtv.feature.home.PhoneHome
+import app.improvedtv.core.model.Episode
+import app.improvedtv.feature.series.SeriesScreen
+import app.improvedtv.feature.series.SeriesViewModel
+import app.improvedtv.feature.vod.PosterRow
 import app.improvedtv.feature.vod.VodViewModel
+import app.improvedtv.player.NextEpisodeOverlay
+import app.improvedtv.player.PlayKind
 import app.improvedtv.player.NowPlaying
 import app.improvedtv.player.phone.VodPlayerPhoneScreen
 import app.improvedtv.feature.playlist.AddPlaylistScreen
@@ -79,6 +85,7 @@ private object Routes {
     const val ADD_PLAYLIST = "addPlaylist"
     const val SETTINGS = "settings"
     const val VOD_PLAYER = "vodPlayer"
+    const val SERIES = "series"
     const val LANGUAGES = "languages"
     const val PLAYER_SETTINGS = "playerSettings"
 }
@@ -119,6 +126,8 @@ private fun PhoneRoot(container: AppContainer) {
     val seriesVm = viewModel(key = "vod-SERIES") { VodViewModel(container, CatalogKind.SERIES) }
     var playing by remember { mutableStateOf<ChannelRow?>(null) }
     var vodPlaying by remember { mutableStateOf<NowPlaying?>(null) }
+    var openSeries by remember { mutableStateOf<PosterRow?>(null) }
+    var playingSeries by remember { mutableStateOf<SeriesViewModel?>(null) }
     val scope = rememberCoroutineScope { Dispatchers.Main.immediate }
     val snackbar = remember { SnackbarHostState() }
 
@@ -156,7 +165,10 @@ private fun PhoneRoot(container: AppContainer) {
                         vodPlaying = item
                         nav.navigate(Routes.VOD_PLAYER)
                     },
-                    onOpenSeries = { scope.launch { snackbar.showSnackbar("Saisons et épisodes : à la prochaine étape.") } },
+                    onOpenSeries = { row ->
+                        openSeries = row
+                        nav.navigate(Routes.SERIES)
+                    },
                     onRefresh = { container.reloadNow() },
                     onSearch = { scope.launch { snackbar.showSnackbar("La recherche arrive avec les films et les séries, à la prochaine étape.") } },
                     onOpenSettings = { nav.navigate(Routes.SETTINGS) },
@@ -164,15 +176,60 @@ private fun PhoneRoot(container: AppContainer) {
                 )
             }
         }
+        composable(Routes.SERIES) {
+            val row = openSeries
+            if (row == null) {
+                LaunchedEffect(Unit) { nav.popBackStack() }
+            } else {
+                val vm = viewModel(key = "series-${row.item.id}") { SeriesViewModel(container, row.item) }
+                Box(Modifier.safeDrawingPadding()) {
+                    SeriesScreen(
+                        vm = vm,
+                        title = row.name.title,
+                        onPlay = { item ->
+                            container.player.play(item)
+                            vodPlaying = item
+                            playingSeries = vm
+                            nav.navigate(Routes.VOD_PLAYER)
+                        },
+                        onBack = { nav.popBackStack() },
+                        onMessage = { message -> scope.launch { snackbar.showSnackbar(message) } },
+                    )
+                }
+            }
+        }
         composable(Routes.VOD_PLAYER) {
             val item = vodPlaying
+            var nextUp by remember { mutableStateOf<Episode?>(null) }
             if (item == null) {
                 LaunchedEffect(Unit) { nav.popBackStack() }
             } else {
-                VodPlayerPhoneScreen(container.player, container.playerSettings, item, onBack = {
+                val leave = {
                     container.player.stop()
                     nav.popBackStack()
+                }
+                VodPlayerPhoneScreen(container.player, container.playerSettings, item, onBack = { leave() }, onEnded = { ended ->
+                    val next = if (ended.kind == PlayKind.EPISODE) playingSeries?.nextAfter(ended.itemId) else null
+                    if (next != null) nextUp = next else leave()
                 })
+                nextUp?.let { next ->
+                    NextEpisodeOverlay(
+                        label = "S${next.season} E${next.number} · ${next.title}",
+                        onPlayNow = {
+                            nextUp = null
+                            scope.launch {
+                                playingSeries?.nowPlaying(next, fromStart = true)?.let { following ->
+                                    container.player.play(following)
+                                    vodPlaying = following
+                                }
+                            }
+                        },
+                        onCancel = {
+                            nextUp = null
+                            leave()
+                        },
+                    )
+                }
             }
         }
         composable(Routes.PLAYER) {

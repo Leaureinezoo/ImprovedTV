@@ -38,6 +38,9 @@ internal val VOD_CATALOG: Map<String, String> = mapOf(
         {"stream_id":22,"name":"Film mystère","category_id":"5","container_extension":"mp4","added":"400"}]""",
     "get_series_categories" to """[{"category_id":"4","category_name":"FR | Séries"}]""",
     "get_series" to """[{"series_id":30,"name":"Lupin","category_id":"4","last_modified":"200"}]""",
+    "get_series_info" to """{"episodes":{"1":[{"id":"3001","episode_num":1,"title":"Chapitre 1","container_extension":"mkv","season":1},
+        {"id":"3002","episode_num":2,"title":"Chapitre 2","container_extension":"mkv","season":1}],
+        "2":[{"id":"3101","episode_num":1,"title":"Chapitre 6","container_extension":"mkv","season":2}]}}""",
 )
 
 /** Guide : « Le JT » en cours sur TF1 à [TEST_NOW], puis « Météo ». */

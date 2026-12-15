@@ -19,7 +19,9 @@ import app.improvedtv.core.secret.SecretStore
 import app.improvedtv.core.sync.SyncCoordinator
 import app.improvedtv.core.userdata.UserDataStore
 import app.improvedtv.core.xtream.XtreamClient
+import app.improvedtv.core.model.SeriesInfo
 import app.improvedtv.core.xtream.XtreamCredentials
+import app.improvedtv.core.xtream.XtreamException
 import app.improvedtv.core.xtream.createHttpClient
 import app.improvedtv.player.ExoPlayerEngine
 import app.improvedtv.player.NowPlaying
@@ -170,6 +172,23 @@ class AppContainer(
         _manualReload.value = false
     }
 
+    private val seriesCache = object : LinkedHashMap<Long, Pair<Long, SeriesInfo>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Pair<Long, SeriesInfo>>?) = size > SERIES_CACHE_SIZE
+    }
+
+    /**
+     * Saisons et épisodes d'une série (appel réseau, hors du fil principal), gardés 30 min en mémoire pour 20 séries :
+     * revenir sur une série ne la recharge pas. Lève XtreamException (message sans identifiants) en cas d'échec.
+     */
+    suspend fun seriesInfo(playlistId: Long, seriesId: Long): SeriesInfo = withContext(Dispatchers.IO) {
+        val now = nowEpochSeconds()
+        synchronized(seriesCache) { seriesCache[seriesId]?.takeIf { now - it.first < SERIES_CACHE_SECONDS }?.let { return@withContext it.second } }
+        val credentials = credentials(playlistId) ?: throw XtreamException("Mot de passe introuvable : ressaisis-le dans Réglages > Playlists.")
+        val info = clientFor(credentials).seriesInfo(seriesId)
+        synchronized(seriesCache) { seriesCache[seriesId] = now to info }
+        info
+    }
+
     private val _catalogVersion = MutableStateFlow(0L)
 
     /** Change quand l'utilisateur montre ou cache des catégories, ou change de langues : les listes se relisent. */
@@ -198,6 +217,9 @@ class AppContainer(
     }
 
     companion object {
+        private const val SERIES_CACHE_SIZE = 20
+        private const val SERIES_CACHE_SECONDS = 30 * 60L
+
         fun create(context: Context): AppContainer = AppContainer(
             db = createDatabase(DriverFactory(context)),
             secrets = AndroidKeystoreSecretStore(context),

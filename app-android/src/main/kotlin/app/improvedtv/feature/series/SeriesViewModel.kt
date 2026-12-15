@@ -1,0 +1,112 @@
+package app.improvedtv.feature.series
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.improvedtv.AppContainer
+import app.improvedtv.core.catalog.ItemRow
+import app.improvedtv.core.catalog.Episodes
+import app.improvedtv.core.model.Episode
+import app.improvedtv.core.userdata.EpisodeRef
+import app.improvedtv.core.userdata.ResumeKind
+import app.improvedtv.core.userdata.ResumePoint
+import app.improvedtv.core.xtream.StreamUrls
+import app.improvedtv.core.xtream.XtreamException
+import app.improvedtv.player.NowPlaying
+import app.improvedtv.player.PlayKind
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+sealed interface SeriesUi {
+    data object Loading : SeriesUi
+    data class Failed(val message: String) : SeriesUi
+    data class Loaded(
+        val seasons: List<Pair<Int, List<Episode>>>,
+        val selectedSeason: Int,
+        val progress: Map<Long, ResumePoint>,
+        /** Dernier épisode entamé et non terminé de cette série (« Reprendre S1 E3 »). */
+        val resume: ResumePoint?,
+    ) : SeriesUi
+}
+
+/** Écran d'une série : saisons et épisodes (chargés à la demande chez le fournisseur), reprises, épisode suivant. */
+class SeriesViewModel(private val c: AppContainer, private val series: ItemRow) : ViewModel() {
+    private val _ui = MutableStateFlow<SeriesUi>(SeriesUi.Loading)
+    val ui: StateFlow<SeriesUi> = _ui.asStateFlow()
+    private var episodes: List<Episode> = emptyList()
+    private var loading: Job? = null
+
+    init {
+        load()
+        viewModelScope.launch { c.resumeVersion.drop(1).collect { refreshProgress() } }
+    }
+
+    fun retry() = load()
+
+    fun selectSeason(season: Int) = _ui.update { if (it is SeriesUi.Loaded) it.copy(selectedSeason = season) else it }
+
+    /** Épisode suivant de cette série (fin de lecture), null après le dernier. */
+    fun nextAfter(episodeId: Long): Episode? = Episodes.next(episodes, episodeId)
+
+    /** Épisode à ouvrir : reprise à la position enregistrée, sauf [fromStart] ou épisode terminé. */
+    suspend fun nowPlaying(episode: Episode, fromStart: Boolean): NowPlaying? = withContext(Dispatchers.IO) {
+        val playlistId = activeId() ?: return@withContext null
+        val credentials = c.credentials(playlistId) ?: return@withContext null
+        val resume = c.userData.resumePoint(playlistId, ResumeKind.EPISODE, episode.id)
+        NowPlaying(
+            itemId = episode.id,
+            title = "${series.name} · S${episode.season} E${episode.number}",
+            url = StreamUrls.episode(credentials, episode.id, episode.containerExtension),
+            kind = PlayKind.EPISODE,
+            startPositionMs = if (fromStart || resume == null || resume.finished) 0 else resume.positionMs,
+            episode = EpisodeRef(series.id, episode.season, episode.number, episode.title, episode.containerExtension),
+        )
+    }
+
+    /** Épisode correspondant à une reprise (bouton « Reprendre »). */
+    fun episodeOf(resume: ResumePoint): Episode? = episodes.firstOrNull { it.id == resume.itemId }
+
+    private fun activeId(): Long? = c.playlistsState.value?.firstOrNull { it.isActive }?.id
+
+    private fun load() {
+        loading?.cancel()
+        _ui.value = SeriesUi.Loading
+        loading = viewModelScope.launch {
+            val playlistId = activeId() ?: return@launch
+            _ui.value = try {
+                episodes = c.seriesInfo(playlistId, series.id).episodes
+                val (progress, resume) = withContext(Dispatchers.IO) { readProgress(playlistId) }
+                val seasons = Episodes.bySeason(episodes)
+                val season = resume?.episode?.season?.takeIf { s -> seasons.any { it.first == s } } ?: seasons.firstOrNull()?.first ?: 0
+                SeriesUi.Loaded(seasons, season, progress, resume)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: XtreamException) {
+                SeriesUi.Failed("Impossible de charger les épisodes : ${e.reason}")
+            } catch (e: Exception) {
+                SeriesUi.Failed("Impossible de charger les épisodes.")
+            }
+        }
+    }
+
+    private fun readProgress(playlistId: Long): Pair<Map<Long, ResumePoint>, ResumePoint?> {
+        val progress = c.userData.episodeProgress(playlistId, series.id)
+        val resume = progress.values.filter { !it.finished && it.positionMs > 0 }.maxByOrNull { it.updatedAtEpochSeconds }
+        return progress to resume
+    }
+
+    private fun refreshProgress() {
+        val playlistId = activeId() ?: return
+        viewModelScope.launch {
+            val (progress, resume) = withContext(Dispatchers.IO) { readProgress(playlistId) }
+            _ui.update { if (it is SeriesUi.Loaded) it.copy(progress = progress, resume = resume) else it }
+        }
+    }
+}

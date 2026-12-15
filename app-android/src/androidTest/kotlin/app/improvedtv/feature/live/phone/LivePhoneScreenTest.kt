@@ -1,6 +1,6 @@
 package app.improvedtv.feature.live.phone
 
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -8,6 +8,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.improvedtv.DeviceTestApp
+import app.improvedtv.TestHostActivity
 import app.improvedtv.ui.Root
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
@@ -18,7 +19,7 @@ import kotlin.test.assertTrue
 /** Direct sur téléphone, version B : base de test dédiée, fournisseur et lecteur simulés. */
 @RunWith(AndroidJUnit4::class)
 class LivePhoneScreenTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createAndroidComposeRule<TestHostActivity>()
     private val app = DeviceTestApp("live-phone-test.db")
 
     private fun show() {
@@ -51,7 +52,8 @@ class LivePhoneScreenTest {
     fun swipeUpZapsToNextChannel() {
         show()
         compose.onNodeWithText("TF1").performClick()
-        compose.waitUntil(5_000) { app.engine.loads.isNotEmpty() }
+        compose.waitUntil(5_000) { compose.onAllNodes(androidx.compose.ui.test.hasTestTag("livePlayer")).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
         compose.onNodeWithTag("livePlayer").performTouchInput { swipeUp() }
         compose.waitUntil(5_000) { app.engine.loads.size == 2 }
         assertTrue(app.engine.loads.last().endsWith("/12.ts"))

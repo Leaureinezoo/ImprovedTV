@@ -3,7 +3,7 @@ package app.improvedtv.player.tv
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -11,6 +11,8 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.improvedtv.DeviceTestApp
+import app.improvedtv.TvInputMode
+import app.improvedtv.TestHostActivity
 import app.improvedtv.player.TrackKind
 import app.improvedtv.ui.Root
 import kotlinx.coroutines.runBlocking
@@ -23,7 +25,7 @@ import kotlin.test.assertEquals
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class LivePlayerTvScreenTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createAndroidComposeRule<TestHostActivity>()
     private val app = DeviceTestApp("live-tv-player-test.db")
 
     private fun press(key: Key) {
@@ -33,7 +35,7 @@ class LivePlayerTvScreenTest {
 
     private fun openFullscreen() {
         runBlocking { app.load() }
-        compose.setContent { Root(app.container, television = true) }
+        compose.setContent { TvInputMode { Root(app.container, television = true) } }
         compose.waitUntil(10_000) { compose.onAllNodes(hasText("TF1")).fetchSemanticsNodes().isNotEmpty() }
         press(Key.DirectionCenter) // aperçu
         compose.waitUntil(5_000) { app.engine.loads.isNotEmpty() }

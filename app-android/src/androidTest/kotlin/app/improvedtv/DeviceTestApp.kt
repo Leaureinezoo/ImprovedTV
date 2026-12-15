@@ -86,3 +86,14 @@ internal class DeviceTestApp(dbName: String) {
         return id
     }
 }
+
+/**
+ * Une box Google TV n'a pas d'écran tactile : Compose y est toujours en mode « clavier », où tous les éléments
+ * cliquables (y compris ceux de Material 3) prennent le focus. Le Pixel des tests est tactile : on impose ce mode.
+ */
+@androidx.compose.runtime.Composable
+internal fun TvInputMode(content: @androidx.compose.runtime.Composable () -> Unit) {
+    val inputMode = androidx.compose.ui.platform.LocalInputModeManager.current
+    androidx.compose.runtime.LaunchedEffect(Unit) { inputMode.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard) }
+    content()
+}

@@ -42,6 +42,7 @@ import app.improvedtv.player.VideoSurface
 import app.improvedtv.player.ViewMode
 import app.improvedtv.player.playbackMessage
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -68,9 +69,8 @@ fun LivePlayerTvScreen(
     var overlay by remember { mutableStateOf(LiveOverlay.BANNER) }
     var panel by remember { mutableStateOf(SidePanel.OPTIONS) }
     var programme by remember { mutableStateOf<NowNext?>(null) }
-    val scope = rememberCoroutineScope()
+    val scope = rememberCoroutineScope { Dispatchers.Main.immediate }
     val rootFocus = remember { FocusRequester() }
-    val panelFocus = remember { FocusRequester() }
 
     LaunchedEffect(row.item.id) { programme = vm.nowNext(row) }
     LaunchedEffect(overlay, row.item.id) {
@@ -157,14 +157,13 @@ fun LivePlayerTvScreen(
                 )
             }
             LiveOverlay.OPTIONS -> Box(
-                Modifier.align(Alignment.CenterEnd).width(480.dp).fillMaxHeight().background(Color(0xF00F1115)).focusRequester(panelFocus),
+                Modifier.align(Alignment.CenterEnd).width(480.dp).fillMaxHeight().background(Color(0xF00F1115)),
             ) {
-                LaunchedEffect(panel) { runCatching { panelFocus.requestFocus() } }
                 val back = { overlay = LiveOverlay.ACTIONS }
                 when (panel) {
-                    SidePanel.OPTIONS -> OptionsPanel(player, settings, rawName = row.item.name)
-                    SidePanel.AUDIO -> TrackPicker(player, TrackKind.AUDIO, onDone = back)
-                    SidePanel.TEXT -> TrackPicker(player, TrackKind.TEXT, onDone = back)
+                    SidePanel.OPTIONS -> OptionsPanel(player, settings, rawName = row.item.name, focusOnOpen = true)
+                    SidePanel.AUDIO -> TrackPicker(player, TrackKind.AUDIO, focusOnOpen = true, onDone = back)
+                    SidePanel.TEXT -> TrackPicker(player, TrackKind.TEXT, focusOnOpen = true, onDone = back)
                 }
             }
         }

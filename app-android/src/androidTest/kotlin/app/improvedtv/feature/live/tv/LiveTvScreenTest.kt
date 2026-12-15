@@ -4,7 +4,6 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
-import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -12,6 +11,8 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.improvedtv.DeviceTestApp
+import app.improvedtv.TvInputMode
+import app.improvedtv.TestHostActivity
 import app.improvedtv.ui.Root
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
@@ -23,12 +24,12 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class LiveTvScreenTest {
-    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule val compose = createAndroidComposeRule<TestHostActivity>()
     private val app = DeviceTestApp("live-tv-test.db")
 
     private fun show() {
         runBlocking { app.load() }
-        compose.setContent { Root(app.container, television = true) }
+        compose.setContent { TvInputMode { Root(app.container, television = true) } }
         compose.waitUntil(10_000) { compose.onAllNodes(hasText("TF1")).fetchSemanticsNodes().isNotEmpty() }
         compose.waitForIdle()
     }
@@ -69,15 +70,14 @@ class LiveTvScreenTest {
         compose.onNodeWithText("Cacher").assertExists()
     }
 
-    /** Revue finale C1 : l'engrenage répond à OK même après avoir parcouru les chaînes. */
+    /** Revue finale C1 : l'engrenage répond à OK même après avoir parcouru les chaînes ; « haut » ne l'y fait pas perdre. */
     @Test
     fun okOnGearOpensSettings() {
         show()
         press(Key.DirectionDown)
-        repeat(4) { press(Key.DirectionUp) } // remonte jusqu'à la barre du haut
-        press(Key.DirectionRight)
+        repeat(3) { press(Key.DirectionUp) } // première chaîne, engrenage, puis un appui de trop : le focus reste sur l'engrenage
         press(Key.DirectionCenter)
-        compose.waitUntil(5_000) { compose.onAllNodes(hasText("Réglages")).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("Recharger maintenant")).fetchSemanticsNodes().isNotEmpty() }
         assertTrue(app.engine.loads.isEmpty()) // aucun aperçu lancé
     }
 

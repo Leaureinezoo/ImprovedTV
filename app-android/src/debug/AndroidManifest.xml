@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Version debug seulement : activité hôte des tests sur appareil, configurée comme MainActivity (rotation et
+     redimensionnement gérés sans recréation), pour que le passage en paysage du lecteur ne la détruise pas. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name=".TestHostActivity"
+            android:exported="false"
+            android:theme="@style/Theme.ImprovedTV"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode" />
+    </application>
+</manifest>

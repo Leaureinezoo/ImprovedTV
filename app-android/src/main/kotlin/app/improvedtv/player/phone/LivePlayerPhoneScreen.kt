@@ -60,6 +60,7 @@ import app.improvedtv.player.ViewMode
 import app.improvedtv.player.playbackMessage
 import app.improvedtv.ui.theme.AppIcons
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -78,7 +79,7 @@ fun LivePlayerPhoneScreen(player: PlayerController, settings: PlayerSettings, vm
     var sheet by remember { mutableStateOf<Sheet?>(null) }
     val prefs by settings.prefs.collectAsStateWithLifecycle()
     val error by player.error.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
+    val scope = rememberCoroutineScope { Dispatchers.Main.immediate }
     val swipeThreshold = with(LocalDensity.current) { 80.dp.toPx() }
 
     // Zaps traités l'un après l'autre, chacun à partir de la chaîne précédente : deux appuis rapides = deux chaînes plus loin.

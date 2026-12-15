@@ -14,6 +14,11 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -26,15 +31,27 @@ import app.improvedtv.ui.theme.NuitBleutee
 
 /** Options du lecteur (téléphone et télé) : format d'image, calage de cadence, relancer le flux, infos techniques. */
 @Composable
-fun OptionsPanel(player: PlayerController, settings: PlayerSettings, rawName: String?, modifier: Modifier = Modifier) {
+fun OptionsPanel(player: PlayerController, settings: PlayerSettings, rawName: String?, modifier: Modifier = Modifier, focusOnOpen: Boolean = false) {
     val prefs by settings.prefs.collectAsStateWithLifecycle()
+    val initial = remember { FocusRequester() }
+    if (focusOnOpen) {
+        LaunchedEffect(Unit) {
+            withFrameNanos {}
+            runCatching { initial.requestFocus() }
+        }
+    }
     var showTech by rememberSaveable { mutableStateOf(false) }
     Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Options", style = MaterialTheme.typography.titleLarge)
         Text("Format d'image", color = NuitBleutee.TextSecondary)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AspectMode.entries.forEach { mode ->
-                FilterChip(selected = prefs.aspect == mode, onClick = { settings.update { it.copy(aspect = mode) } }, label = { Text(mode.label) })
+                FilterChip(
+                    selected = prefs.aspect == mode,
+                    onClick = { settings.update { it.copy(aspect = mode) } },
+                    label = { Text(mode.label) },
+                    modifier = if (mode == prefs.aspect) Modifier.focusRequester(initial) else Modifier,
+                )
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -77,27 +94,48 @@ private fun TechInfoLines(player: PlayerController, rawName: String?) {
     }
 }
 
-/** Choix « Audio » ou « Sous-titres » : les pistes que l'appareil ne sait pas lire sont signalées. */
+/**
+ * Choix « Audio » ou « Sous-titres » : les pistes que l'appareil ne sait pas lire sont signalées. [focusOnOpen] (télé) :
+ * le focus va sur la piste en cours dès l'ouverture, sinon la télécommande ne sélectionnerait rien.
+ */
 @Composable
-fun TrackPicker(player: PlayerController, kind: TrackKind, modifier: Modifier = Modifier, onDone: () -> Unit) {
+fun TrackPicker(player: PlayerController, kind: TrackKind, modifier: Modifier = Modifier, focusOnOpen: Boolean = false, onDone: () -> Unit) {
     val tracks by player.tracks.collectAsStateWithLifecycle()
     val options = tracks[kind].orEmpty()
+    val initial = remember { FocusRequester() }
+    val selectedIndex = options.indexOfFirst { it.selected }
+    // Index de la ligne qui reçoit le focus : la piste en cours, sinon la première ligne.
+    val focusIndex = if (kind == TrackKind.TEXT) (if (selectedIndex >= 0) selectedIndex + 1 else 0) else selectedIndex.coerceAtLeast(0)
+    if (focusOnOpen) {
+        LaunchedEffect(Unit) {
+            withFrameNanos {}
+            runCatching { initial.requestFocus() }
+        }
+    }
+    fun Modifier.initialFocus(index: Int) = if (index == focusIndex) focusRequester(initial) else this
     Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(if (kind == TrackKind.AUDIO) "Audio" else "Sous-titres", style = MaterialTheme.typography.titleLarge)
         if (kind == TrackKind.TEXT) {
-            TrackChoice("Désactivés", selected = options.none { it.selected }, enabled = true) { player.selectTrack(kind, null); onDone() }
+            TrackChoice("Désactivés", selected = options.none { it.selected }, enabled = true, Modifier.initialFocus(0)) {
+                player.selectTrack(kind, null)
+                onDone()
+            }
         }
         if (options.isEmpty() && kind == TrackKind.AUDIO) Text("Aucune piste audio", color = NuitBleutee.TextSecondary)
-        options.forEach { option ->
+        options.forEachIndexed { index, option ->
             val label = if (option.supported) option.label else "${option.label} — non pris en charge sur cet appareil"
-            TrackChoice(label, option.selected, enabled = option.supported) { player.selectTrack(kind, option.id); onDone() }
+            val row = if (kind == TrackKind.TEXT) index + 1 else index
+            TrackChoice(label, option.selected, enabled = option.supported, Modifier.initialFocus(row)) {
+                player.selectTrack(kind, option.id)
+                onDone()
+            }
         }
     }
 }
 
 @Composable
-private fun TrackChoice(label: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+private fun TrackChoice(label: String, selected: Boolean, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    TextButton(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth()) {
         Text(label, modifier = Modifier.weight(1f), color = if (selected) NuitBleutee.Accent else MaterialTheme.colorScheme.onSurface)
     }
 }

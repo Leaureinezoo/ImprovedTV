@@ -1,6 +1,6 @@
 package app.improvedtv
 
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -18,7 +18,7 @@ import org.junit.runner.RunWith
 /** Premier lancement : sans playlist, l'app propose d'en ajouter une (base de test dédiée, jamais celle de l'app). */
 @RunWith(AndroidJUnit4::class)
 class LaunchTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createAndroidComposeRule<TestHostActivity>()
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val dbName = "launch-test.db"
 

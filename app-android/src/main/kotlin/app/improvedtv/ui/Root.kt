@@ -41,6 +41,7 @@ import app.improvedtv.player.tv.LivePlayerTvScreen
 import app.improvedtv.ui.theme.ImprovedTvTheme
 import app.improvedtv.ui.theme.ImprovedTvTvTheme
 import app.improvedtv.ui.theme.NuitBleutee
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /** Racine de l'interface : premier lancement tant qu'aucune playlist n'est active, sinon le direct. */
@@ -109,7 +110,7 @@ private fun PhoneRoot(container: AppContainer) {
     val nav = rememberNavController()
     val liveVm = viewModel { LiveViewModel(container) }
     var playing by remember { mutableStateOf<ChannelRow?>(null) }
-    val scope = rememberCoroutineScope()
+    val scope = rememberCoroutineScope { Dispatchers.Main.immediate }
     val snackbar = remember { SnackbarHostState() }
 
     NavHost(nav, startDestination = Routes.LIVE) {
@@ -162,7 +163,7 @@ private fun TvRoot(container: AppContainer) {
     val liveVm = viewModel { LiveViewModel(container) }
     var playing by remember { mutableStateOf<ChannelRow?>(null) }
     val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
+    val scope = rememberCoroutineScope { Dispatchers.Main.immediate }
 
     NavHost(nav, startDestination = Routes.LIVE) {
         composable(Routes.LIVE) {

@@ -20,6 +20,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -40,6 +41,7 @@ import app.improvedtv.player.PlayerSettings
 import app.improvedtv.ui.theme.AppIcons
 import app.improvedtv.ui.theme.NuitBleutee
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
@@ -68,7 +70,7 @@ fun LiveTvScreen(
     var state by remember { mutableStateOf(LiveTvState(TvFocus.CHANNELS, null, previewing?.item?.id)) }
     var highlightedRow by remember { mutableStateOf<ChannelRow?>(null) }
     var initialFocusPending by remember { mutableStateOf(true) }
-    val scope = rememberCoroutineScope()
+    val scope = rememberCoroutineScope { Dispatchers.Main.immediate }
     val categoriesFocus = remember { FocusRequester() }
     val channelsFocus = remember { FocusRequester() }
     val videoFocus = remember { FocusRequester() }
@@ -80,7 +82,7 @@ fun LiveTvScreen(
                 TvFocus.HEADER -> Unit
                 TvFocus.CATEGORIES -> categoriesFocus.requestFocus()
                 TvFocus.CHANNELS -> channelsFocus.requestFocus()
-                TvFocus.SHEET_VIDEO -> videoFocus.requestFocus()
+                TvFocus.SHEET_VIDEO -> Unit // voir plus bas : quand la vidéo est affichée
                 TvFocus.SHEET_BUTTONS -> buttonsFocus.requestFocus()
             }
         }
@@ -111,11 +113,18 @@ fun LiveTvScreen(
         highlightedRow = null
         state = state.copy(highlighted = null)
     }
+    // Le focus va sur la vidéo seulement une fois qu'elle est affichée (l'aperçu démarre après la lecture du mot de passe).
+    val videoVisible = state.previewing != null && nowPlaying != null
+    LaunchedEffect(state.focus, videoVisible) {
+        if (state.focus == TvFocus.SHEET_VIDEO && videoVisible) {
+            withFrameNanos {}
+            runCatching { videoFocus.requestFocus() }
+        }
+    }
     // Retour du plein écran : le focus revient sur la vidéo de l'aperçu.
     LaunchedEffect(Unit) {
         if (state.previewing != null) {
-            withFrameNanos {}
-            focus(TvFocus.SHEET_VIDEO)
+            state = state.copy(focus = TvFocus.SHEET_VIDEO)
             initialFocusPending = false
         }
     }
@@ -150,7 +159,10 @@ fun LiveTvScreen(
         ) {
             Text("Direct", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
             Text("   Films · Séries : bientôt", color = NuitBleutee.TextSecondary, modifier = Modifier.weight(1f))
-            IconButton(onClick = onOpenSettings) { Icon(AppIcons.Settings, contentDescription = "Réglages") }
+            // Rien au-dessus de la barre : « haut » ne doit pas faire disparaître le focus.
+            IconButton(onClick = onOpenSettings, modifier = Modifier.focusProperties { up = FocusRequester.Cancel }) {
+                Icon(AppIcons.Settings, contentDescription = "Réglages")
+            }
         }
         Row(Modifier.fillMaxSize().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             CategoryColumn(

@@ -17,6 +17,19 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class LiveViewModelTest {
+    /**
+     * Liste affichée une fois qu'elle reflète [predicate] : après un changement de catégorie ou une invalidation, Paging
+     * rejoue d'abord l'ancienne liste en mémoire (l'écran, qui écoute en continu, reçoit la nouvelle juste après).
+     */
+    private suspend fun LiveViewModel.channelsUntil(predicate: (List<ChannelRow>) -> Boolean): List<ChannelRow> {
+        repeat(100) {
+            val rows = channels.asSnapshot()
+            if (predicate(rows)) return rows
+            withContext(Dispatchers.IO) { Thread.sleep(20) }
+        }
+        return channels.asSnapshot()
+    }
+
     @get:Rule val main = MainDispatcherRule()
     private val app = TestApp()
     private val c = app.container
@@ -78,7 +91,7 @@ class LiveViewModelTest {
         vm.toggleFavorite(12)
         vm.categories.first { LiveCategory.Favorites in it }
         vm.select(LiveCategory.Favorites)
-        val rows = vm.channels.asSnapshot()
+        val rows = vm.channelsUntil { r -> r.map { it.item.id } == listOf(12L) }
         assertEquals(listOf(12L), rows.map { it.item.id })
         assertTrue(rows.single().isFavorite)
         assertEquals(listOf(12L), c.userData.favorites(p, CatalogKind.LIVE))
@@ -143,7 +156,7 @@ class LiveViewModelTest {
         assertEquals("Le JT", vm.channels.asSnapshot().first().now?.title)
         app.now = app.now + 1_000 // le JT se termine 900 s après TEST_NOW
         vm.refreshNowLinesIfStale()
-        assertEquals("Météo", vm.channels.asSnapshot().first().now?.title)
+        assertEquals("Météo", vm.channelsUntil { it.firstOrNull()?.now?.title == "Météo" }.first().now?.title)
     }
 
     /** Revue finale I7 : le mot de passe n'est pas redéchiffré (Keystore) à chaque aperçu ou zap. */

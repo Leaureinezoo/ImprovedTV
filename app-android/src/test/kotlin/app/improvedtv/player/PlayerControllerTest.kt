@@ -5,32 +5,12 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
-
-/** Moteur simulé : compte les ouvertures de flux et laisse le test déclencher image, erreur, pistes audio. */
-private class FakeEngine : PlaybackEngine {
-    val loads = mutableListOf<String>()
-    var stops = 0
-    var paused = false
-    override var listener: PlaybackEngine.Listener? = null
-    override fun load(url: String) { loads += url; paused = false }
-    override fun play() { paused = false }
-    override fun pause() { paused = true }
-    override fun stop() { stops++ }
-    override fun attach(surface: android.view.SurfaceView?) {}
-    override fun detach(surface: android.view.SurfaceView?) {}
-    override fun estimatedFps(): Float? = null
-    override val techInfo = kotlinx.coroutines.flow.MutableStateFlow(TechInfo())
-    override val videoAspect = kotlinx.coroutines.flow.MutableStateFlow<Float?>(null)
-    override val tracks = kotlinx.coroutines.flow.MutableStateFlow<Map<TrackKind, List<TrackOption>>>(emptyMap())
-    val selections = mutableListOf<Pair<TrackKind, String?>>()
-    override fun selectTrack(kind: TrackKind, id: String?) { selections += kind to id }
-    fun firstFrame() = listener!!.onFirstFrame()
-    fun fail(code: String = "ERROR_CODE_IO_NETWORK_CONNECTION_FAILED") = listener!!.onError(code)
-}
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlayerControllerTest {
@@ -144,5 +124,78 @@ class PlayerControllerTest {
         assertEquals(emptyList(), engine.loads)
         controller.onAppForeground()
         assertEquals(listOf(tf1.url), engine.loads)
+    }
+
+    // ---------- films et épisodes (phase 1c-2) ----------
+    private val movie = NowPlaying(21, "Intouchables", "http://d.tld/movie/moi/secret/21.mp4", kind = PlayKind.MOVIE, startPositionMs = 42_000)
+
+    @Test
+    fun movieStartsAtResumePosition() {
+        controller.play(movie)
+        assertEquals(listOf(movie.url), engine.loads)
+        assertEquals(listOf(42_000L), engine.seeks)
+    }
+
+    @Test
+    fun vodErrorReopensAtSamePosition() = scope.runTest {
+        controller.play(movie)
+        engine.firstFrame()
+        engine.position = 600_000
+        engine.fail()
+        advanceTimeBy(2_000); runCurrent()
+        assertEquals(listOf(movie.url, movie.url), engine.loads)
+        assertEquals(600_000L, engine.seeks.last())
+        assertTrue(engine.loads.none { it.endsWith(".m3u8") })
+    }
+
+    @Test
+    fun endOfMovieIsNotAnError() = scope.runTest {
+        val ended = mutableListOf<NowPlaying>()
+        backgroundScope.launch(kotlinx.coroutines.Dispatchers.Unconfined) { controller.ended.collect { ended += it } }
+        controller.play(movie)
+        engine.firstFrame()
+        engine.listener!!.onEnded()
+        advanceTimeBy(10_000); runCurrent()
+        assertEquals(listOf(movie), ended)
+        assertNull(controller.error.value)
+        assertEquals(1, engine.loads.size)
+    }
+
+    @Test
+    fun liveEndStillReconnects() = scope.runTest {
+        controller.play(tf1)
+        engine.firstFrame()
+        engine.listener!!.onEnded()
+        advanceTimeBy(2_000); runCurrent()
+        assertEquals(2, engine.loads.size)
+    }
+
+    @Test
+    fun seekByMovesAndClampsToZero() {
+        controller.play(movie)
+        engine.position = 5_000
+        controller.seekBy(-10_000)
+        assertEquals(0L, engine.seeks.last())
+        engine.position = 50_000
+        controller.seekBy(10_000)
+        assertEquals(60_000L, engine.seeks.last())
+    }
+
+    @Test
+    fun togglePauseFollowsEngine() {
+        controller.play(movie)
+        engine.playing.value = true
+        controller.togglePause()
+        assertTrue(engine.paused)
+    }
+
+    @Test
+    fun foregroundReopensMovieWhereItWas() {
+        controller.play(movie)
+        engine.firstFrame()
+        engine.position = 300_000
+        controller.onAppBackground()
+        controller.onAppForeground()
+        assertEquals(300_000L, engine.seeks.last())
     }
 }

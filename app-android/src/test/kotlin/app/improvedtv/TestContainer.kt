@@ -57,6 +57,7 @@ internal class TestApp(var bodies: Map<String, String> = LIVE_CATALOG + ("xmltv"
     val secrets = CountingSecretStore()
     @Volatile var now = TEST_NOW
     @Volatile var delayMs = 0L
+    val engine = app.improvedtv.player.FakeEngine()
     val container = AppContainer(
         db = ImprovedTVDatabase(
             JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties().apply { setProperty("limit_variable_number", "999") })
@@ -81,6 +82,7 @@ internal class TestApp(var bodies: Map<String, String> = LIVE_CATALOG + ("xmltv"
             )
         },
         nowEpochSeconds = { now },
+        engineFactory = { engine },
     )
 }
 

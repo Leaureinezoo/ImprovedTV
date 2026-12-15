@@ -38,10 +38,17 @@ internal class RecordingEngine : PlaybackEngine {
         ),
     )
     val selections: MutableList<Pair<TrackKind, String?>> = Collections.synchronizedList(mutableListOf())
+    val seeks: MutableList<Long> = Collections.synchronizedList(mutableListOf())
+    @Volatile var position = 0L
+    @Volatile var duration = 6_000_000L
+    override val playing = MutableStateFlow(false)
     override fun load(url: String) { loads += url }
-    override fun play() {}
-    override fun pause() {}
-    override fun stop() {}
+    override fun play() { playing.value = true }
+    override fun pause() { playing.value = false }
+    override fun stop() { playing.value = false }
+    override fun seekTo(positionMs: Long) { seeks += positionMs; position = positionMs }
+    override fun positionMs(): Long = position
+    override fun durationMs(): Long = duration
     override fun attach(surface: SurfaceView?) {}
     override fun detach(surface: SurfaceView?) {}
     override fun estimatedFps(): Float? = null

@@ -22,6 +22,9 @@ import app.improvedtv.core.xtream.XtreamClient
 import app.improvedtv.core.xtream.XtreamCredentials
 import app.improvedtv.core.xtream.createHttpClient
 import app.improvedtv.player.ExoPlayerEngine
+import app.improvedtv.player.NowPlaying
+import app.improvedtv.player.PlayKind
+import app.improvedtv.player.ProgressSaver
 import app.improvedtv.player.PlaybackEngine
 import app.improvedtv.player.PlayerController
 import app.improvedtv.player.PlayerSettings
@@ -78,7 +81,28 @@ class AppContainer(
 
     /** Lecteur unique (aperçu et plein écran) ; utilisé depuis le fil principal. */
     val player: PlayerController by lazy {
-        PlayerController(CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), engineFactory)
+        val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        PlayerController(mainScope, engineFactory).also { ProgressSaver(mainScope, it, ::saveProgress) }
+    }
+
+    private val _resumeVersion = MutableStateFlow(0L)
+
+    /** Change à chaque reprise enregistrée : « Reprendre » et les marques des épisodes se relisent. */
+    val resumeVersion: StateFlow<Long> = _resumeVersion.asStateFlow()
+
+    fun notifyResumeChanged() = _resumeVersion.update { it + 1 }
+
+    /** Écrit la reprise d'un film ou d'un épisode, hors du fil principal, pour la playlist active. */
+    private fun saveProgress(item: NowPlaying, positionMs: Long, durationMs: Long) {
+        appScope.launch {
+            val playlistId = playlistsState.value?.firstOrNull { it.isActive }?.id ?: playlistRepo.active()?.id ?: return@launch
+            when (item.kind) {
+                PlayKind.MOVIE -> userData.saveMovieProgress(playlistId, item.itemId, positionMs, durationMs)
+                PlayKind.EPISODE -> item.episode?.let { userData.saveEpisodeProgress(playlistId, item.itemId, it, positionMs, durationMs) }
+                PlayKind.LIVE -> return@launch
+            }
+            notifyResumeChanged()
+        }
     }
 
     private val credentialsCache = java.util.concurrent.ConcurrentHashMap<Long, XtreamCredentials>()

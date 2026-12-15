@@ -16,6 +16,9 @@ interface PlaybackEngine {
     interface Listener {
         fun onFirstFrame()
 
+        /** Fin du flux : fin d'un film ou d'un épisode, coupure pour le direct. */
+        fun onEnded()
+
         /** [code] : nom du code d'erreur seulement — le message peut contenir l'URL, donc les identifiants. */
         fun onError(code: String)
         fun onAudioSupport(hasAudio: Boolean, anySupported: Boolean)
@@ -26,6 +29,14 @@ interface PlaybackEngine {
     fun play()
     fun pause()
     fun stop()
+    fun seekTo(positionMs: Long)
+    fun positionMs(): Long
+
+    /** 0 tant que la durée est inconnue (direct, début du chargement). */
+    fun durationMs(): Long
+
+    /** Lecture en cours (ni en pause, ni en chargement, ni terminée). */
+    val playing: StateFlow<Boolean>
     fun attach(surface: SurfaceView?)
 
     /** Retire [surface] si c'est encore elle qui affiche la vidéo (une autre a pu prendre le relais entre-temps). */

@@ -4,15 +4,35 @@ import android.view.SurfaceView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import app.improvedtv.core.userdata.EpisodeRef
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-/** Chaîne (ou plus tard film) en cours de lecture. [url] : flux TS par défaut pour le direct. */
-data class NowPlaying(val itemId: Long, val title: String, val url: String) {
-    override fun toString(): String = "NowPlaying(itemId=$itemId, title=$title, url=…)"
+enum class PlayKind { LIVE, MOVIE, EPISODE }
+
+/**
+ * Ce qui est lu : chaîne, film ou épisode. [url] : flux TS par défaut pour le direct ; elle contient les identifiants
+ * et n'apparaît jamais dans toString. [startPositionMs] : reprise d'un film ou d'un épisode.
+ */
+data class NowPlaying(
+    val itemId: Long,
+    val title: String,
+    val url: String,
+    val kind: PlayKind = PlayKind.LIVE,
+    val startPositionMs: Long = 0,
+    val episode: EpisodeRef? = null,
+) {
+    override fun toString(): String = "NowPlaying(itemId=$itemId, title=$title, kind=$kind, url=…)"
+}
+
+/** Reçoit la position d'un film ou d'un épisode à enregistrer (arrêt, arrière-plan, fin). Voir [ProgressSaver]. */
+fun interface ProgressSink {
+    fun save(item: NowPlaying, positionMs: Long, durationMs: Long)
 }
 
 /**
@@ -21,6 +41,8 @@ data class NowPlaying(val itemId: Long, val title: String, val url: String) {
  * - le TS ne démarre pas : nouvel essai, une seule fois, dans l'autre format (M3U8) ;
  * - le direct se coupe en cours de lecture : jusqu'à [MAX_RECONNECTIONS] nouvelles tentatives espacées de 2 s ;
  * - l'app passe en arrière-plan : flux fermé (plus de son, connexion libérée), rouvert au retour.
+ * Films et épisodes (phase 1c-2) : départ à la position de reprise, pause, déplacement ; une coupure après la première
+ * image rouvre le flux à la dernière position (pas de secours M3U8) ; la fin du flux est une fin de lecture ([ended]).
  * Doit être utilisé depuis le fil principal.
  */
 class PlayerController(
@@ -48,6 +70,31 @@ class PlayerController(
 
     fun selectTrack(kind: TrackKind, id: String?) = engine.selectTrack(kind, id)
 
+    /** Lecture en cours (crée le lecteur s'il ne l'est pas encore). */
+    val playing: StateFlow<Boolean> get() = engine.playing
+
+    private val _ended = MutableSharedFlow<NowPlaying>(extraBufferCapacity = 1)
+
+    /** Fin d'un film ou d'un épisode (épisode suivant, retour à la liste). */
+    val ended: SharedFlow<NowPlaying> = _ended
+
+    /** Branché par [ProgressSaver] : position à enregistrer à l'arrêt, en arrière-plan et à la fin. */
+    var progressSink: ProgressSink? = null
+
+    fun positionMs(): Long = engine.positionMs()
+    fun durationMs(): Long = engine.durationMs()
+
+    fun togglePause() {
+        if (engine.playing.value) engine.pause() else engine.play()
+    }
+
+    /** Déplacement relatif (±10 s…), borné au début et à la fin du titre. */
+    fun seekBy(deltaMs: Long) {
+        val duration = engine.durationMs()
+        val target = (engine.positionMs() + deltaMs).coerceAtLeast(0).let { if (duration > 0) it.coerceAtMost(duration) else it }
+        engine.seekTo(target)
+    }
+
     private val _contentFps = MutableStateFlow<Float?>(null)
     val contentFps: StateFlow<Float?> = _contentFps.asStateFlow()
 
@@ -58,6 +105,8 @@ class PlayerController(
     private var everPlayed = false
     private var inBackground = false
     private var pending: Job? = null
+    /** Film ou épisode : position où rouvrir après une coupure ou un retour au premier plan. */
+    private var reopenAt = 0L
     private var fpsPolling: Job? = null
 
     fun play(item: NowPlaying) {
@@ -66,7 +115,7 @@ class PlayerController(
         triedOtherFormat = false
         reconnections = 0
         everPlayed = false
-        open(item.url)
+        open(item.url, item.startPositionMs)
     }
 
     fun attach(surface: SurfaceView?, mode: ViewMode) {
@@ -81,10 +130,11 @@ class PlayerController(
         val item = _nowPlaying.value ?: return
         triedOtherFormat = false
         reconnections = 0
-        open(item.url)
+        open(item.url, if (item.isVod) engine.positionMs() else 0)
     }
 
     fun stop() {
+        reportProgress()
         pending?.cancel()
         fpsPolling?.cancel()
         if (_nowPlaying.value != null) engine.stop()
@@ -96,6 +146,8 @@ class PlayerController(
     }
 
     fun onAppBackground() {
+        if (!inBackground) reportProgress()
+        _nowPlaying.value?.takeIf { it.isVod && everPlayed }?.let { reopenAt = engine.positionMs() }
         inBackground = true
         pending?.cancel()
         fpsPolling?.cancel()
@@ -105,16 +157,25 @@ class PlayerController(
     fun onAppForeground() {
         if (!inBackground) return
         inBackground = false
-        currentUrl?.let(::open)
+        currentUrl?.let { open(it, reopenAt) }
     }
 
-    private fun open(url: String) {
+    private fun open(url: String, startAt: Long = 0) {
         pending?.cancel()
         currentUrl = url
+        reopenAt = startAt
         _error.value = null
         if (inBackground) return // ouvert au retour (onAppForeground) : jamais de son quand l'app n'est pas visible
         engine.load(url)
+        if (startAt > 0) engine.seekTo(startAt)
         startFpsPolling()
+    }
+
+    /** Film ou épisode en cours : position transmise au [progressSink] (le direct n'est jamais enregistré). */
+    private fun reportProgress(atEnd: Boolean = false) {
+        val item = _nowPlaying.value?.takeIf { it.isVod && everPlayed } ?: return
+        val duration = engine.durationMs()
+        progressSink?.save(item, if (atEnd) duration else engine.positionMs(), duration)
     }
 
     private fun startFpsPolling() {
@@ -134,9 +195,31 @@ class PlayerController(
             reconnections = 0
         }
 
+        override fun onEnded() {
+            val item = _nowPlaying.value ?: return
+            if (item.isVod) {
+                pending?.cancel()
+                reportProgress(atEnd = true)
+                _ended.tryEmit(item)
+            } else {
+                onError("STREAM_ENDED") // un direct qui s'arrête est une coupure
+            }
+        }
+
         override fun onError(code: String) {
             val url = currentUrl ?: return
+            val vod = _nowPlaying.value?.isVod == true
             when {
+                vod && everPlayed && reconnections < MAX_RECONNECTIONS -> {
+                    reconnections++
+                    val position = engine.positionMs()
+                    pending?.cancel()
+                    pending = scope.launch {
+                        delay(RECONNECT_DELAY_MS)
+                        open(url, position)
+                    }
+                }
+                vod -> _error.value = code
                 !everPlayed && !triedOtherFormat -> {
                     triedOtherFormat = true
                     open(otherFormat(url))
@@ -157,6 +240,8 @@ class PlayerController(
             if (hasAudio && !anySupported) _error.value = AUDIO_UNSUPPORTED
         }
     }
+
+    private val NowPlaying.isVod: Boolean get() = kind != PlayKind.LIVE
 
     companion object {
         const val AUDIO_UNSUPPORTED = "AUDIO_UNSUPPORTED"

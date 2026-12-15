@@ -40,6 +40,9 @@ class ExoPlayerEngine(context: Context) : PlaybackEngine {
     private val _videoAspect = MutableStateFlow<Float?>(null)
     override val videoAspect: StateFlow<Float?> = _videoAspect.asStateFlow()
 
+    private val _playing = MutableStateFlow(false)
+    override val playing: StateFlow<Boolean> = _playing.asStateFlow()
+
     private val _tracks = MutableStateFlow<Map<TrackKind, List<TrackOption>>>(emptyMap())
     override val tracks: StateFlow<Map<TrackKind, List<TrackOption>>> = _tracks.asStateFlow()
 
@@ -69,6 +72,9 @@ class ExoPlayerEngine(context: Context) : PlaybackEngine {
     override fun play() = player.play()
     override fun pause() = player.pause()
     override fun stop() = player.stop()
+    override fun seekTo(positionMs: Long) = player.seekTo(positionMs)
+    override fun positionMs(): Long = player.currentPosition.coerceAtLeast(0)
+    override fun durationMs(): Long = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0
 
     override fun attach(surface: SurfaceView?) {
         if (surface == null) player.clearVideoSurface() else player.setVideoSurfaceView(surface)
@@ -101,9 +107,13 @@ class ExoPlayerEngine(context: Context) : PlaybackEngine {
             listener?.onError(error.errorCodeName) // jamais le message : il peut contenir l'URL, donc les identifiants
         }
 
-        // Un serveur de direct qui ferme la connexion donne « fin du flux », pas une erreur : c'est une coupure.
+        // Fin du flux : fin d'un film ou d'un épisode ; pour le direct, le contrôleur y voit une coupure.
         override fun onPlaybackStateChanged(playbackState: Int) {
-            if (playbackState == Player.STATE_ENDED) listener?.onError("STREAM_ENDED")
+            if (playbackState == Player.STATE_ENDED) listener?.onEnded()
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            _playing.value = isPlaying
         }
 
         override fun onVideoSizeChanged(videoSize: VideoSize) {

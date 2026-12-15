@@ -1,5 +1,6 @@
 package app.improvedtv.feature.search
 
+import app.improvedtv.ui.listPadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -104,7 +105,7 @@ fun SearchScreen(
             if (ui.noResults) {
                 Text("Aucun résultat", color = NuitBleutee.TextSecondary, modifier = Modifier.padding(24.dp))
             }
-            LazyColumn(Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding()) {
                 section("Chaînes", ui.channels, ::open)
                 section("Films", ui.movies, ::open)
                 section("Séries", ui.series, ::open)

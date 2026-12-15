@@ -1,5 +1,6 @@
 package app.improvedtv.feature.settings
 
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,7 +32,7 @@ import app.improvedtv.ui.theme.NuitBleutee
 fun PlayerSettingsScreen(settings: PlayerSettings, onBack: () -> Unit) {
     val prefs by settings.prefs.collectAsStateWithLifecycle()
     TitledScreen("Lecteur", onBack) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).widthIn(max = 720.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Toggle("Aperçu vidéo (télé)", "Premier OK sur une chaîne : aperçu dans la fiche ; désactivé : plein écran directement.", prefs.previewEnabled) { on ->
             settings.update { it.copy(previewEnabled = on) }
         }

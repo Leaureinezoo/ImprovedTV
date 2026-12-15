@@ -52,4 +52,15 @@ class SettingsScreensTest {
         compose.onNodeWithText("Recharger maintenant").assertDoesNotExist() // rien d'autre n'est cliquable
         compose.waitUntil(30_000) { compose.onAllNodes(hasText("Continuer en arrière-plan")).fetchSemanticsNodes().isEmpty() }
     }
+
+    /** Retour du Pixel (15/12, 2e séance) : voir la version de l'app dans les réglages. */
+    @Test
+    fun settingsShowAppVersion() {
+        runBlocking { app.load() }
+        compose.setContent { Root(app.container, television = false) }
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText("TF1")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Réglages").performClick()
+        val version = compose.activity.packageManager.getPackageInfo(compose.activity.packageName, 0).versionName
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("Version $version", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+    }
 }

@@ -77,7 +77,7 @@ fun Root(container: AppContainer, television: Boolean) {
             if (reloading) {
                 Box(Modifier.safeDrawingPadding()) { ReloadScreen(container.sync.state, container::continueReloadInBackground) }
             } else if (loaded.none { it.isActive }) {
-                Box(Modifier.safeDrawingPadding()) { AddPlaylistScreen(viewModel { AddPlaylistViewModel(container) }) }
+                Box(Modifier.phoneScreenPadding()) { AddPlaylistScreen(viewModel { AddPlaylistViewModel(container) }) }
             } else if (television) {
                 TvRoot(container)
             } else {
@@ -103,9 +103,10 @@ private object Routes {
 
 /** Réglages, communs au téléphone et à la télé. [padded] : marges des barres système (téléphone). */
 private fun NavGraphBuilder.settingsRoutes(nav: NavHostController, container: AppContainer, padded: Boolean) {
-    val frame: Modifier = if (padded) Modifier.safeDrawingPadding() else Modifier
+    // Téléphone : haut sous l'heure, bas libre (les listes défilent sous la barre de gestes) ; télé : rien.
+    val frame: @Composable () -> Modifier = { if (padded) Modifier.phoneScreenPadding() else Modifier }
     composable(Routes.SETTINGS) {
-        Box(frame) {
+        Box(frame()) {
             SettingsScreen(
                 syncState = container.sync.state,
                 onPlaylists = { nav.navigate(Routes.PLAYLISTS) },
@@ -116,16 +117,16 @@ private fun NavGraphBuilder.settingsRoutes(nav: NavHostController, container: Ap
             )
         }
     }
-    composable(Routes.LANGUAGES) { Box(frame) { LanguagesScreen(viewModel { LanguagesViewModel(container) }, onBack = { nav.popBackStack() }) } }
-    composable(Routes.PLAYER_SETTINGS) { Box(frame) { PlayerSettingsScreen(container.playerSettings, onBack = { nav.popBackStack() }) } }
+    composable(Routes.LANGUAGES) { Box(frame()) { LanguagesScreen(viewModel { LanguagesViewModel(container) }, onBack = { nav.popBackStack() }) } }
+    composable(Routes.PLAYER_SETTINGS) { Box(frame()) { PlayerSettingsScreen(container.playerSettings, onBack = { nav.popBackStack() }) } }
     composable(Routes.PLAYLISTS) {
-        Box(frame) { PlaylistsScreen(viewModel { PlaylistsViewModel(container) }, onAdd = { nav.navigate(Routes.ADD_PLAYLIST) }, onBack = { nav.popBackStack() }) }
+        Box(frame()) { PlaylistsScreen(viewModel { PlaylistsViewModel(container) }, onAdd = { nav.navigate(Routes.ADD_PLAYLIST) }, onBack = { nav.popBackStack() }) }
     }
     composable(Routes.ADD_PLAYLIST) {
         val vm = viewModel { AddPlaylistViewModel(container) }
         val status by vm.status.collectAsStateWithLifecycle()
         LaunchedEffect(status) { if (status == AddStatus.Ready) nav.popBackStack(Routes.LIVE, inclusive = false) }
-        Box(frame) { AddPlaylistScreen(vm, onBack = { nav.popBackStack() }) }
+        Box(frame()) { AddPlaylistScreen(vm, onBack = { nav.popBackStack() }) }
     }
 }
 
@@ -153,7 +154,7 @@ private fun PhoneRoot(container: AppContainer) {
         popExitTransition = { ExitTransition.None },
     ) {
         composable(Routes.LIVE) {
-            Box(Modifier.safeDrawingPadding()) {
+            Box(Modifier.phoneScreenPadding()) {
                 PhoneHome(
                     live = liveVm,
                     movies = moviesVm,
@@ -181,7 +182,6 @@ private fun PhoneRoot(container: AppContainer) {
                         openSeries = row
                         nav.navigate(Routes.SERIES)
                     },
-                    onRefresh = { container.reloadNow() },
                     onSearch = { nav.navigate(Routes.SEARCH) },
                     onOpenSettings = { nav.navigate(Routes.SETTINGS) },
                     onMessage = { message -> scope.launch { snackbar.showSnackbar(message) } },
@@ -190,7 +190,7 @@ private fun PhoneRoot(container: AppContainer) {
         }
         composable(Routes.SEARCH) {
             val searchVm = viewModel { SearchViewModel(container) }
-            Box(Modifier.safeDrawingPadding()) {
+            Box(Modifier.phoneScreenPadding()) {
                 SearchScreen(
                     vm = searchVm,
                     onOpenChannel = { found ->
@@ -224,7 +224,7 @@ private fun PhoneRoot(container: AppContainer) {
                 LaunchedEffect(Unit) { nav.popBackStack() }
             } else {
                 val vm = viewModel(key = "series-${row.item.id}") { SeriesViewModel(container, row.item) }
-                Box(Modifier.safeDrawingPadding()) {
+                Box(Modifier.phoneScreenPadding()) {
                     SeriesScreen(
                         vm = vm,
                         title = row.name.title,
@@ -268,7 +268,7 @@ private fun PhoneRoot(container: AppContainer) {
                 LaunchedEffect(Unit) { nav.popBackStack() }
             } else {
                 val vm = viewModel(key = "programme-${channel.item.id}") { ProgrammeViewModel(container, channel) }
-                Box(Modifier.safeDrawingPadding()) { ProgrammeScreen(vm, channel, container.nowEpochSeconds, onBack = { nav.popBackStack() }) }
+                Box(Modifier.phoneScreenPadding()) { ProgrammeScreen(vm, channel, container.nowEpochSeconds, onBack = { nav.popBackStack() }) }
             }
         }
         settingsRoutes(nav, container, padded = true)

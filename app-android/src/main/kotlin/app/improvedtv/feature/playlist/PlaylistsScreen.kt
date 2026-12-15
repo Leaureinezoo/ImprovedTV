@@ -1,5 +1,6 @@
 package app.improvedtv.feature.playlist
 
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -46,7 +47,7 @@ fun PlaylistsScreen(vm: PlaylistsViewModel, onAdd: () -> Unit, onBack: () -> Uni
     val deleting by vm.deleting.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<SavedPlaylist?>(null) }
     TitledScreen("Playlists", onBack) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         LazyColumn(Modifier.weight(1f).widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             items(playlists, key = { it.id }) { p ->
                 Row(

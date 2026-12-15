@@ -1,5 +1,6 @@
 package app.improvedtv.feature.settings
 
+import app.improvedtv.ui.listPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -39,7 +40,7 @@ fun LanguagesScreen(vm: LanguagesViewModel, onBack: () -> Unit) {
     val toSort by vm.toSort.collectAsStateWithLifecycle()
     val hidden by vm.hidden.collectAsStateWithLifecycle()
     TitledScreen("Langues", onBack) {
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = listPadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Section("Langues gardées", "Les catégories dans ces langues sont montrées ; les autres sont masquées.") }
         item {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

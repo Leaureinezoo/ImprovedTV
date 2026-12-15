@@ -1,5 +1,8 @@
 package app.improvedtv.feature.settings
 
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -41,7 +44,7 @@ fun SettingsScreen(
 ) {
     val sync by syncState.collectAsStateWithLifecycle()
     TitledScreen("Réglages", onBack) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).widthIn(max = 720.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).widthIn(max = 720.dp).navigationBarsPadding()) {
         SettingsEntry(AppIcons.List, "Playlists", "Ajouter, choisir l'active, modifier, supprimer", onPlaylists)
         SettingsEntry(AppIcons.Info, "Langues", "Langues gardées, catégories à trier et masquées", onLanguages)
         SettingsEntry(AppIcons.Play, "Lecteur", "Aperçu, calage de cadence, format du direct", onPlayer)
@@ -56,8 +59,17 @@ fun SettingsScreen(
             },
             onClick = { if (refreshing == null) onRefreshNow() },
         )
+        Text("ImprovedTV · Version ${appVersion()}", color = NuitBleutee.TextSecondary, style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 24.dp))
     }
     }
+}
+
+/** Version installée (celle du fichier de l'app, pas une valeur recopiée). */
+@Composable
+private fun appVersion(): String {
+    val context = LocalContext.current
+    return remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?" }
 }
 
 @Composable

@@ -1,5 +1,6 @@
 package app.improvedtv.feature.live.phone
 
+import app.improvedtv.ui.listPadding
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,7 +19,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -54,7 +55,6 @@ fun LivePhoneScreen(
     syncState: StateFlow<SyncState>,
     nowEpochSeconds: () -> Long,
     onPlay: (ChannelRow) -> Unit,
-    onRefresh: () -> Unit,
 ) {
     val categories by vm.categories.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
@@ -72,16 +72,15 @@ fun LivePhoneScreen(
         Text("Rechargement incomplet : ${(sync as SyncState.Failed).reason}", color = MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
     }
-    // Le rechargement demandé ici s'affiche en plein écran (ReloadScreen) : pas d'indicateur qui reste affiché.
-    PullToRefreshBox(isRefreshing = false, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
-        if (selected is LiveCategory.ToSort) {
-            ToSortList(vm)
-        } else {
-            val channels = vm.channels.collectAsLazyPagingItems()
-            LazyColumn(Modifier.fillMaxSize()) {
-                items(channels.itemCount, key = channels.itemKey { it.item.id }) { index ->
-                    channels[index]?.let { row -> ChannelRowPhone(row, now, onClick = { onPlay(row) }, onLongClick = { vm.toggleFavorite(row.item.id) }) }
-                }
+    // Pas de « tirer pour recharger » (retour du Pixel, 15/12) : remonter dans la liste ne doit rien relancer ;
+    // le rechargement se demande dans Réglages.
+    if (selected is LiveCategory.ToSort) {
+        ToSortList(vm)
+    } else {
+        val channels = vm.channels.collectAsLazyPagingItems()
+        LazyColumn(Modifier.fillMaxSize().testTag("channelList"), contentPadding = listPadding()) {
+            items(channels.itemCount, key = channels.itemKey { it.item.id }) { index ->
+                channels[index]?.let { row -> ChannelRowPhone(row, now, onClick = { onPlay(row) }, onLongClick = { vm.toggleFavorite(row.item.id) }) }
             }
         }
     }
@@ -91,7 +90,7 @@ fun LivePhoneScreen(
 @Composable
 private fun ToSortList(vm: LiveViewModel) {
     val toSort by vm.toSortCategories.collectAsStateWithLifecycle()
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding()) {
         item {
             Text("Langue non reconnue : ouvre une catégorie pour la regarder, puis montre-la ou cache-la.",
                 color = NuitBleutee.TextSecondary, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(16.dp))

@@ -1,5 +1,6 @@
 package app.improvedtv.feature.series
 
+import app.improvedtv.ui.listPadding
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -86,7 +87,7 @@ fun SeriesScreen(vm: SeriesViewModel, title: String, onPlay: (NowPlaying) -> Uni
                     }
                 }
                 val episodes = s.seasons.getOrNull(selectedIndex)?.second.orEmpty()
-                LazyColumn(Modifier.fillMaxSize()) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding()) {
                     items(episodes, key = { it.id }) { episode ->
                         val progress = s.progress[episode.id]
                         EpisodeRow(episode, progress) { open(episode, progress) }

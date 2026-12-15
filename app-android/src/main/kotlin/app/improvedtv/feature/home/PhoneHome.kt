@@ -43,7 +43,6 @@ fun PhoneHome(
     onPlayChannel: (ChannelRow) -> Unit,
     onPlayVod: (NowPlaying) -> Unit,
     onOpenSeries: (PosterRow) -> Unit,
-    onRefresh: () -> Unit,
     onSearch: () -> Unit,
     onOpenSettings: () -> Unit,
     onMessage: (String) -> Unit,
@@ -61,7 +60,7 @@ fun PhoneHome(
             }
         }
         when (tab) {
-            0 -> LivePhoneScreen(live, syncState, nowEpochSeconds, onPlayChannel, onRefresh)
+            0 -> LivePhoneScreen(live, syncState, nowEpochSeconds, onPlayChannel)
             1 -> VodPhoneScreen(movies, onPlayVod, onOpenSeries, onMessage)
             else -> VodPhoneScreen(series, onPlayVod, onOpenSeries, onMessage)
         }

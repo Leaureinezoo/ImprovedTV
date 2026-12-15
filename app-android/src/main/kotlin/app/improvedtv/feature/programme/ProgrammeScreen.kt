@@ -1,5 +1,6 @@
 package app.improvedtv.feature.programme
 
+import app.improvedtv.ui.listPadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -80,7 +81,7 @@ private fun Loaded(ui: ProgrammeUi.Loaded, now: Long) {
         if (ui.source == ProgrammeSource.SHORT_EPG) {
             Text("Guide court du fournisseur : seuls les prochains programmes sont connus.", color = NuitBleutee.TextSecondary, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         }
-        LazyColumn(Modifier.fillMaxSize(), state = listState) {
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = listPadding()) {
             items(lines.size, key = { index -> lines[index].let { if (it is Line.Show) "p-${it.programme.startEpochSeconds}" else "d-${(it as Line.Day).label}" } }) { index ->
                 when (val line = lines[index]) {
                     is Line.Day -> Text(line.label, style = MaterialTheme.typography.titleMedium, color = NuitBleutee.TextSecondary, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp))

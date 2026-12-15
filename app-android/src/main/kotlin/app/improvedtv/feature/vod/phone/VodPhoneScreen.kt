@@ -1,5 +1,6 @@
 package app.improvedtv.feature.vod.phone
 
+import app.improvedtv.ui.listPadding
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -86,7 +87,7 @@ fun VodPhoneScreen(vm: VodViewModel, onPlay: (NowPlaying) -> Unit, onOpenSeries:
             val posters = vm.posters.collectAsLazyPagingItems()
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(110.dp),
-                contentPadding = PaddingValues(12.dp),
+                contentPadding = listPadding(horizontal = 12.dp, top = 12.dp, bottomExtra = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 modifier = Modifier.fillMaxSize(),
@@ -127,7 +128,7 @@ private fun VodCategorySelector(categories: List<VodCategory>, selected: VodCate
 @Composable
 private fun ToSortList(vm: VodViewModel) {
     val toSort by vm.toSortCategories.collectAsStateWithLifecycle()
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding()) {
         item {
             Text(
                 "Langue non reconnue : ouvre une catégorie pour la parcourir, puis montre-la ou cache-la.",

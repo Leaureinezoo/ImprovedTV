@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -87,7 +86,6 @@ fun LivePlayerPhoneScreen(
     val prefs by settings.prefs.collectAsStateWithLifecycle()
     val error by player.error.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope { Dispatchers.Main.immediate }
-    val swipeThreshold = with(LocalDensity.current) { 80.dp.toPx() }
 
     // Zaps traités l'un après l'autre, chacun à partir de la chaîne précédente : deux appuis rapides = deux chaînes plus loin.
     val zapLock = remember { Mutex() }
@@ -114,16 +112,8 @@ fun LivePlayerPhoneScreen(
 
     Box(
         Modifier.fillMaxSize().background(Color.Black).testTag("livePlayer")
-            .pointerInput(Unit) { detectTapGestures(onTap = { controlsVisible = !controlsVisible }) }
-            .pointerInput(Unit) {
-                var total = 0f
-                detectVerticalDragGestures(
-                    onDragStart = { total = 0f },
-                    onDragEnd = {
-                        if (total < -swipeThreshold) zap(forward = true) else if (total > swipeThreshold) zap(forward = false)
-                    },
-                ) { _, dy -> total += dy }
-            },
+            .pointerInput(Unit) { detectTapGestures(onTap = { controlsVisible = !controlsVisible }) },
+            // Pas de zapping par glissement (retour du Pixel, 15/12) : les flèches suffisent.
     ) {
         VideoSurface(player, ViewMode.FULLSCREEN, prefs.aspect, Modifier.fillMaxSize())
         playbackMessage(error)?.let {

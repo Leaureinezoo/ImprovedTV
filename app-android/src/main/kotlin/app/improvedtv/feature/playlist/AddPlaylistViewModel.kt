@@ -13,14 +13,11 @@ import app.improvedtv.core.xtream.AuthResult
 import app.improvedtv.core.xtream.XtreamAddressParser
 import app.improvedtv.core.xtream.XtreamCredentials
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -86,26 +83,30 @@ class AddPlaylistViewModel(private val c: AppContainer) : ViewModel() {
             c.playlists.add(PlaylistForm.displayName(state, credentials.server), credentials.server, credentials.username, credentials.password)
         }
         _status.value = AddStatus.Loading(SyncStep.LIVE)
-        // Le chargement appartient à l'app, pas à l'écran : il continue après l'ouverture du direct.
-        val job = c.appScope.launch { c.sync.refreshAll(id) }
+        val outcome = CompletableDeferred<AddStatus>()
+        // Toute la suite appartient à l'app, pas à l'écran : quitter l'écran ne laisse ni playlist à moitié ajoutée,
+        // ni chargement abandonné. Le direct d'abord ; guide, films et séries seulement s'il a réussi.
+        c.appScope.launch {
+            c.sync.refresh(id, setOf(SyncStep.LIVE))
+            if (c.catalogStore.state(id, CatalogKind.LIVE) == null) {
+                val reason = (c.sync.state.value as? SyncState.Failed)?.reason ?: "chargement interrompu"
+                c.sync.deletePlaylist(id)
+                outcome.complete(AddStatus.Rejected("Impossible de charger les chaînes : $reason"))
+                return@launch
+            }
+            c.playlistRepo.setActive(id)
+            c.reloadPlaylists()
+            outcome.complete(AddStatus.Ready)
+            c.sync.refresh(id, setOf(SyncStep.GUIDE, SyncStep.MOVIES, SyncStep.SERIES))
+        }
         val progress = viewModelScope.launch {
-            c.sync.state.collect { s -> if (s is SyncState.Running && !s.liveReady) _status.value = AddStatus.Loading(s.step) }
+            c.sync.state.collect { s -> if (s is SyncState.Running && s.step == SyncStep.LIVE) _status.value = AddStatus.Loading(s.step) }
         }
-        // À chaque étape (ou à la fin), on vérifie en base si le direct de CETTE playlist est chargé.
-        val liveLoaded = merge(c.sync.state.map { }, flow { job.join(); emit(Unit) })
-            .map { withContext(Dispatchers.IO) { c.catalogStore.state(id, CatalogKind.LIVE) != null } to job.isCompleted }
-            .first { (loaded, done) -> loaded || done }
-            .first
-        progress.cancel()
-
-        if (!liveLoaded) {
-            val reason = (c.sync.state.value as? SyncState.Failed)?.reason ?: "chargement interrompu"
-            c.sync.deletePlaylist(id)
-            return AddStatus.Rejected("Impossible de charger les chaînes : $reason")
+        return try {
+            outcome.await()
+        } finally {
+            progress.cancel()
         }
-        withContext(Dispatchers.IO) { c.playlistRepo.setActive(id) }
-        c.reloadPlaylists()
-        return AddStatus.Ready
     }
 
     private fun describe(result: AuthResult): String = when (result) {

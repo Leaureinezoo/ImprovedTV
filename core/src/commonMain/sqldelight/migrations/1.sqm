@@ -1,0 +1,2 @@
+-- Version 1 → 2 (phase 1c-1) : index de recherche des chaînes par identifiant (favoris, zapping).
+CREATE INDEX IF NOT EXISTS CatalogItem_byItem ON CatalogItem(playlist_id, kind, generation, item_id);

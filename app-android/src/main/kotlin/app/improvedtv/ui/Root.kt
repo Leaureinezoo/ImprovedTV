@@ -170,6 +170,8 @@ private fun TvRoot(container: AppContainer) {
                 vm = liveVm,
                 player = container.player,
                 settings = container.playerSettings,
+                previewRow = playing,
+                onPreviewRowChange = { row -> playing = row },
                 onOpenFullscreen = { row ->
                     playing = row
                     nav.navigate(Routes.PLAYER)
@@ -186,7 +188,11 @@ private fun TvRoot(container: AppContainer) {
             if (row == null) {
                 LaunchedEffect(Unit) { nav.popBackStack() }
             } else {
-                LivePlayerTvScreen(container.player, container.playerSettings, liveVm, row, container.nowEpochSeconds, onBack = { nav.popBackStack() })
+                LivePlayerTvScreen(
+                    container.player, container.playerSettings, liveVm, row, container.nowEpochSeconds,
+                    onRowChange = { playing = it }, // la chaîne zappée devient celle de l'aperçu au retour
+                    onBack = { nav.popBackStack() },
+                )
             }
         }
         settingsRoutes(nav, container, padded = false)

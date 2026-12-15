@@ -5,7 +5,12 @@ import app.improvedtv.LIVE_CATALOG
 import app.improvedtv.MainDispatcherRule
 import app.improvedtv.TestApp
 import app.improvedtv.core.catalog.CatalogKind
+import androidx.lifecycle.viewModelScope
+import app.improvedtv.core.sync.SyncState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import kotlin.test.Test
@@ -60,6 +65,30 @@ class AddPlaylistViewModelTest {
         vm.submit()
         val rejected = vm.outcome()
         assertTrue(rejected is AddStatus.Rejected && "secret" !in rejected.message, "$rejected")
+        assertTrue(app.container.playlistRepo.all().isEmpty())
+    }
+
+    /** Revue finale I5 : un direct qui échoue est annoncé tout de suite, sans charger guide, films et séries pour rien. */
+    @Test
+    fun liveFailureStopsBeforeTheRest() = runTest {
+        val app = TestApp(LIVE_CATALOG + ("get_live_streams" to "<html/>"))
+        val vm = AddPlaylistViewModel(app.container).apply { fill() }
+        vm.submit()
+        assertTrue(vm.outcome() is AddStatus.Rejected)
+        assertTrue("get_vod_streams" !in app.requests && "get_series" !in app.requests, "${app.requests}")
+    }
+
+    /** Revue finale I5 : quitter l'écran pendant le chargement ne laisse pas de playlist à moitié ajoutée. */
+    @Test
+    fun leavingDuringLoadLeavesNoOrphan() = runTest {
+        val app = TestApp(LIVE_CATALOG + ("get_live_streams" to "<html/>")).apply { delayMs = 150 }
+        val vm = AddPlaylistViewModel(app.container).apply { fill() }
+        vm.submit()
+        vm.status.first { it is AddStatus.Loading }
+        vm.viewModelScope.cancel() // l'utilisateur quitte l'écran
+        withContext(Dispatchers.IO) {
+            repeat(500) { if (app.container.playlistRepo.all().isEmpty() && app.container.sync.state.value !is SyncState.Running) return@withContext; Thread.sleep(10) }
+        }
         assertTrue(app.container.playlistRepo.all().isEmpty())
     }
 }

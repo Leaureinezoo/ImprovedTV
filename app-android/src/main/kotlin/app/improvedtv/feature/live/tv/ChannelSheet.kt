@@ -1,6 +1,7 @@
 package app.improvedtv.feature.live.tv
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -58,31 +60,33 @@ fun ChannelSheet(
     player: PlayerController,
     highlighted: ChannelRow?,
     previewing: Long?,
-    aspect: AspectMode,
     videoFocus: FocusRequester,
     buttonsFocus: FocusRequester,
     onOpenFullscreen: () -> Unit,
     onToggleFavorite: (ChannelRow) -> Unit,
+    onVideoFocused: () -> Unit,
+    onButtonsFocused: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var programme by remember { mutableStateOf<NowNext?>(null) }
     LaunchedEffect(highlighted?.item?.id) { programme = highlighted?.let { vm.nowNext(it) } }
     Column(modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Surface(
-            onClick = onOpenFullscreen,
-            enabled = previewing != null,
-            shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
-            border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(3.dp, NuitBleutee.FocusOutline))),
-            colors = ClickableSurfaceDefaults.colors(containerColor = Color.Black, focusedContainerColor = Color.Black),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
-            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).focusRequester(videoFocus).testTag("preview"),
-        ) {
-            Box(Modifier.fillMaxSize().padding(3.dp), contentAlignment = Alignment.Center) {
-                if (previewing != null) {
-                    VideoSurface(player, ViewMode.PREVIEW, aspect, Modifier.fillMaxSize())
-                } else {
-                    Text("OK sur une chaîne pour l'aperçu", color = NuitBleutee.TextSecondary)
-                }
+        if (previewing != null) {
+            Surface(
+                onClick = onOpenFullscreen,
+                shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
+                border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(3.dp, NuitBleutee.FocusOutline))),
+                colors = ClickableSurfaceDefaults.colors(containerColor = Color.Black, focusedContainerColor = Color.Black),
+                scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).focusRequester(videoFocus).onFocusChanged { if (it.isFocused) onVideoFocused() }.testTag("preview"),
+            ) {
+                // Toujours « Ajusté » dans l'aperçu : une SurfaceView n'est pas rognée par Compose et déborderait sur les colonnes.
+                Box(Modifier.fillMaxSize().padding(3.dp)) { VideoSurface(player, ViewMode.PREVIEW, AspectMode.FIT, Modifier.fillMaxSize()) }
+            }
+        } else {
+            // Pas d'aperçu : zone non focusable (le focus ne doit pas s'y perdre).
+            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                Text("OK sur une chaîne pour l'aperçu", color = NuitBleutee.TextSecondary)
             }
         }
         highlighted?.let { row ->
@@ -91,7 +95,7 @@ fun ChannelSheet(
                 Text("${hour(now.startEpochSeconds)} – ${hour(now.stopEpochSeconds)} · ${now.title}")
             }
             programme?.next?.let { next -> Text("Ensuite · ${hour(next.startEpochSeconds)} ${next.title}", color = NuitBleutee.TextSecondary) }
-            Row(Modifier.focusRequester(buttonsFocus), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.focusRequester(buttonsFocus).onFocusChanged { if (it.hasFocus) onButtonsFocused() }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { onToggleFavorite(row) }) {
                     Icon(if (row.isFavorite) AppIcons.Star else AppIcons.StarBorder, contentDescription = null)
                     Text(if (row.isFavorite) "Retirer des favoris" else "Favori", Modifier.padding(start = 8.dp))

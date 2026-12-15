@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -44,6 +45,9 @@ fun ChannelColumn(
     previewing: Long?,
     focusRequester: FocusRequester,
     onHighlight: (ChannelRow) -> Unit,
+    onChannelClick: (ChannelRow) -> Unit,
+    takeInitialFocus: Boolean,
+    onInitialFocusTaken: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val selected by vm.selected.collectAsStateWithLifecycle()
@@ -53,12 +57,20 @@ fun ChannelColumn(
         return
     }
     val channels = vm.channels.collectAsLazyPagingItems()
+    // Focus initial (ouverture de l'app) : seulement une fois les premières chaînes affichées, sinon il ne va nulle part.
+    val firstId = if (channels.itemCount > 0) channels.peek(0)?.item?.id else null
+    LaunchedEffect(firstId, takeInitialFocus) {
+        if (firstId != null && takeInitialFocus) {
+            runCatching { focusRequester.requestFocus() }
+            onInitialFocusTaken()
+        }
+    }
     LazyColumn(listModifier, contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        items(channels.itemCount, key = channels.itemKey { "${it.item.id}:${it.item.position}" }) { index ->
+        items(channels.itemCount, key = channels.itemKey { it.item.id }) { index ->
             val row = channels[index] ?: return@items
             ListItem(
                 selected = row.item.id == previewing,
-                onClick = {}, // OK est géré par l'écran (aperçu puis plein écran)
+                onClick = { onChannelClick(row) },
                 headlineContent = {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(row.name.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))

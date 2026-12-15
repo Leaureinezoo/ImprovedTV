@@ -108,7 +108,7 @@ private fun LiveList(
         } else {
             val channels = vm.channels.collectAsLazyPagingItems()
             LazyColumn(Modifier.fillMaxSize()) {
-                items(channels.itemCount, key = channels.itemKey { "${it.item.id}:${it.item.position}" }) { index ->
+                items(channels.itemCount, key = channels.itemKey { it.item.id }) { index ->
                     channels[index]?.let { row -> ChannelRowPhone(row, now, onClick = { onPlay(row) }, onLongClick = { vm.toggleFavorite(row.item.id) }) }
                 }
             }

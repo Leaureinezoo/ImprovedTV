@@ -142,4 +142,11 @@ class SyncCoordinatorTest {
         assertFalse("secret" in failed.reason)
         assertTrue("get_series" in requests) // les séries sont rechargées malgré l'échec des films
     }
+
+    /** Revue finale I5 : premier chargement — le direct seul d'abord, le reste seulement s'il a réussi. */
+    @Test
+    fun refreshRunsOnlyTheGivenSteps() = runTest {
+        coordinator.refresh(p, setOf(SyncStep.LIVE))
+        assertEquals(listOf("get_live_categories", "get_live_streams"), requests.toList())
+    }
 }

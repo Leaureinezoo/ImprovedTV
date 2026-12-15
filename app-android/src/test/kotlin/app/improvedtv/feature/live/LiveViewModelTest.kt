@@ -2,6 +2,7 @@ package app.improvedtv.feature.live
 
 import androidx.paging.testing.asSnapshot
 import app.improvedtv.MainDispatcherRule
+import app.improvedtv.TEST_NOW
 import app.improvedtv.TestApp
 import app.improvedtv.core.catalog.CatalogKind
 import app.improvedtv.core.catalog.DisplayName
@@ -131,5 +132,29 @@ class LiveViewModelTest {
         val programme = vm.nowNext(tf1)
         assertEquals("Le JT", programme?.now?.title)
         assertEquals("Météo", programme?.next?.title)
+    }
+
+    /** Revue finale I8 : quand le programme se termine, la ligne « en ce moment » passe au suivant sans rechargement. */
+    @Test
+    fun nowLinesRefreshWhenProgrammeEnds() = runTest {
+        app.loadedPlaylist()
+        val vm = LiveViewModel(c)
+        vm.selected.first { it is LiveCategory.Normal }
+        assertEquals("Le JT", vm.channels.asSnapshot().first().now?.title)
+        app.now = app.now + 1_000 // le JT se termine 900 s après TEST_NOW
+        vm.refreshNowLinesIfStale()
+        assertEquals("Météo", vm.channels.asSnapshot().first().now?.title)
+    }
+
+    /** Revue finale I7 : le mot de passe n'est pas redéchiffré (Keystore) à chaque aperçu ou zap. */
+    @Test
+    fun secretReadOnceForSeveralPlays() = runTest {
+        app.loadedPlaylist()
+        val vm = LiveViewModel(c)
+        vm.selected.first { it is LiveCategory.Normal }
+        val row = vm.channels.asSnapshot().first()
+        val before = app.secrets.reads
+        repeat(3) { vm.nowPlaying(row) }
+        assertEquals(1, app.secrets.reads - before)
     }
 }

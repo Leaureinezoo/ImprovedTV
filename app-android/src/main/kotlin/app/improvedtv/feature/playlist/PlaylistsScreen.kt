@@ -42,6 +42,7 @@ import app.improvedtv.ui.theme.NuitBleutee
 fun PlaylistsScreen(vm: PlaylistsViewModel, onAdd: () -> Unit, onBack: () -> Unit) {
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     val pending by vm.pendingDelete.collectAsStateWithLifecycle()
+    val deleting by vm.deleting.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<SavedPlaylist?>(null) }
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -62,7 +63,10 @@ fun PlaylistsScreen(vm: PlaylistsViewModel, onAdd: () -> Unit, onBack: () -> Uni
                     }
                     Column(Modifier.weight(1f)) {
                         Text(p.name, style = MaterialTheme.typography.titleMedium)
-                        Text(p.server.baseUrl.substringAfter("://"), color = NuitBleutee.TextSecondary)
+                        Text(
+                            if (p.id in deleting) "Suppression… (après le rechargement en cours)" else p.server.baseUrl.substringAfter("://"),
+                            color = NuitBleutee.TextSecondary,
+                        )
                     }
                     IconButton(onClick = { editing = p }) { Icon(AppIcons.Edit, contentDescription = "Modifier le mot de passe de ${p.name}") }
                     IconButton(onClick = { vm.requestDelete(p.id) }) { Icon(AppIcons.Delete, contentDescription = "Supprimer ${p.name}") }

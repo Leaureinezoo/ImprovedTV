@@ -112,6 +112,7 @@ class PlayerController(
         pending?.cancel()
         currentUrl = url
         _error.value = null
+        if (inBackground) return // ouvert au retour (onAppForeground) : jamais de son quand l'app n'est pas visible
         engine.load(url)
         startFpsPolling()
     }

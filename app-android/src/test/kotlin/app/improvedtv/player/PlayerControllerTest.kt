@@ -135,4 +135,14 @@ class PlayerControllerTest {
         controller.selectTrack(TrackKind.TEXT, null)
         assertEquals(listOf(TrackKind.AUDIO to "1:0", TrackKind.TEXT to null), engine.selections)
     }
+
+    /** Revue finale M3 : une lecture demandée juste après le passage en arrière-plan n'ouvre rien avant le retour. */
+    @Test
+    fun playWhileInBackgroundWaitsForForeground() {
+        controller.onAppBackground()
+        controller.play(tf1)
+        assertEquals(emptyList(), engine.loads)
+        controller.onAppForeground()
+        assertEquals(listOf(tf1.url), engine.loads)
+    }
 }

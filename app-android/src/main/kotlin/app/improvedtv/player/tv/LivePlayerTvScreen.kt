@@ -1,5 +1,6 @@
 package app.improvedtv.player.tv
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
@@ -42,6 +43,8 @@ import app.improvedtv.player.ViewMode
 import app.improvedtv.player.playbackMessage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 private enum class SidePanel { OPTIONS, AUDIO, TEXT }
 
@@ -56,6 +59,7 @@ fun LivePlayerTvScreen(
     vm: LiveViewModel,
     start: ChannelRow,
     nowEpochSeconds: () -> Long,
+    onRowChange: (ChannelRow) -> Unit,
     onBack: () -> Unit,
 ) {
     val prefs by settings.prefs.collectAsStateWithLifecycle()
@@ -83,11 +87,28 @@ fun LivePlayerTvScreen(
             val item = vm.nowPlaying(next) ?: return@launch
             player.play(item)
             row = next
+            onRowChange(next)
         }
     }
 
+    // Zaps traités l'un après l'autre, chacun à partir de la chaîne précédente : deux appuis rapides = deux chaînes plus loin.
+    val zapLock = remember { Mutex() }
     fun zap(forward: Boolean) {
-        scope.launch { vm.zap(row.item.id, forward)?.let(::play) }
+        scope.launch {
+            zapLock.withLock {
+                val next = vm.zap(row.item.id, forward) ?: return@withLock
+                row = next
+                onRowChange(next)
+                vm.nowPlaying(next)?.let(player::play)
+            }
+        }
+    }
+
+    // Retour (retour prédictif d'Android) : ferme ce qui est ouvert, sinon revient aux trois colonnes.
+    BackHandler {
+        val transition = LivePlayerTvKeys.reduce(overlay, TvKey.BACK)
+        overlay = transition.overlay
+        if (transition.action == PlayerAction.Close) onBack()
     }
 
     Box(
@@ -96,6 +117,7 @@ fun LivePlayerTvScreen(
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val key = TvKey.of(event.key.nativeKeyCode) ?: return@onPreviewKeyEvent false
+                if (key == TvKey.BACK) return@onPreviewKeyEvent false // par le gestionnaire de retour d'Android
                 val transition = LivePlayerTvKeys.reduce(overlay, key)
                 if (!transition.handled) return@onPreviewKeyEvent false
                 overlay = transition.overlay

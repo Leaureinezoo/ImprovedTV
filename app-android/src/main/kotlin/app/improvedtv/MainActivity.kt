@@ -61,6 +61,9 @@ class MainActivity : ComponentActivity() {
 
     // Plus de son ni de connexion au fournisseur quand l'app n'est plus visible ; l'écran retrouve son mode d'origine.
     override fun onStop() {
+        // Sortie de l'app (retour) : le lecteur, commun au processus, oublie la chaîne ; elle ne repartira pas toute
+        // seule au prochain lancement. Simple passage en arrière-plan : elle reprendra au retour.
+        if (isFinishing) container.player.stop()
         container.player.onAppBackground()
         window.attributes = window.attributes.apply { preferredDisplayModeId = 0 }
         super.onStop()

@@ -40,6 +40,7 @@ class PlaylistsViewModel(private val c: AppContainer) : ViewModel() {
     fun updatePassword(id: Long, password: String): Job = viewModelScope.launch {
         if (password.isEmpty()) return@launch
         withContext(Dispatchers.IO) { c.playlists.updatePassword(id, password) }
+        c.forgetCredentials(id)
         c.appScope.launch { c.sync.refreshIfNeeded(id) }
     }
 
@@ -51,13 +52,12 @@ class PlaylistsViewModel(private val c: AppContainer) : ViewModel() {
         _pendingDelete.value = null
     }
 
-    /** Attend la fin d'un rechargement en cours de cette playlist (verrou du coordinateur), puis efface tout. */
+    val deleting: StateFlow<Set<Long>> = c.deleting
+
+    /** Attend la fin d'un rechargement en cours (verrou du coordinateur), puis efface tout ; menée par l'app. */
     fun confirmDelete() {
         val target = _pendingDelete.value ?: return
         _pendingDelete.value = null
-        viewModelScope.launch {
-            c.sync.deletePlaylist(target.id)
-            c.reloadPlaylists()
-        }
+        c.deletePlaylist(target)
     }
 }

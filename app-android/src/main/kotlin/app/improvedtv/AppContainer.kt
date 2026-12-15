@@ -81,6 +81,43 @@ class AppContainer(
         PlayerController(CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), engineFactory)
     }
 
+    private val credentialsCache = java.util.concurrent.ConcurrentHashMap<Long, XtreamCredentials>()
+
+    /**
+     * Identifiants d'une playlist, gardés en mémoire après le premier déchiffrement (Keystore coûteux à chaque aperçu
+     * ou zap). À appeler hors du fil principal. Null si le mot de passe a disparu.
+     */
+    fun credentials(playlistId: Long): XtreamCredentials? =
+        credentialsCache[playlistId] ?: playlists.credentials(playlistId)?.also { credentialsCache[playlistId] = it }
+
+    /** Après un changement de mot de passe ou une suppression. */
+    fun forgetCredentials(playlistId: Long) {
+        credentialsCache.remove(playlistId)
+    }
+
+    private val _deleting = MutableStateFlow<Set<Long>>(emptySet())
+
+    /** Playlists dont la suppression est en cours (elle attend la fin d'un rechargement) : affichées « Suppression… ». */
+    val deleting: StateFlow<Set<Long>> = _deleting.asStateFlow()
+
+    /**
+     * Suppression confirmée, menée par l'app (elle aboutit même si l'écran est quitté). Si c'était la playlist active,
+     * une autre devient active, pour ne pas renvoyer l'utilisateur au premier lancement.
+     */
+    fun deletePlaylist(playlist: SavedPlaylist): Job = appScope.launch {
+        _deleting.update { it + playlist.id }
+        try {
+            sync.deletePlaylist(playlist.id)
+            forgetCredentials(playlist.id)
+            val next = if (playlist.isActive) playlistRepo.all().firstOrNull() else null
+            next?.let { playlistRepo.setActive(it.id) }
+            reloadPlaylists()
+            next?.let { sync.refreshIfNeeded(it.id) }
+        } finally {
+            _deleting.update { it - playlist.id }
+        }
+    }
+
     private val _catalogVersion = MutableStateFlow(0L)
 
     /** Change quand l'utilisateur montre ou cache des catégories, ou change de langues : les listes se relisent. */

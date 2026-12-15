@@ -18,13 +18,18 @@ data class ChannelRow(val item: ItemRow, val name: DisplayName, val now: Program
  * invalide et Paging en recrée une sur la nouvelle génération. Clé = position de début (fin pour une page précédente).
  */
 class ChannelPagingSource(
-    private val pinnedGeneration: Long,
     private val currentGeneration: () -> Long?,
     private val fetch: (generation: Long, offset: Int, limit: Int) -> List<ChannelRow>,
 ) : PagingSource<Int, ChannelRow>() {
 
+    /** Génération lue au premier chargement (pas à la création : une source créée juste avant une bascule resterait invalide). */
+    @Volatile private var pinnedGeneration: Long? = null
+    private val shown = HashSet<Long>()
+
     override suspend fun load(params: LoadParams<Int>): LoadResult<Int, ChannelRow> = withContext(Dispatchers.IO) {
-        if (currentGeneration() != pinnedGeneration) return@withContext LoadResult.Invalid()
+        val current = currentGeneration() ?: return@withContext LoadResult.Page(emptyList(), null, null)
+        val pinned = pinnedGeneration ?: current.also { pinnedGeneration = it }
+        if (current != pinned) return@withContext LoadResult.Invalid()
         val (start, limit) = when (params) {
             is LoadParams.Prepend -> {
                 val end = params.key
@@ -33,15 +38,24 @@ class ChannelPagingSource(
             }
             else -> (params.key ?: 0) to params.loadSize
         }
-        val rows = fetch(pinnedGeneration, start, limit)
+        val rows = fetch(pinned, start, limit)
+        // Une chaîne présente deux fois dans la catégorie n'est montrée qu'une fois : la clé de ligne est son id.
+        val unique = synchronized(shown) { rows.filter { shown.add(it.item.id) } }
         LoadResult.Page(
-            data = rows,
+            data = unique,
             prevKey = if (start == 0) null else start,
             nextKey = if (rows.size < limit) null else start + rows.size,
         )
     }
 
-    /** Après invalidation (favori, guide mis à jour, nouvelle génération) : on recharge autour de ce qui était visible. */
-    override fun getRefreshKey(state: PagingState<Int, ChannelRow>): Int? =
-        state.anchorPosition?.let { max(0, it - state.config.initialLoadSize / 2) }
+    /**
+     * Après invalidation (favori, guide mis à jour, nouvelle génération) : on recharge à partir de la page où se trouve
+     * la ligne affichée. Sans emplacements réservés, anchorPosition compte depuis la première page chargée, pas depuis
+     * le début de la catégorie : c'est la clé de cette page (son début) qui donne la position réelle.
+     */
+    override fun getRefreshKey(state: PagingState<Int, ChannelRow>): Int? {
+        val anchor = state.anchorPosition ?: return null
+        val page = state.closestPageToPosition(anchor) ?: return null
+        return page.prevKey ?: 0
+    }
 }

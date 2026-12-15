@@ -66,6 +66,9 @@ class SyncCoordinator(
     /** « Recharger maintenant », et premier chargement d'une nouvelle playlist. */
     suspend fun refreshAll(playlistId: Long) = run(playlistId) { SyncStep.entries.toSet() }
 
+    /** Étapes choisies seulement (premier chargement : le direct seul d'abord, le reste s'il a réussi). */
+    suspend fun refresh(playlistId: Long, steps: Set<SyncStep>) = run(playlistId) { steps }
+
     /** Après un changement des langues gardées : le guide ne contient que les chaînes montrées. */
     suspend fun refreshGuide(playlistId: Long) = run(playlistId) { setOf(SyncStep.GUIDE) }
 

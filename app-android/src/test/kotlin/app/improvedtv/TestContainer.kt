@@ -43,20 +43,33 @@ internal val GUIDE: String = run {
  * Conteneur de l'app sur la JVM : base SQLite en mémoire, secrets en mémoire, client Xtream simulé qui répond
  * selon le paramètre `action` (clé "auth" sans action, "xmltv" pour le guide ; liste vide par défaut).
  */
+/** Trousseau en mémoire qui compte les lectures (le Keystore d'Android coûte cher à chaque déchiffrement). */
+internal class CountingSecretStore : app.improvedtv.core.secret.SecretStore {
+    private val inner = InMemorySecretStore()
+    @Volatile var reads = 0
+    override fun put(key: String, value: String) = inner.put(key, value)
+    override fun get(key: String): String? = inner.get(key).also { reads++ }
+    override fun remove(key: String) = inner.remove(key)
+}
+
 internal class TestApp(var bodies: Map<String, String> = LIVE_CATALOG + ("xmltv" to GUIDE)) {
     val requests: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
+    val secrets = CountingSecretStore()
+    @Volatile var now = TEST_NOW
+    @Volatile var delayMs = 0L
     val container = AppContainer(
         db = ImprovedTVDatabase(
             JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties().apply { setProperty("limit_variable_number", "999") })
                 .also { ImprovedTVDatabase.Schema.create(it) },
         ),
-        secrets = InMemorySecretStore(),
+        secrets = secrets,
         cacheDir = Path(Files.createTempDirectory("improvedtv-test").toString()),
         clientFor = { creds ->
             XtreamClient(
                 creds,
                 HttpClient(
                     MockEngine { request ->
+                        if (delayMs > 0) kotlinx.coroutines.delay(delayMs)
                         val key = when {
                             request.url.encodedPath.endsWith("/xmltv.php") -> "xmltv"
                             else -> request.url.parameters["action"] ?: "auth"
@@ -67,7 +80,7 @@ internal class TestApp(var bodies: Map<String, String> = LIVE_CATALOG + ("xmltv"
                 ),
             )
         },
-        nowEpochSeconds = { TEST_NOW },
+        nowEpochSeconds = { now },
     )
 }
 

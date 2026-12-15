@@ -4,7 +4,8 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
@@ -22,7 +23,7 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class LiveTvScreenTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val app = DeviceTestApp("live-tv-test.db")
 
     private fun show() {
@@ -66,5 +67,43 @@ class LiveTvScreenTest {
         compose.onNodeWithText("Événements").assertExists()
         compose.onNodeWithText("Montrer").assertExists()
         compose.onNodeWithText("Cacher").assertExists()
+    }
+
+    /** Revue finale C1 : l'engrenage répond à OK même après avoir parcouru les chaînes. */
+    @Test
+    fun okOnGearOpensSettings() {
+        show()
+        press(Key.DirectionDown)
+        repeat(4) { press(Key.DirectionUp) } // remonte jusqu'à la barre du haut
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("Réglages")).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(app.engine.loads.isEmpty()) // aucun aperçu lancé
+    }
+
+    /** Revue finale C1 : OK sur « Montrer » montre la catégorie, sans lancer d'aperçu. */
+    @Test
+    fun okOnShowMovesTheCategoryOutOfToSort() {
+        show()
+        press(Key.DirectionDown)                // une chaîne a été surlignée
+        press(Key.DirectionLeft)
+        repeat(3) { press(Key.DirectionDown) }  // « À trier (1) »
+        press(Key.DirectionRight)
+        repeat(2) { press(Key.DirectionDown) }  // bouton « Montrer »
+        press(Key.DirectionCenter)
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("À trier (1)")).fetchSemanticsNodes().isEmpty() }
+        assertTrue(app.engine.loads.isEmpty())
+    }
+
+    /** Revue finale I6 : retour (gestionnaire d'Android, retour prédictif) depuis la fiche revient à la liste, aperçu en cours. */
+    @Test
+    fun backFromSheetReturnsToChannels() {
+        show()
+        press(Key.DirectionCenter)
+        compose.waitUntil(5_000) { app.engine.loads.isNotEmpty() }
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        compose.onNode(hasText("TF1") and isFocused()).assertExists()
+        assertTrue(app.engine.loads.size == 1)
     }
 }

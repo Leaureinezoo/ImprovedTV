@@ -51,6 +51,8 @@ CREATE TABLE CatalogItem (
     position INTEGER NOT NULL
 );
 CREATE INDEX CatalogItem_byCategory ON CatalogItem(playlist_id, kind, generation, category_id, position);
+-- Favoris, reprises et zapping : recherche d'une chaîne par identifiant (migration 1.sqm pour les bases existantes).
+CREATE INDEX CatalogItem_byItem ON CatalogItem(playlist_id, kind, generation, item_id);
 
 -- Index plein texte sur les noms normalisés (TextNormalizer) ; item_rowid → CatalogItem.id.
 CREATE VIRTUAL TABLE CatalogSearch USING fts4(name_norm TEXT NOT NULL, item_rowid INTEGER NOT NULL, notindexed=item_rowid);

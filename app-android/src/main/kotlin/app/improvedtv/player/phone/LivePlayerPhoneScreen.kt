@@ -61,6 +61,8 @@ import app.improvedtv.player.playbackMessage
 import app.improvedtv.ui.theme.AppIcons
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 private enum class Sheet { AUDIO, TEXT, OPTIONS }
 
@@ -79,13 +81,16 @@ fun LivePlayerPhoneScreen(player: PlayerController, settings: PlayerSettings, vm
     val scope = rememberCoroutineScope()
     val swipeThreshold = with(LocalDensity.current) { 80.dp.toPx() }
 
+    // Zaps traités l'un après l'autre, chacun à partir de la chaîne précédente : deux appuis rapides = deux chaînes plus loin.
+    val zapLock = remember { Mutex() }
     fun zap(forward: Boolean) {
         scope.launch {
-            val next = vm.zap(row.item.id, forward) ?: return@launch
-            val playing = vm.nowPlaying(next) ?: return@launch
-            player.play(playing)
-            row = next
-            controlsVisible = true
+            zapLock.withLock {
+                val next = vm.zap(row.item.id, forward) ?: return@withLock
+                row = next
+                controlsVisible = true
+                vm.nowPlaying(next)?.let(player::play)
+            }
         }
     }
 

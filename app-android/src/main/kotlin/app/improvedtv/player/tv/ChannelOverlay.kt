@@ -45,7 +45,9 @@ fun ChannelOverlay(vm: LiveViewModel, playingId: Long?, onPick: (ChannelRow) -> 
     val selected by vm.selected.collectAsStateWithLifecycle()
     val channels = vm.channels.collectAsLazyPagingItems()
     val focus = remember { FocusRequester() }
-    LaunchedEffect(selected) { runCatching { focus.requestFocus() } }
+    // Focus demandé une fois la nouvelle liste affichée (pas sur l'ancienne, qui va disparaître).
+    val firstId = if (channels.itemCount > 0) channels.peek(0)?.item?.id else null
+    LaunchedEffect(firstId) { if (firstId != null) runCatching { focus.requestFocus() } }
     fun shift(step: Int) {
         val browsable = categories.filter { it !is LiveCategory.ToSort }
         if (browsable.isEmpty()) return
@@ -69,7 +71,7 @@ fun ChannelOverlay(vm: LiveViewModel, playingId: Long?, onPick: (ChannelRow) -> 
             Icon(AppIcons.Next, contentDescription = null)
         }
         LazyColumn(Modifier.focusRequester(focus), contentPadding = PaddingValues(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            items(channels.itemCount, key = channels.itemKey { "${it.item.id}:${it.item.position}" }) { index ->
+            items(channels.itemCount, key = channels.itemKey { it.item.id }) { index ->
                 val row = channels[index] ?: return@items
                 ListItem(
                     selected = row.item.id == playingId,

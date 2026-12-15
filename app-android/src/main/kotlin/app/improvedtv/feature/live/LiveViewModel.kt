@@ -19,6 +19,7 @@ import app.improvedtv.core.epg.NowNext
 import app.improvedtv.core.language.LanguageRules
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -83,16 +84,20 @@ class LiveViewModel(private val c: AppContainer) : ViewModel() {
 
     private var currentSource: ChannelPagingSource? = null
 
-    val channels: Flow<PagingData<ChannelRow>> = combine(snapshot.filterNotNull(), selected) { snap, sel -> snap to sel }
-        .distinctUntilChanged { a, b -> a.first.playlistId == b.first.playlistId && a.first.generation == b.first.generation && key(a.second) == key(b.second) }
-        .flatMapLatest { (snap, sel) ->
-            val generation = snap.generation
-            if (sel == null || sel is LiveCategory.ToSort || generation == null) {
+    /**
+     * Pager recréé seulement quand la playlist ou la catégorie change : une nouvelle génération, un favori ou le guide
+     * invalident la source, et Paging recharge autour de la page affichée (la position et le focus sont gardés).
+     */
+    val channels: Flow<PagingData<ChannelRow>> = combine(snapshot.filterNotNull(), selected) { snap, sel -> snap.playlistId to sel }
+        .distinctUntilChanged { a, b -> a.first == b.first && key(a.second) == key(b.second) }
+        .flatMapLatest { (playlistId, sel) ->
+            if (sel == null || sel is LiveCategory.ToSort) {
                 emptyFlow()
             } else {
                 Pager(PagingConfig(pageSize = PAGE_SIZE, initialLoadSize = PAGE_SIZE * 2, enablePlaceholders = false)) {
-                    ChannelPagingSource(generation, { c.catalogStore.state(snap.playlistId, CatalogKind.LIVE)?.generation }) { gen, offset, limit ->
-                        rows(snap, fetchItems(snap.playlistId, sel, gen, offset, limit))
+                    ChannelPagingSource({ c.catalogStore.state(playlistId, CatalogKind.LIVE)?.generation }) { gen, offset, limit ->
+                        val snap = snapshot.value ?: return@ChannelPagingSource emptyList()
+                        rows(snap, fetchItems(playlistId, sel, gen, offset, limit))
                     }.also { currentSource = it }
                 }.flow
             }
@@ -102,6 +107,14 @@ class LiveViewModel(private val c: AppContainer) : ViewModel() {
     init {
         // Fin d'une étape de rechargement (guide arrivé…) : les lignes « en ce moment » sont relues, sans perdre la position.
         viewModelScope.launch { c.sync.state.drop(1).collect { currentSource?.invalidate() } }
+        // Nouvelle génération du direct (fin d'un rechargement) : même liste, relue autour de la position affichée.
+        viewModelScope.launch { snapshot.filterNotNull().map { it.playlistId to it.generation }.distinctUntilChanged().drop(1).collect { currentSource?.invalidate() } }
+        viewModelScope.launch {
+            while (true) {
+                delay(NOW_CHECK_MS)
+                refreshNowLinesIfStale()
+            }
+        }
         // Dernière catégorie choisie, retrouvée au prochain lancement.
         viewModelScope.launch {
             chosen.filterNotNull().collect { choice ->
@@ -141,9 +154,10 @@ class LiveViewModel(private val c: AppContainer) : ViewModel() {
         val snap = snapshot.value ?: return@withContext null
         val category = selected.value ?: return@withContext null
         val generation = snap.generation ?: return@withContext null
-        val ids = zapIds(snap, category, generation)
-        val target = (if (forward) Zapper.next(ids, fromItemId) else Zapper.previous(ids, fromItemId)) ?: return@withContext null
-        rows(snap, c.catalogStore.itemsByIds(snap.playlistId, CatalogKind.LIVE, listOf(target))).firstOrNull()
+        val items = zapItems(snap, category, generation)
+        val target = (if (forward) Zapper.next(items.map { it.id }, fromItemId) else Zapper.previous(items.map { it.id }, fromItemId))
+            ?: return@withContext null
+        rows(snap, listOfNotNull(items.firstOrNull { it.id == target })).firstOrNull()
     }
 
     /** Programme en cours et suivant d'une chaîne (fiche télé, bandeau du lecteur). */
@@ -156,23 +170,35 @@ class LiveViewModel(private val c: AppContainer) : ViewModel() {
     /** Ce qu'il faut ouvrir pour [row] : flux TS par défaut (réglable), titre nettoyé. Null si le mot de passe a disparu. */
     suspend fun nowPlaying(row: ChannelRow): NowPlaying? = withContext(Dispatchers.IO) {
         val id = snapshot.value?.playlistId ?: return@withContext null
-        val credentials = c.playlists.credentials(id) ?: return@withContext null
+        val credentials = c.credentials(id) ?: return@withContext null
         NowPlaying(row.item.id, row.name.title, StreamUrls.live(credentials, row.item.id, c.playerSettings.prefs.value.liveFormat))
     }
 
-    private var zapCache: Pair<String, List<Long>>? = null
+    private var zapCache: Pair<String, List<ItemRow>>? = null
 
-    private fun zapIds(snap: Snapshot, category: LiveCategory, generation: Long): List<Long> {
+    /** Chaînes de la catégorie, gardées en mémoire pour zapper sans relire la base à chaque appui. */
+    private fun zapItems(snap: Snapshot, category: LiveCategory, generation: Long): List<ItemRow> {
         val cacheKey = "${snap.playlistId}/$generation/${key(category)}"
         zapCache?.takeIf { it.first == cacheKey }?.let { return it.second }
-        val ids = when (category) {
-            LiveCategory.Favorites -> c.userData.favorites(snap.playlistId, CatalogKind.LIVE)
+        val items = when (category) {
+            LiveCategory.Favorites -> c.catalogStore.itemsByIds(snap.playlistId, CatalogKind.LIVE, c.userData.favorites(snap.playlistId, CatalogKind.LIVE))
             is LiveCategory.Normal ->
-                c.catalogStore.items(snap.playlistId, CatalogKind.LIVE, category.view.id, 0, Int.MAX_VALUE.toLong(), generation).map { it.id }
+                c.catalogStore.items(snap.playlistId, CatalogKind.LIVE, category.view.id, 0, Int.MAX_VALUE.toLong(), generation)
             is LiveCategory.ToSort -> emptyList()
         }
-        if (category !is LiveCategory.Favorites) zapCache = cacheKey to ids
-        return ids
+        if (category !is LiveCategory.Favorites) zapCache = cacheKey to items
+        return items
+    }
+
+    /** Fin du programme le plus proche parmi les lignes affichées (ou début du suivant) : au-delà, les lignes sont relues. */
+    private val nextNowChange = java.util.concurrent.atomic.AtomicLong(Long.MAX_VALUE)
+
+    /** Relit les lignes « en ce moment » si un programme affiché est terminé (appelé chaque minute, et testable). */
+    fun refreshNowLinesIfStale() {
+        if (c.nowEpochSeconds() >= nextNowChange.get()) {
+            nextNowChange.set(Long.MAX_VALUE)
+            currentSource?.invalidate()
+        }
     }
 
     private fun load(playlistId: Long): Snapshot {
@@ -216,6 +242,8 @@ class LiveViewModel(private val c: AppContainer) : ViewModel() {
     private fun rows(snap: Snapshot, items: List<ItemRow>): List<ChannelRow> {
         if (items.isEmpty()) return emptyList()
         val nowNext = c.epgStore.nowNext(snap.playlistId, items.mapNotNull { it.epgChannelId }, c.nowEpochSeconds())
+        nowNext.values.flatMap { listOfNotNull(it.now?.stopEpochSeconds, it.next?.startEpochSeconds) }.minOrNull()
+            ?.let { change -> nextNowChange.accumulateAndGet(change, ::minOf) }
         val favorites = c.userData.favorites(snap.playlistId, CatalogKind.LIVE).toSet()
         return items.map { item ->
             ChannelRow(
@@ -229,6 +257,7 @@ class LiveViewModel(private val c: AppContainer) : ViewModel() {
 
     private companion object {
         const val PAGE_SIZE = 50
+        const val NOW_CHECK_MS = 30_000L
 
         fun settingKey(playlistId: Long) = "live.lastCategory.$playlistId"
 

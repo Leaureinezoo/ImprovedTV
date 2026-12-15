@@ -45,7 +45,7 @@ class MaintenanceTest {
         epg.insertProgrammes(playlistId, e, listOf(ProgrammeRow("tf1.fr", 0, 3600, "Le JT", null, null, null)))
         epg.commitGeneration(playlistId, e, 1, 1)
         userData.setFavorite(playlistId, CatalogKind.LIVE, 1, true)
-        userData.saveProgress(playlistId, CatalogKind.MOVIE, 9, 1000, 5000)
+        userData.saveMovieProgress(playlistId, 9, 1000, 5000)
     }
 
     @Test

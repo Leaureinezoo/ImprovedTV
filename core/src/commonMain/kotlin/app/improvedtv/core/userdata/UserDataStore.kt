@@ -3,15 +3,25 @@ package app.improvedtv.core.userdata
 import app.improvedtv.core.catalog.CatalogKind
 import app.improvedtv.core.db.ImprovedTVDatabase
 
-data class PlaybackProgress(
-    val kind: CatalogKind,
+enum class ResumeKind { MOVIE, EPISODE }
+
+/** Épisode d'une série, tel qu'il faut le retrouver et le relancer depuis « Reprendre ». */
+data class EpisodeRef(val seriesId: Long, val season: Int, val number: Int, val title: String, val containerExtension: String?)
+
+/** Position de reprise d'un film ou d'un épisode. Terminé à 95 %. */
+data class ResumePoint(
+    val kind: ResumeKind,
     val itemId: Long,
     val positionMs: Long,
     val durationMs: Long,
     val updatedAtEpochSeconds: Long,
-)
+    val episode: EpisodeRef?,
+) {
+    val finished: Boolean get() = durationMs > 0 && positionMs * 100 >= durationMs * 95
+    val fraction: Float get() = if (durationMs <= 0) 0f else (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
+}
 
-/** Favoris et reprises de lecture, par playlist ; ils survivent aux rechargements du catalogue. */
+/** Favoris et reprises de lecture (films, épisodes), par playlist ; ils survivent aux rechargements du catalogue. */
 class UserDataStore(private val db: ImprovedTVDatabase, private val nowEpochSeconds: () -> Long) {
     private val q = db.userDataQueries
 
@@ -23,19 +33,40 @@ class UserDataStore(private val db: ImprovedTVDatabase, private val nowEpochSeco
     /** Du plus récent au plus ancien. */
     fun favorites(playlistId: Long, kind: CatalogKind): List<Long> = q.favorites(playlistId, kind.name).executeAsList()
 
-    fun saveProgress(playlistId: Long, kind: CatalogKind, itemId: Long, positionMs: Long, durationMs: Long) =
-        q.upsertProgress(playlistId, kind.name, itemId, positionMs, durationMs, nowEpochSeconds())
+    fun saveMovieProgress(playlistId: Long, movieId: Long, positionMs: Long, durationMs: Long) =
+        q.upsertMovieProgress(playlistId, movieId, positionMs, durationMs, nowEpochSeconds())
 
-    fun progress(playlistId: Long, kind: CatalogKind, itemId: Long): PlaybackProgress? =
-        q.progress(playlistId, kind.name, itemId) { k, id, position, duration, updated ->
-            PlaybackProgress(CatalogKind.valueOf(k), id, position, duration, updated)
-        }.executeAsOneOrNull()
+    fun saveEpisodeProgress(playlistId: Long, episodeId: Long, ref: EpisodeRef, positionMs: Long, durationMs: Long) =
+        q.upsertEpisodeProgress(
+            playlistId, episodeId, positionMs, durationMs, nowEpochSeconds(),
+            ref.seriesId, ref.season.toLong(), ref.number.toLong(), ref.title, ref.containerExtension,
+        )
 
-    /** Lectures entamées et non terminées (< 95 %), plus récentes d'abord. */
-    fun continueWatching(playlistId: Long, limit: Int = 20): List<PlaybackProgress> =
-        q.continueWatching(playlistId, limit.toLong()) { k, id, position, duration, updated ->
-            PlaybackProgress(CatalogKind.valueOf(k), id, position, duration, updated)
-        }.executeAsList()
+    fun resumePoint(playlistId: Long, kind: ResumeKind, itemId: Long): ResumePoint? =
+        q.progress(playlistId, kind.name, itemId, ::resumePoint).executeAsOneOrNull()
+
+    /** Non terminés, plus récents d'abord ; pour les épisodes, un seul par série (le dernier regardé). */
+    fun continueWatching(playlistId: Long, kind: ResumeKind, limit: Int = 20): List<ResumePoint> = when (kind) {
+        ResumeKind.MOVIE -> q.continueWatchingMovies(playlistId, limit.toLong(), ::resumePoint).executeAsList()
+        ResumeKind.EPISODE -> q.continueWatchingEpisodes(playlistId, limit.toLong(), ::resumePoint).executeAsList()
+    }
+
+    /** Reprises des épisodes d'une série, par id d'épisode (marques « entamé » / « vu » de l'écran de la série). */
+    fun episodeProgress(playlistId: Long, seriesId: Long): Map<Long, ResumePoint> =
+        q.episodeProgressForSeries(playlistId, seriesId, ::resumePoint).executeAsList().associateBy { it.itemId }
+
+    @Suppress("LongParameterList")
+    private fun resumePoint(
+        kind: String, itemId: Long, positionMs: Long, durationMs: Long, updatedAt: Long,
+        seriesId: Long?, season: Long?, episode: Long?, title: String?, containerExt: String?,
+    ) = ResumePoint(
+        kind = ResumeKind.valueOf(kind),
+        itemId = itemId,
+        positionMs = positionMs,
+        durationMs = durationMs,
+        updatedAtEpochSeconds = updatedAt,
+        episode = seriesId?.let { EpisodeRef(it, season?.toInt() ?: 0, episode?.toInt() ?: 0, title.orEmpty(), containerExt) },
+    )
 
     fun deletePlaylistData(playlistId: Long) = db.transaction {
         q.deleteFavoritesForPlaylist(playlistId)

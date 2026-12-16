@@ -104,6 +104,11 @@ class AppleCore(databaseDirectory: String, remoteBaseUrl: String) {
     val clientFor: (XtreamCredentials) -> XtreamClient = { XtreamClient(it, http) }
     val nowEpochSeconds: () -> Long = { Clock.System.now().epochSeconds }
 
+    init {
+        // SQLite n'ouvre pas une base dans un dossier qui n'existe pas encore.
+        NSFileManager.defaultManager.createDirectoryAtPath(databaseDirectory, withIntermediateDirectories = true, attributes = null, error = null)
+    }
+
     val db = createDatabase(DriverFactory(databaseDirectory))
     private val secrets = KeychainSecretStore()
     val playlistRepo = PlaylistRepository(db, nowEpochSeconds)

@@ -1,0 +1,45 @@
+-- Copie des données de l'utilisateur (Apple TV : la base vit dans un cache que tvOS peut vider).
+
+countPlaylists:
+SELECT count(*) FROM Playlist;
+
+allPlaylists:
+SELECT id, name, server_url, username, is_active, created_at, protection FROM Playlist ORDER BY id;
+
+insertPlaylistWithId:
+INSERT INTO Playlist(id, name, server_url, username, is_active, created_at, protection) VALUES (?, ?, ?, ?, ?, ?, ?);
+
+allFavorites:
+SELECT playlist_id, kind, item_id, added_at FROM Favorite ORDER BY added_at DESC;
+
+insertFavorite:
+INSERT OR REPLACE INTO Favorite(playlist_id, kind, item_id, added_at) VALUES (?, ?, ?, ?);
+
+allProgress:
+SELECT playlist_id AS pid, kind, item_id, position_ms, duration_ms, updated_at, series_id, season, episode, title, container_ext
+FROM Progress ORDER BY updated_at DESC;
+
+insertProgress:
+INSERT OR REPLACE INTO Progress(playlist_id, kind, item_id, position_ms, duration_ms, updated_at, series_id, season, episode, title, container_ext)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+allKept:
+SELECT code FROM KeptLanguage ORDER BY code;
+
+deleteKept:
+DELETE FROM KeptLanguage;
+
+insertKept:
+INSERT OR REPLACE INTO KeptLanguage(code) VALUES (?);
+
+allSettings:
+SELECT key, value FROM Setting ORDER BY key;
+
+insertSetting:
+INSERT OR REPLACE INTO Setting(key, value) VALUES (?, ?);
+
+allDecisions:
+SELECT playlist_id, kind, category_id, visible FROM CategoryDecision;
+
+insertDecision:
+INSERT OR REPLACE INTO CategoryDecision(playlist_id, kind, category_id, visible) VALUES (?, ?, ?, ?);

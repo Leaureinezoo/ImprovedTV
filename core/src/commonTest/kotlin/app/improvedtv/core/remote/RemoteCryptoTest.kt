@@ -24,6 +24,15 @@ class RemoteCryptoTest {
         assertEquals(RemoteVectors.PLAINTEXT, RemoteCrypto.open(keys.encryption, RemoteVectors.SEALED_BASE64))
     }
 
+    /** Playlist protégée : la page (WebCrypto) scelle la clé des protégées par le code ; le cœur la retrouve. */
+    @Test
+    fun protectedVectorsMatchWebCrypto() = runTest {
+        val key = RemotePayloads.unwrapProtectedKey(RemoteVectors.PIN_WRAPPED, pin = "1234", uid = "a")!!
+        assertEquals(RemoteVectors.PROTECTED_KEY_HEX, key.hex())
+        val clear = RemotePayloads.unprotect(RemotePlaylist(uid = "a", name = "A", protected = true, sealedDetails = RemoteVectors.SEALED_DETAILS), key)
+        assertEquals(Triple("http://a.tld", "moi", "secret"), Triple(clear.address, clear.username, clear.password))
+    }
+
     @Test
     fun sealThenOpenRoundTrips() = runTest {
         val key = Random.nextBytes(32)

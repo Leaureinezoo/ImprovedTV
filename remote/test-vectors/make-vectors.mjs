@@ -25,6 +25,20 @@ const key = await subtle.importKey('raw', k.encKey, 'AES-GCM', false, ['encrypt'
 const ct = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(plaintext)));
 const sealed = new Uint8Array(iv.length + ct.length); sealed.set(iv); sealed.set(ct, iv.length);
 
+// Playlist protégée : clé des protégées fixe, scellée par le code « 1234 » de la playlist « a » ; détails scellés.
+const pinMaster = await subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('pin:a'), iterations: 200000 },
+  await subtle.importKey('raw', enc.encode('1234'), 'PBKDF2', false, ['deriveBits']), 256);
+const pinKey = new Uint8Array(await subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: enc.encode('improvedtv-pin') },
+  await subtle.importKey('raw', pinMaster, 'HKDF', false, ['deriveBits']), 256));
+const protectedKey = Uint8Array.from({ length: 32 }, (_, i) => 100 + i);
+const sealWith = async (raw, text) => {
+  const k = await subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt']);
+  const c = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv }, k, enc.encode(text)));
+  const out = new Uint8Array(12 + c.length); out.set(iv); out.set(c, 12); return b64(out);
+};
+const wrapped = await sealWith(pinKey, b64(protectedKey));
+const details = await sealWith(protectedKey, JSON.stringify({ address: 'http://a.tld', username: 'moi', password: 'secret' }));
+
 console.log(`package app.improvedtv.core.remote
 
 /** Produit par remote/test-vectors/make-vectors.mjs (WebCrypto, Node ${process.version}) — ne pas modifier à la main. */
@@ -36,4 +50,7 @@ internal object RemoteVectors {
     const val AUTH_HASH_HEX = "${hex(k.authHash)}"
     const val PLAINTEXT = ${JSON.stringify(plaintext)}
     const val SEALED_BASE64 = "${b64(sealed)}"
+    const val PROTECTED_KEY_HEX = "${hex(protectedKey)}"
+    const val PIN_WRAPPED = "${wrapped}"
+    const val SEALED_DETAILS = "${details}"
 }`);

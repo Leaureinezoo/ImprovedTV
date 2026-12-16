@@ -57,30 +57,26 @@ jobs:
           else
             echo "ok=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: Sous-domaine workers.dev (créé au premier déploiement)
-        if: steps.secrets.outputs.ok == 'true'
-        run: |
-          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain"
-          current=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api" | python3 -c "import json,sys; print((json.load(sys.stdin).get('result') or {}).get('subdomain') or '')")
-          if [ -z "$current" ]; then
-            name="improvedtv-${CLOUDFLARE_ACCOUNT_ID:0:8}"
-            curl -s -X PUT -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" \
-              --data "{\"subdomain\":\"$name\"}" "$api" | python3 -c "import json,sys; r=json.load(sys.stdin); print('sous-domaine créé' if r.get('success') else r.get('errors'))"
-          fi
       - name: Base D1 (créée au premier déploiement)
         if: steps.secrets.outputs.ok == 'true'
         run: |
-          find_id() { npx wrangler d1 list --json | python3 -c "import json,sys; print(next((d.get('uuid') or d.get('id') for d in json.load(sys.stdin) if d['name']=='improvedtv-remote'), ''))"; }
-          id=$(find_id)
-          if [ -z "$id" ]; then npx wrangler d1 create improvedtv-remote > /dev/null; id=$(find_id); fi
-          [ -n "$id" ] || { echo "::error::Base D1 introuvable"; exit 1; }
+          # Les erreurs de wrangler sont reprises en annotations (lisibles sans compte GitHub connecté) ; jamais le jeton.
+          fail() { echo "::error title=$1::$(tail -c 900 "$2" | tr '\n' ' ')"; exit 1; }
+          npx wrangler d1 list --json > d1.json 2> d1.err || fail "Liste D1" d1.err
+          id=$(python3 -c "import json; print(next((d.get('uuid') or d.get('id') for d in json.load(open('d1.json')) if d['name']=='improvedtv-remote'), ''))")
+          if [ -z "$id" ]; then
+            npx wrangler d1 create improvedtv-remote > d1-create.log 2>&1 || fail "Création D1" d1-create.log
+            npx wrangler d1 list --json > d1.json 2> d1.err || fail "Liste D1" d1.err
+            id=$(python3 -c "import json; print(next((d.get('uuid') or d.get('id') for d in json.load(open('d1.json')) if d['name']=='improvedtv-remote'), ''))")
+          fi
+          [ -n "$id" ] || { echo "::error::Base D1 introuvable après création"; exit 1; }
           sed -i "s/D1_DATABASE_ID/$id/" wrangler.toml
-          npx wrangler d1 execute improvedtv-remote --remote --file schema.sql --yes
+          npx wrangler d1 execute improvedtv-remote --remote --file schema.sql --yes > d1-schema.log 2>&1 || fail "Schéma D1" d1-schema.log
       - name: Déploiement
         if: steps.secrets.outputs.ok == 'true'
         run: |
           ./build.sh
-          npx wrangler deploy | tee deploy.log
+          npx wrangler deploy > deploy.log 2>&1 || { echo "::error title=Déploiement::$(tail -c 900 deploy.log | tr '\n' ' ')"; exit 1; }
           url=$(grep -o 'https://[^ ]*workers.dev' deploy.log | head -1)
           echo "Page de gestion : $url" >> "$GITHUB_STEP_SUMMARY"
           echo "::notice title=Page de gestion::$url"

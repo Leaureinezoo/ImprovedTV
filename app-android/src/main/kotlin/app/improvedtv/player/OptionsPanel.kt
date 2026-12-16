@@ -1,5 +1,7 @@
 package app.improvedtv.player
 
+import app.improvedtv.core.player.AspectMode
+import app.improvedtv.core.player.PlayerSettings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row

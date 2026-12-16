@@ -1,5 +1,6 @@
 package app.improvedtv.feature.live.tv
 
+import app.improvedtv.core.player.PlayerSettings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -37,7 +38,6 @@ import androidx.tv.material3.Text
 import app.improvedtv.feature.live.ChannelRow
 import app.improvedtv.feature.live.LiveViewModel
 import app.improvedtv.player.PlayerController
-import app.improvedtv.player.PlayerSettings
 import app.improvedtv.ui.theme.AppIcons
 import app.improvedtv.ui.theme.NuitBleutee
 import kotlinx.coroutines.delay

@@ -1,4 +1,4 @@
-package app.improvedtv.player
+package app.improvedtv.core.player
 
 /** Où la vidéo est affichée : aperçu dans la fiche de la chaîne (télé) ou plein écran. */
 enum class ViewMode { PREVIEW, FULLSCREEN }

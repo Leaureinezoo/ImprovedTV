@@ -1,14 +1,8 @@
 package app.improvedtv.player
 
+import app.improvedtv.core.player.AspectMode
 import kotlin.math.roundToInt
 
-/** Options > Format d'image. */
-enum class AspectMode(val label: String) {
-    FIT("Ajusté"),
-    FILL("Remplir"),
-    RATIO_16_9("16:9"),
-    RATIO_4_3("4:3"),
-}
 
 object VideoFrame {
     /**

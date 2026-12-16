@@ -1,10 +1,11 @@
 package app.improvedtv.feature.settings
 
-import app.improvedtv.player.SubtitleSize
-import app.improvedtv.player.SubtitlePrefs
+import app.improvedtv.core.player.SubtitlePrefs
+import app.improvedtv.core.player.SubtitleBackground
+import app.improvedtv.core.player.SubtitleColor
+import app.improvedtv.core.player.SubtitleSize
+import app.improvedtv.core.player.PlayerSettings
 import app.improvedtv.player.SubtitleOverlay
-import app.improvedtv.player.SubtitleColor
-import app.improvedtv.player.SubtitleBackground
 import app.improvedtv.player.LocalSubtitlePrefs
 import androidx.media3.common.text.Cue
 import androidx.compose.runtime.CompositionLocalProvider
@@ -38,7 +39,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.improvedtv.core.xtream.OutputFormat
-import app.improvedtv.player.PlayerSettings
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import app.improvedtv.ui.TitledScreen

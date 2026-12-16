@@ -1,5 +1,6 @@
 package app.improvedtv.player
 
+import app.improvedtv.core.player.AspectMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

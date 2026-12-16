@@ -1,5 +1,8 @@
 package app.improvedtv.player
 
+import app.improvedtv.core.player.SubtitlePrefs
+import app.improvedtv.core.player.SubtitleBackground
+import app.improvedtv.core.player.SubtitleSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider

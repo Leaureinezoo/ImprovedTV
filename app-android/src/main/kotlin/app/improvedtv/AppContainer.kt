@@ -1,5 +1,6 @@
 package app.improvedtv
 
+import app.improvedtv.core.player.PlayerSettings
 import app.improvedtv.security.PlaylistProtection
 import app.improvedtv.security.ParentalLock
 import app.improvedtv.core.catalog.CatalogKind
@@ -44,7 +45,6 @@ import app.improvedtv.player.PlayKind
 import app.improvedtv.player.ProgressSaver
 import app.improvedtv.player.PlaybackEngine
 import app.improvedtv.player.PlayerController
-import app.improvedtv.player.PlayerSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

@@ -1,5 +1,8 @@
 package app.improvedtv
 
+import app.improvedtv.core.player.DisplayModeInfo
+import app.improvedtv.core.player.ViewMode
+import app.improvedtv.core.player.FrameRatePolicy
 import android.os.Build
 import android.os.Bundle
 import android.view.Display
@@ -11,8 +14,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import app.improvedtv.player.DisplayModeInfo
-import app.improvedtv.player.FrameRatePolicy
 import app.improvedtv.ui.Root
 import app.improvedtv.ui.isTelevision
 import kotlinx.coroutines.flow.combine
@@ -45,7 +46,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun applyDisplayMode(mode: app.improvedtv.player.ViewMode, fps: Float?, enabled: Boolean) {
+    private fun applyDisplayMode(mode: app.improvedtv.core.player.ViewMode, fps: Float?, enabled: Boolean) {
         val display = currentDisplay()
         val target = FrameRatePolicy.target(
             mode = mode,

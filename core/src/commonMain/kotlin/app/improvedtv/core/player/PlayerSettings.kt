@@ -1,4 +1,4 @@
-package app.improvedtv.player
+package app.improvedtv.core.player
 
 import app.improvedtv.core.db.ImprovedTVDatabase
 import app.improvedtv.core.xtream.OutputFormat

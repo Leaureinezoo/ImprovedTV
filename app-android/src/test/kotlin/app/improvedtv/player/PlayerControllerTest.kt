@@ -1,5 +1,6 @@
 package app.improvedtv.player
 
+import app.improvedtv.core.player.ViewMode
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope

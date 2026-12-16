@@ -1,5 +1,7 @@
 package app.improvedtv.feature.live.tv
 
+import app.improvedtv.core.player.ViewMode
+import app.improvedtv.core.player.AspectMode
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -38,10 +40,8 @@ import androidx.tv.material3.Text
 import app.improvedtv.core.epg.NowNext
 import app.improvedtv.feature.live.ChannelRow
 import app.improvedtv.feature.live.LiveViewModel
-import app.improvedtv.player.AspectMode
 import app.improvedtv.player.PlayerController
 import app.improvedtv.player.VideoSurface
-import app.improvedtv.player.ViewMode
 import app.improvedtv.ui.theme.AppIcons
 import app.improvedtv.ui.theme.NuitBleutee
 import java.time.Instant

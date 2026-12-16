@@ -1,5 +1,7 @@
 package app.improvedtv.player
 
+import app.improvedtv.core.player.ViewMode
+import app.improvedtv.core.player.AspectMode
 import android.app.Activity
 import android.view.SurfaceView
 import android.view.Window

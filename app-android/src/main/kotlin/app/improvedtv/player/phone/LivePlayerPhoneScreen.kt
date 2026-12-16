@@ -1,5 +1,7 @@
 package app.improvedtv.player.phone
 
+import app.improvedtv.core.player.ViewMode
+import app.improvedtv.core.player.PlayerSettings
 import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -50,11 +52,9 @@ import app.improvedtv.feature.live.LiveViewModel
 import app.improvedtv.feature.live.phone.QualityBadge
 import app.improvedtv.player.OptionsPanel
 import app.improvedtv.player.PlayerController
-import app.improvedtv.player.PlayerSettings
 import app.improvedtv.player.TrackKind
 import app.improvedtv.player.TrackPicker
 import app.improvedtv.player.VideoSurface
-import app.improvedtv.player.ViewMode
 import app.improvedtv.player.playbackMessage
 import app.improvedtv.ui.theme.AppIcons
 import kotlinx.coroutines.delay

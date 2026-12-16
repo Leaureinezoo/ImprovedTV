@@ -1,4 +1,4 @@
-package app.improvedtv.player
+package app.improvedtv.core.player
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

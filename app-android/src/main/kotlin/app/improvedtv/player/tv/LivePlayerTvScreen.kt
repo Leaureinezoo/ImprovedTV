@@ -1,5 +1,7 @@
 package app.improvedtv.player.tv
 
+import app.improvedtv.core.player.ViewMode
+import app.improvedtv.core.player.PlayerSettings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -35,11 +37,9 @@ import app.improvedtv.feature.live.LiveViewModel
 import app.improvedtv.feature.live.tv.TvKey
 import app.improvedtv.player.OptionsPanel
 import app.improvedtv.player.PlayerController
-import app.improvedtv.player.PlayerSettings
 import app.improvedtv.player.TrackKind
 import app.improvedtv.player.TrackPicker
 import app.improvedtv.player.VideoSurface
-import app.improvedtv.player.ViewMode
 import app.improvedtv.player.playbackMessage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers

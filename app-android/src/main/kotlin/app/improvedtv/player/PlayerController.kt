@@ -1,5 +1,6 @@
 package app.improvedtv.player
 
+import app.improvedtv.core.player.ViewMode
 import androidx.media3.common.text.Cue
 import android.view.SurfaceView
 import kotlinx.coroutines.CoroutineScope

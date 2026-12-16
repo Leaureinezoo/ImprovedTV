@@ -26,6 +26,8 @@ kotlin {
     listOf(iosArm64(), iosSimulatorArm64(), tvosArm64(), tvosSimulatorArm64()).forEach { target ->
         target.binaries.framework {
             baseName = "ImprovedTVCore"
+            // Statique : rien à signer à part l'app elle-même (atvloadly re-signe l'app sans Mac).
+            isStatic = true
             xcf.add(this)
         }
     }

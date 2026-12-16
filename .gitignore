@@ -10,3 +10,7 @@ local.properties
 *.jks
 *.keystore
 signing.properties
+# App Apple : projet généré par XcodeGen, sorties de construction
+app-apple/*.xcodeproj/
+app-apple/build/
+*.ipa

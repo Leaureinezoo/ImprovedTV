@@ -1,0 +1,47 @@
+# Projet Xcode décrit en texte (XcodeGen) : généré en CI, jamais édité à la main (pas de Mac).
+name: ImprovedTV
+options:
+  bundleIdPrefix: app.improvedtv
+  deploymentTarget:
+    tvOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  ImprovedTV:
+    type: application
+    platform: tvOS
+    sources: [ImprovedTV]
+    settings:
+      base:
+        PRODUCT_NAME: ImprovedTV
+        PRODUCT_BUNDLE_IDENTIFIER: app.improvedtv.tv
+        INFOPLIST_FILE: ImprovedTV/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "3"
+        OTHER_LDFLAGS: ["-lsqlite3"]
+    dependencies:
+      - framework: ../core/build/XCFrameworks/release/ImprovedTVCore.xcframework
+        embed: false
+      - sdk: AVKit.framework
+  ImprovedTVTests:
+    type: bundle.unit-test
+    platform: tvOS
+    sources: [ImprovedTVTests]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/ImprovedTV.app/ImprovedTV"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+    dependencies:
+      - target: ImprovedTV
+schemes:
+  ImprovedTV:
+    build:
+      targets:
+        ImprovedTV: all
+        ImprovedTVTests: [test]
+    test:
+      targets: [ImprovedTVTests]

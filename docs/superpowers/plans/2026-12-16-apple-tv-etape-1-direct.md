@@ -8,7 +8,7 @@
 
 **Tech Stack:** Kotlin 2.5 / KMP (XCFramework `ImprovedTVCore`), SQLDelight (pilote natif), Swift 6 / SwiftUI tvOS 17, AVKit (`AVPlayerViewController`, `AVPlayerLayer`), XcodeGen, xcbeautify, GitHub Actions `macos-latest`, atvloadly (Docker).
 
-**Spec:** `docs/superpowers/specs/2026-12-16-app-apple-tv-design.md` (et pour les écrans : `2026-12-14-phase-1c-app-android-design.md`, `2026-12-15-playlists-code-langues-design.md`).
+**Spec:** `docs/superpowers/specs/2026-12-16-app-apple-tv-design.md` et `docs/superpowers/specs/2026-12-16-gestion-a-distance-design.md` (gestion à distance, intégrée à cette étape le 16/12) (et pour les écrans : `2026-12-14-phase-1c-app-android-design.md`, `2026-12-15-playlists-code-langues-design.md`).
 
 ## Global Constraints
 
@@ -22,12 +22,18 @@
 - Règles déplacées dans le cœur **au fur et à mesure du besoin** : session des playlists et réglages du lecteur ici ; reprises à l'étape 2 ; code de protection et contrôle parental à l'étape 3 (écart d'ordre par rapport au § 6.1 de la conception, pas de contenu).
 - Stockage tvOS : base dans `Caches` ; copie compacte des données de l'utilisateur dans `UserDefaults` (**≤ 400 000 octets**) ; mots de passe dans le trousseau.
 
+- **Ordre d'exécution** : 1, 2, 3, R1, R2, R3, 4, 5, R4, 6, 7, 8, A1, 9 (les tâches R* et A1 sont en fin de document).
+- Gestion à distance : PBKDF2-SHA256 200 000 itérations → 32 octets → HKDF-SHA256 (infos `improvedtv-enc` et `improvedtv-auth`) ; AES-256-GCM, nonce de 12 octets au hasard, joint au chiffré ; identifiant `XX:XX:XX:XX:XX:XX` (6 octets au hasard) ; code de 10 caractères dans `23456789ABCDEFGHJKMNPQRSTUVWXYZ`, affiché `XXXXX-XXXXX` ; vérification toutes les 10 min ; 10 échecs/h par identifiant, 30/h par IP ; marques de suppression 30 jours.
+- Le compte Cloudflare, son jeton (`CLOUDFLARE_API_TOKEN`) et l'identifiant de compte (`CLOUDFLARE_ACCOUNT_ID`) sont créés et saisis par l'utilisateur lui-même (secrets du dépôt GitHub) ; aucune valeur dans le dépôt ni les journaux.
+
 ## Review Focus
 
 1. **Cache vidé par tvOS entre deux lancements** : playlists, langues, décisions et favoris reviennent de la copie, avec les **mêmes identifiants** (les clés du trousseau en dépendent) ; chargement bloquant ensuite. → Tâche 5, `restoreKeepsIdsAndSecretsMatch`.
 2. **Copie qui dépasserait 400 Ko** (milliers de reprises ou de décisions) : les reprises les plus anciennes sont abandonnées, jamais d'échec ni de dépassement. → Tâche 5, `backupStaysUnderLimitDroppingOldestResumes`.
 3. **Fournisseur sans M3U8** : message clair, aucune tentative de lecture TS. → Tâche 2, `appleLiveFormatNeedsM3u8`.
 4. **Flux en `http://`** bloqués par la sécurité réseau d'Apple (ATS) : le direct doit jouer. → Tâche 1, `Info.plist` vérifié par `ci/check-plist.sh` ; vérifié en séance.
+6. **Même chiffrement partout** : un contenu chiffré par la page (WebCrypto) se déchiffre dans le cœur (JVM et tvOS) et inversement. → Tâche R1, vecteurs fixes produits par Node (WebCrypto) et vérifiés par `RemoteCryptoTest` (JVM) et `RemoteCryptoAppleTest` (tvOS).
+7. **Quelqu'un qui connaît l'identifiant mais pas le code** ne peut ni lire, ni écrire, ni bloquer l'appareil (une bonne clé passe toujours). → Tâche R3, `wrongKeyNeverBlocksRightKey`.
 5. **Chargement manuel en échec puis « Réessayer »** sur Apple : mêmes règles qu'Android (étapes réussies acquises, activation une fois tout chargé). → Tâche 3, tests déplacés `ManualLoadTest` / `PlaylistSessionTest` dans le cœur.
 
 ---
@@ -178,3 +184,70 @@
 - [ ] **Step 2 : séance Apple TV** avec l'utilisateur : installation par atvloadly ; ajout de la playlist ; écran bloquant ; direct (catégories, aperçu, plein écran, cadence 50 Hz, zapping, audio, sous-titres) ; arrière-plan puis retour ; réglages ; après un renouvellement par atvloadly, playlists et mot de passe toujours là (le vidage du cache par tvOS ne se provoque pas à la demande : il est couvert par les tests de la tâche 5). Corriger ce qui en ressort, test d'abord.
 - [ ] **Step 3 :** relecture finale (Opus) puis passe de corrections.
 - [ ] **Step 4 :** bilan `docs/apple-tv-etape-1-bilan.md` ; commit `docs: bilan de l'étape 1 Apple TV`.
+
+---
+
+## Gestion à distance (ajoutée le 16/12)
+
+### Task R1: identité de l'appareil et chiffrement (cœur)
+
+**Files:**
+- Create: `core/src/commonMain/.../remote/DeviceIdentity.kt`, `remote/RemoteCrypto.kt` ; `gradle/libs.versions.toml` (`dev.whyoleg.cryptography` 0.6.0 : `cryptography-core`, `cryptography-provider-jdk` pour JVM/Android, `cryptography-provider-apple` + `cryptography-provider-cryptokit` pour Apple) — vérifier d'abord la compatibilité Kotlin 2.5 ; à défaut, expect/actual (`javax.crypto` ; CommonCrypto + CryptoKit via une petite façade Swift).
+- Create: `remote/test-vectors/make-vectors.mjs` (Node, WebCrypto) → `core/src/commonTest/resources/remote-vectors.json` (commité)
+- Test: `core/src/commonTest/.../remote/RemoteCryptoTest.kt` (lancé en JVM et en tvOS)
+
+**Interfaces:**
+- Produces: `data class DeviceIdentity(val id: String, val code: String)` ; `object DeviceIdentities { fun new(random: Random = SecureRandom): DeviceIdentity; fun isValidCode(code: String): Boolean; fun format(code): String }` ; `interface DeviceIdentityStore { fun load(): DeviceIdentity?; fun save(identity: DeviceIdentity?) }` (Android : préférences chiffrées/Keystore ; Apple : trousseau).
+- Produces: `class RemoteKeys(val encryption: ByteArray, val auth: ByteArray) { val authHash: String /* SHA-256 hexa */ }` ; `object RemoteCrypto { suspend fun derive(code: String, deviceId: String): RemoteKeys ; suspend fun seal(key: ByteArray, plaintext: String): String /* base64(nonce‖chiffré) */ ; suspend fun open(key: ByteArray, sealed: String): String ; suspend fun derivePinKey(pin: String, salt: String): ByteArray }`.
+
+- [ ] Step 1 : vecteurs Node (code, identifiant → clés ; clé + nonce fixe → chiffré) ; tests `vectorsMatchWebCrypto`, `sealThenOpenRoundTrips`, `wrongKeyFailsToOpen`, `codesUseTheAlphabetAndLength` — RED.
+- [ ] Step 2 : implémenter ; GREEN JVM puis CI tvOS (`:core:tvosSimulatorArm64Test` ajouté à `apple-tv.yml`).
+- [ ] Step 3 : commit `feat(core): identité d'appareil et chiffrement de la gestion à distance`.
+
+### Task R2: contenu et fusion (cœur)
+
+**Files:** Create `core/.../remote/RemotePayload.kt`, `remote/RemoteMerge.kt` ; Test `core/src/jvmTest/.../remote/RemoteMergeTest.kt`
+
+**Interfaces:**
+- Produces: `@Serializable data class RemotePlaylist(uid, name, address, username, password?, protected: Boolean, sealedDetails: String?, version: Long, deleted: Boolean, deletedAt: Long?)` (une playlist protégée : `name` en clair dans le contenu chiffré, `address/username/password` dans `sealedDetails`, chiffré par la clé des playlists protégées) ; `RemotePayload(v = 1, playlists, protectedKeyByPin: Map<uid, String>)`.
+- Produces: `object RemoteMerge { fun merge(local: List<RemotePlaylist>, remote: List<RemotePlaylist>, now: Long): MergeResult }` — par `uid`, la plus haute `version` gagne (versions attribuées par le service), marques de suppression purgées après 30 jours ; `MergeResult(toApplyLocally, toPublish, changed)`.
+
+- [ ] Step 1 : tests `remoteAddAppearsLocally`, `higherVersionWins`, `deleteBeatsOlderEdit`, `tombstonesPurgedAfter30Days`, `firstActivationMergesByUid`, `protectedDetailsNeverInClear` — RED.
+- [ ] Step 2 : implémenter ; GREEN ; commit `feat(core): fusion des playlists gérées à distance`.
+
+### Task R3: service Cloudflare et page de gestion
+
+**Files:**
+- Create: `remote/worker/src/index.ts`, `remote/worker/src/page.html` (page, JS WebCrypto, français), `remote/worker/schema.sql` (D1), `remote/worker/wrangler.toml` (nom `improvedtv-remote`, liaison D1 `DB`, limiteur de débit `FAILURES`), `remote/worker/test/*.test.ts` (Vitest + `@cloudflare/vitest-pool-workers`), `remote/worker/package.json`
+- Create: `.github/workflows/remote.yml` (tests à chaque envoi touchant `remote/` ; `wrangler deploy` sur `main` et `apple-tv-*` si les secrets existent, sinon étape sautée avec un avertissement)
+- Create: `docs/gestion-a-distance-cloudflare.md` (créer le compte gratuit, le jeton « Edit Cloudflare Workers » + D1, les deux secrets du dépôt — saisis par l'utilisateur)
+
+**Interfaces:**
+- API : `POST /api/devices/{id}` `{authHash}` (création ; si l'appareil existe avec une autre empreinte → 403) ; `GET /api/devices/{id}` et `PUT /api/devices/{id}` `{payload, baseVersion}` avec `Authorization: Bearer <auth hexa>` (le service compare SHA-256(auth) à l'empreinte) ; `PUT` conditionnel (409 + version courante) ; `DELETE /api/devices/{id}` (désactivation). Le service attribue les versions des playlists modifiées. Échecs comptés par le limiteur de débit (pas d'écriture en base) ; une bonne clé n'est jamais refusée par la limite. Appareils inactifs depuis 365 jours supprimés (tâche planifiée quotidienne).
+- Page : `GET /` ; `#id=…&code=…` dans l'adresse (jamais envoyé au service) ; liste, ajout (adresse complète `get.php?…` qui remplit identifiant et mot de passe), modification, suppression, cadenas et code à 4 chiffres pour une playlist protégée.
+
+- [ ] Step 1 : tests Vitest `createThenReadWithRightKey`, `wrongKeyIsRefused`, `wrongKeyNeverBlocksRightKey`, `conflictReturns409`, `deleteRemovesTheRecord`, `serverNeverSeesClearText` (le corps stocké ne contient pas le mot de passe de test) — RED (`npm test`).
+- [ ] Step 2 : implémenter ; GREEN localement.
+- [ ] Step 3 : l'utilisateur crée le compte et les secrets (mode d'emploi) ; déploiement par GitHub ; essai de la page sur son téléphone.
+- [ ] Step 4 : commit `feat(remote): service Cloudflare et page de gestion`.
+
+### Task R4: synchronisation dans l'app (cœur)
+
+**Files:** Create `core/.../remote/RemoteSync.kt`, `remote/RemoteApi.kt` (Ktor) ; Modify `session/PlaylistSession.kt` (appliquer les changements) ; Test `core/src/jvmTest/.../remote/RemoteSyncTest.kt` (MockEngine)
+
+**Interfaces:**
+- Produces: `class RemoteSync(api: RemoteApi, store: DeviceIdentityStore, session: PlaylistSession, playlists: PlaylistService, scope, nowEpochSeconds) { val state: StateFlow<RemoteState> ; suspend fun enable(): DeviceIdentity ; suspend fun disable() ; suspend fun resetIdentity(): DeviceIdentity ; suspend fun syncNow() ; fun start() /* au lancement puis toutes les 10 min */ }` ; `RemoteState(enabled, identity, lastSync, error)`. `RemoteApi(baseUrl)` ; adresse du service dans `RemoteConfig.BASE_URL` (réglable dans les réglages avancés).
+- Règles : pas d'application pendant un chargement bloquant ni pendant une modification ouverte (marqueur `session.editing`) ; suppression de l'active = règle de suppression locale ; adresse/identifiant de l'active changés → chargement bloquant ; mots de passe écrits dans le trousseau.
+
+- [ ] Step 1 : tests `enableRegistersAndPublishesLocalPlaylists`, `remoteAddCreatesPlaylistAndSecret`, `remoteDeleteOfActiveFollowsLocalRule`, `notAppliedDuringManualLoad`, `offlineChangesNothing`, `disableDeletesRemoteRecord` — RED.
+- [ ] Step 2 : implémenter ; GREEN ; commit `feat(core): synchronisation des playlists gérées à distance`.
+
+### Task A1: Android — gestion à distance
+
+**Files:** Create `app-android/.../feature/remote/RemoteScreen.kt` (identifiant, code, QR, activer/désactiver, changer le code), `feature/remote/QrCode.kt` (bibliothèque `io.nayuki:qrcodegen`, MIT) ; Modify `PlaylistsScreen.kt` (bouton « Ajouter à distance » quand il n'y a aucune playlist), `SettingsScreen.kt` (entrée « Gestion à distance »), `AppContainer.kt` (`RemoteSync.start()` au lancement) ; Test : `RemoteScreenTest` (appareil), `RemoteViewModelTest` (JVM)
+
+- [ ] Step 1 : tests `firstScreenOffersRemoteAdd`, `enablingShowsIdCodeAndQr`, `changingCodeShowsANewOne`, `tvRemoteReachesTheButtons` — RED.
+- [ ] Step 2 : implémenter ; GREEN (JVM et Pixel) ; commit `feat(app): gestion à distance sur Android`.
+
+Les tâches 6 et 8 (Apple TV) gagnent : sur l'écran Playlists vide, « Ajouter à distance » (QR par `CIQRCodeGenerator`) ; dans Réglages, « Gestion à distance » ; `AppModel` lance `RemoteSync.start()`. Tests Swift `firstScreenOffersRemoteAdd`, `remoteScreenShowsIdAndCode`.
+

@@ -2,9 +2,17 @@ import SwiftUI
 
 @main
 struct ImprovedTVApp: App {
+    @StateObject private var model = AppModel()
+    @Environment(\.scenePhase) private var phase
+
     var body: some Scene {
         WindowGroup {
-            ProbeView()
+            RootView()
+                .environmentObject(model)
+        }
+        .onChange(of: phase) { _, newPhase in
+            // tvOS peut vider le cache où vit la base : la copie des données est gardée dans les réglages.
+            if newPhase != .active { model.saveBackup() }
         }
     }
 }

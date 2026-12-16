@@ -24,6 +24,9 @@
 	<array>
 		<string>arm64</string>
 	</array>
+	<!-- Adresse de la page de gestion à distance (service Cloudflare), réglée dans project.yml. -->
+	<key>ImprovedTVRemoteURL</key>
+	<string>$(IMPROVEDTV_REMOTE_URL)</string>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<!-- Flux du fournisseur souvent en http:// : la sécurité réseau d'Apple les bloquerait. -->

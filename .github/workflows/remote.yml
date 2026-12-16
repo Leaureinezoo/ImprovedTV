@@ -57,6 +57,16 @@ jobs:
           else
             echo "ok=true" >> "$GITHUB_OUTPUT"
           fi
+      - name: Sous-domaine workers.dev (créé au premier déploiement)
+        if: steps.secrets.outputs.ok == 'true'
+        run: |
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain"
+          current=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api" | python3 -c "import json,sys; print((json.load(sys.stdin).get('result') or {}).get('subdomain') or '')")
+          if [ -z "$current" ]; then
+            name="improvedtv-${CLOUDFLARE_ACCOUNT_ID:0:8}"
+            curl -s -X PUT -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" \
+              --data "{\"subdomain\":\"$name\"}" "$api" | python3 -c "import json,sys; r=json.load(sys.stdin); print('sous-domaine créé' if r.get('success') else r.get('errors'))"
+          fi
       - name: Base D1 (créée au premier déploiement)
         if: steps.secrets.outputs.ok == 'true'
         run: |

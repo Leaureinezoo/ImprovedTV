@@ -7,7 +7,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "0.2.0"
     CURRENT_PROJECT_VERSION: "1"
 targets:
   ImprovedTV:
@@ -22,6 +22,8 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         TARGETED_DEVICE_FAMILY: "3"
         OTHER_LDFLAGS: ["-lsqlite3"]
+        # Service de gestion à distance (remote/worker) : vide tant qu'il n'est pas en ligne.
+        IMPROVEDTV_REMOTE_URL: ""
     dependencies:
       - framework: ../core/build/XCFrameworks/release/ImprovedTVCore.xcframework
         embed: false

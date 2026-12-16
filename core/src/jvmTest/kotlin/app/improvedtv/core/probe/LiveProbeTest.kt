@@ -44,6 +44,19 @@ class LiveProbeTest {
         assertEquals("Ce fournisseur ne propose pas de flux lisible par l'Apple TV pour l'instant.", result.reason)
     }
 
+    /** Séance Apple TV : « Compte refusé ou indisponible » ne disait pas pourquoi. */
+    @Test
+    fun refusedAccountSaysWhy() = runTest {
+        val refused = { creds: app.improvedtv.core.xtream.XtreamCredentials ->
+            XtreamClient(creds, HttpClient(MockEngine { respond("""{"user_info":{"auth":0}}""", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json")) }))
+        }
+        assertEquals("Identifiant ou mot de passe refusé.", assertIs<ProbeResult.Failed>(LiveProbe.firstLiveUrl(address, refused)).reason)
+        val down = { creds: app.improvedtv.core.xtream.XtreamCredentials ->
+            XtreamClient(creds, HttpClient(MockEngine { respond("", HttpStatusCode.ServiceUnavailable) }))
+        }
+        assertEquals("Réponse inattendue du serveur : HTTP 503", assertIs<ProbeResult.Failed>(LiveProbe.firstLiveUrl(address, down)).reason)
+    }
+
     @Test
     fun badAddressAndMissingCredentialsAreRefused() = runTest {
         assertIs<ProbeResult.Failed>(LiveProbe.firstLiveUrl("", client("")))

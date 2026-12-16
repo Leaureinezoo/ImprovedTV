@@ -9,6 +9,7 @@ import app.improvedtv.core.xtream.StreamUrls
 import app.improvedtv.core.xtream.XtreamAddressParser
 import app.improvedtv.core.xtream.XtreamClient
 import app.improvedtv.core.xtream.XtreamCredentials
+import app.improvedtv.core.xtream.describeAuth
 import kotlinx.coroutines.CancellationException
 
 /** Résultat de l'app d'essai Apple TV ; [Playable.url] contient les identifiants : ne jamais l'afficher ni la journaliser. */
@@ -35,7 +36,7 @@ object LiveProbe {
         val client = clientFor(credentials)
         return try {
             val auth = client.authenticate()
-            if (auth !is AuthResult.Success) return ProbeResult.Failed("Compte refusé ou indisponible.")
+            if (auth !is AuthResult.Success) return ProbeResult.Failed(Redactor.redact(describeAuth(auth), credentials))
             val allowed = auth.account.allowedOutputFormats
             if (allowed.isNotEmpty() && OutputFormat.M3U8 !in allowed) {
                 return ProbeResult.Failed("Ce fournisseur ne propose pas de flux lisible par l'Apple TV pour l'instant.")

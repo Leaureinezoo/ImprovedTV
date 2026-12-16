@@ -5,8 +5,8 @@ import androidx.lifecycle.viewModelScope
 import app.improvedtv.AppContainer
 import app.improvedtv.core.playlist.PlaylistForm
 import app.improvedtv.core.playlist.PlaylistFormState
-import app.improvedtv.core.xtream.AccountStatus
 import app.improvedtv.core.xtream.AuthResult
+import app.improvedtv.core.xtream.describeAuth
 import app.improvedtv.core.xtream.XtreamAddressParser
 import app.improvedtv.core.xtream.XtreamCredentials
 import kotlinx.coroutines.CancellationException
@@ -88,18 +88,4 @@ class AddPlaylistViewModel(private val c: AppContainer) : ViewModel() {
         c.reloadPlaylists()
         return AddStatus.Ready
     }
-}
-
-/** Message pour un compte refusé ou injoignable (ajout et modification d'une playlist). */
-internal fun describeAuth(result: AuthResult): String = when (result) {
-    is AuthResult.Success -> ""
-    AuthResult.InvalidCredentials -> "Identifiant ou mot de passe refusé."
-    is AuthResult.AccountUnavailable -> "Compte indisponible : " + when (result.status) {
-        AccountStatus.EXPIRED -> "abonnement expiré."
-        AccountStatus.BANNED -> "compte suspendu."
-        AccountStatus.DISABLED -> "compte désactivé."
-        else -> "statut inconnu."
-    }
-    is AuthResult.Unreachable -> "Serveur injoignable : ${result.reason}"
-    is AuthResult.UnexpectedResponse -> "Réponse inattendue du serveur : ${result.reason}"
 }

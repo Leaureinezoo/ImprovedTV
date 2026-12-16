@@ -2,6 +2,7 @@ package app.improvedtv.feature.playlist
 
 import kotlinx.coroutines.CancellationException
 import app.improvedtv.core.xtream.AuthResult
+import app.improvedtv.core.xtream.describeAuth
 import app.improvedtv.core.xtream.XtreamCredentials
 import app.improvedtv.core.xtream.XtreamAddressParser
 import app.improvedtv.security.PinCheck

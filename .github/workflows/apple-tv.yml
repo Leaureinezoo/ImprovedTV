@@ -13,7 +13,8 @@ permissions:
 jobs:
   build:
     name: App Apple TV (.ipa)
-    runs-on: macos-latest
+    # Machines Intel : les machines macOS à puce Apple de GitHub manquent souvent (travaux annulés faute de machine).
+    runs-on: macos-15-intel
     permissions:
       contents: write
     steps:
@@ -25,6 +26,19 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: Outils (XcodeGen, xcbeautify)
         run: brew install xcodegen xcbeautify
+      - name: Tests du cœur sur tvOS (simulateur)
+        run: ./gradlew :core:tvosX64Test --console=plain
+      - name: Détail des tests du cœur en échec
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob, re, html
+          for f in glob.glob('core/build/test-results/**/TEST-*.xml', recursive=True):
+              s = open(f, encoding='utf-8').read()
+              for m in re.finditer(r'<testcase name="([^"]+)" classname="([^"]+)"[^>]*>\s*<failure message="([^"]*)"', s):
+                  msg = html.unescape(m.group(3)).replace('\n', ' ')[:500]
+                  print(f"::error title={m.group(2)}.{m.group(1)}::{msg}")
+          PY
       - name: XCFramework ImprovedTVCore
         run: ./gradlew :core:assembleImprovedTVCoreXCFramework --console=plain
       - name: Projet Xcode

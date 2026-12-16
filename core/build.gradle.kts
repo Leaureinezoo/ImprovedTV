@@ -23,7 +23,8 @@ kotlin {
     jvm()
 
     val xcf = XCFramework("ImprovedTVCore")
-    listOf(iosArm64(), iosSimulatorArm64(), tvosArm64(), tvosSimulatorArm64()).forEach { target ->
+    // tvosX64 : simulateur des machines macOS Intel de GitHub (moins de pénurie que les machines à puce Apple).
+    listOf(iosArm64(), iosSimulatorArm64(), tvosArm64(), tvosSimulatorArm64(), tvosX64()).forEach { target ->
         target.binaries.framework {
             baseName = "ImprovedTVCore"
             // Statique : rien à signer à part l'app elle-même (atvloadly re-signe l'app sans Mac).
@@ -45,6 +46,10 @@ kotlin {
             implementation(libs.kotlinx.serialization.json.io)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.sqldelight.runtime)
+            // Gestion à distance : PBKDF2, HKDF, AES-GCM identiques au WebCrypto de la page (fournisseur optimal par plateforme).
+            implementation(libs.cryptography.core)
+            implementation(libs.cryptography.provider.optimal)
+            implementation(libs.cryptography.random)
         }
         androidMain.dependencies {
             implementation(libs.ktor.client.okhttp)

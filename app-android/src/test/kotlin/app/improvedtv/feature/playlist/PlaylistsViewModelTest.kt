@@ -139,8 +139,8 @@ class PlaylistsViewModelTest {
 
     // --- Révision du 15/12 : écran Playlists central.
 
-    private suspend fun kotlinx.coroutines.test.TestScope.loadsSeen(): MutableList<app.improvedtv.ManualLoad?> {
-        val seen = java.util.Collections.synchronizedList(mutableListOf<app.improvedtv.ManualLoad?>())
+    private suspend fun kotlinx.coroutines.test.TestScope.loadsSeen(): MutableList<app.improvedtv.core.session.ManualLoad?> {
+        val seen = java.util.Collections.synchronizedList(mutableListOf<app.improvedtv.core.session.ManualLoad?>())
         backgroundScope.launch(Dispatchers.Unconfined) { c.manualLoad.collect { seen += it } }
         return seen
     }

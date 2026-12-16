@@ -57,6 +57,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.io.files.Path
+import app.improvedtv.core.session.ManualLoad
+import app.improvedtv.core.session.PlaylistSession
 import kotlin.time.Clock
 
 /**
@@ -172,133 +174,36 @@ class AppContainer(
         }
     }
 
-    private val credentialsCache = java.util.concurrent.ConcurrentHashMap<Long, XtreamCredentials>()
+    /** Session des playlists (cœur commun, partagée avec l'Apple TV) : chargements manuels, ouverture, suppression. */
+    val session = PlaylistSession(
+        db, cacheDir, sync, playlistRepo, playlists, catalogStore, epgStore, languages, filter, appScope,
+        onCatalogChanged = { notifyCatalogChanged() },
+    )
 
-    /**
-     * Identifiants d'une playlist, gardés en mémoire après le premier déchiffrement (Keystore coûteux à chaque aperçu
-     * ou zap). À appeler hors du fil principal. Null si le mot de passe a disparu.
-     */
-    fun credentials(playlistId: Long): XtreamCredentials? =
-        credentialsCache[playlistId] ?: playlists.credentials(playlistId)?.also { credentialsCache[playlistId] = it }
+    fun credentials(playlistId: Long): XtreamCredentials? = session.credentials(playlistId)
 
-    /** Après un changement de mot de passe ou une suppression. */
-    fun forgetCredentials(playlistId: Long) {
-        credentialsCache.remove(playlistId)
-    }
+    fun forgetCredentials(playlistId: Long) = session.forgetCredentials(playlistId)
 
-    private val _deleting = MutableStateFlow<Set<Long>>(emptySet())
+    val deleting: StateFlow<Set<Long>> get() = session.deleting
 
-    /** Playlists dont la suppression est en cours (elle attend la fin d'un rechargement) : affichées « Suppression… ». */
-    val deleting: StateFlow<Set<Long>> = _deleting.asStateFlow()
+    fun deletePlaylist(playlist: SavedPlaylist): Job = session.deletePlaylist(playlist)
 
-    /**
-     * Suppression confirmée, menée par l'app (elle aboutit même si l'écran est quitté). Si c'était la playlist active,
-     * une autre devient active, pour ne pas renvoyer l'utilisateur au premier lancement.
-     */
-    fun deletePlaylist(playlist: SavedPlaylist): Job = appScope.launch {
-        _deleting.update { it + playlist.id }
-        try {
-            sync.deletePlaylist(playlist.id)
-            forgetCredentials(playlist.id)
-            // Seulement une playlist complète : jamais d'accueil à moitié vide (relecture finale I3).
-            val next = if (playlist.isActive) playlistRepo.all().firstOrNull { sync.isComplete(it.id) } else null
-            next?.let { playlistRepo.setActive(it.id) }
-            reloadPlaylists()
-            next?.let { sync.refreshIfNeeded(it.id) }
-        } finally {
-            _deleting.update { it - playlist.id }
-        }
-    }
+    val manualLoad: StateFlow<ManualLoad?> get() = session.manualLoad
 
-    private val _manualLoad = MutableStateFlow<ManualLoad?>(null)
-    /** Vrai pendant un chargement manuel ; repasse à faux juste avant que son résultat (fin ou échec) s'affiche. */
-    private val manualRunning = java.util.concurrent.atomic.AtomicBoolean(false)
+    val showPlaylists: StateFlow<Boolean> get() = session.showPlaylists
 
-    /** Non nul : un chargement lancé à la main couvre l'app jusqu'au bout (révision du 15/12). */
-    val manualLoad: StateFlow<ManualLoad?> = _manualLoad.asStateFlow()
+    fun closePlaylists() = session.closePlaylists()
 
-    private val _showPlaylists = MutableStateFlow(false)
+    fun openPlaylistsScreen() = session.openPlaylistsScreen()
 
-    /** Vrai : l'écran Playlists est demandé (après un échec de chargement, ou un code annulé). */
-    val showPlaylists: StateFlow<Boolean> = _showPlaylists.asStateFlow()
+    fun startManualLoad(playlistId: Long, steps: Set<SyncStep> = SyncStep.entries.toSet(), activate: Boolean = false): Job? =
+        session.startManualLoad(playlistId, steps, activate)
 
-    fun closePlaylists() {
-        _showPlaylists.value = false
-    }
+    fun retryManualLoad(): Job? = session.retryManualLoad()
 
-    /** Écran Playlists demandé (code annulé, par exemple). */
-    fun openPlaylistsScreen() {
-        _showPlaylists.value = true
-    }
+    fun leaveManualLoadToPlaylists() = session.leaveManualLoadToPlaylists()
 
-    /**
-     * Chargement manuel des étapes [steps] de la playlist : rien d'autre n'est accessible pendant ce temps. Reste
-     * affiché en cas d'échec. Null si un chargement manuel est déjà en cours.
-     */
-    fun startManualLoad(playlistId: Long, steps: Set<SyncStep> = SyncStep.entries.toSet(), activate: Boolean = false): Job? {
-        if (!manualRunning.compareAndSet(false, true)) return null
-        val previous = _manualLoad.value?.takeIf { it.playlistId == playlistId }
-        val title = playlistsState.value?.firstOrNull { it.id == playlistId }?.name
-            ?: previous?.title
-            ?: playlistRepo.all().firstOrNull { it.id == playlistId }?.name.orEmpty()
-        val merged = previous?.progress.orEmpty() + steps.associateWith { StepProgress(StepStatus.PENDING) }
-        _manualLoad.value = ManualLoad(
-            playlistId, title, SyncStep.entries.filter { it in merged }.associateWith { merged.getValue(it) },
-            activate = activate || previous?.activate == true,
-        )
-        return appScope.launch {
-            val observer = launch { sync.state.collect { state -> mergeProgress(steps, state) } }
-            try {
-                sync.refresh(playlistId, steps)
-            } catch (e: Throwable) {
-                manualRunning.set(false)
-                throw e
-            } finally {
-                observer.cancel()
-            }
-            mergeProgress(steps, sync.state.value)
-            val load = _manualLoad.value
-            val failed = load?.progress?.filterKeys { it in steps }?.values?.filter { it.status == StepStatus.FAILED }.orEmpty()
-            if (failed.isEmpty() && load?.activate == true) withContext(Dispatchers.IO) { playlistRepo.setActive(playlistId) }
-            reloadPlaylists()
-            // Publié en dernier : « Réessayer » est possible dès que l'échec s'affiche.
-            manualRunning.set(false)
-            if (failed.isEmpty()) {
-                if (load?.activate == true) closePlaylists()
-                _manualLoad.value = null
-            } else {
-                _manualLoad.update { it?.copy(failure = failed.mapNotNull { f -> f.reason }.distinct().joinToString(" ; ")) }
-            }
-        }
-    }
-
-    /** Les états d'un rechargement automatique en cours (autres étapes) ne se mêlent pas à ceux du chargement manuel. */
-    private fun mergeProgress(steps: Set<SyncStep>, state: SyncState) {
-        val incoming = when (state) {
-            is SyncState.Running -> state.steps
-            is SyncState.Failed -> state.steps
-            SyncState.Idle -> return
-        }
-        if (incoming.keys != steps) return
-        _manualLoad.update { load -> load?.copy(progress = load.progress + incoming) }
-    }
-
-    /** « Réessayer » : seulement les étapes en échec ; les autres restent acquises. */
-    fun retryManualLoad(): Job? {
-        val load = _manualLoad.value ?: return null
-        val failed = load.failedSteps.takeIf { it.isNotEmpty() } ?: return null
-        return startManualLoad(load.playlistId, failed, load.activate)
-    }
-
-    /** « Playlists » depuis un chargement en échec. */
-    fun leaveManualLoadToPlaylists() {
-        _manualLoad.value = null
-        _showPlaylists.value = true
-    }
-
-    /** Réglages > « Recharger maintenant » : chargement manuel de toute la playlist active. */
-    fun reloadNow(): Job? = playlistsState.value?.firstOrNull { it.isActive }?.let { startManualLoad(it.id) }
-
+    fun reloadNow(): Job? = session.reloadNow()
 
     /** Par (playlist, série) : deux fournisseurs peuvent avoir les mêmes numéros. */
     private val seriesCache = TimedCache<Pair<Long, Long>, SeriesInfo>(SERIES_CACHE_SIZE, DETAILS_CACHE_SECONDS)
@@ -347,63 +252,15 @@ class AppContainer(
 
     fun notifyCatalogChanged() = _catalogVersion.update { it + 1 }
 
-    private val _playlistsState = MutableStateFlow<List<SavedPlaylist>?>(null)
+    val playlistsState: StateFlow<List<SavedPlaylist>?> get() = session.playlistsState
 
-    /** Playlists enregistrées ; null tant qu'elles ne sont pas encore lues. */
-    val playlistsState: StateFlow<List<SavedPlaylist>?> = _playlistsState.asStateFlow()
+    suspend fun reloadPlaylists() = session.reloadPlaylists()
 
-    suspend fun reloadPlaylists() = withContext(Dispatchers.IO) { _playlistsState.value = playlistRepo.all() }
+    fun startup(): Job = session.startup()
 
-    /** Au lancement : ménage (données orphelines, guides temporaires), puis rechargement des parties périmées. */
-    fun startup(): Job = appScope.launch {
-        try {
-            Maintenance.cleanOrphans(db, cacheDir)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // Ménage non bloquant : il sera retenté au prochain lancement.
-        }
-        // Règles de langue changées avec l'app (États-Unis à part, 15/12) : langue des catégories enregistrées recalculée.
-        withContext(Dispatchers.IO) {
-            if (languages.consumeReclassifyPending()) {
-                playlistRepo.all().forEach { filter.reclassify(it.id) }
-                notifyCatalogChanged()
-            }
-        }
-        reloadPlaylists()
-        val active = playlistRepo.active() ?: return@launch
-        // Playlist jamais chargée en entier (échec, app tuée en plein chargement) : chargement bloquant (révision du 15/12).
-        if (withContext(Dispatchers.IO) { sync.isComplete(active.id) }) {
-            sync.refreshIfNeeded(active.id)
-        } else {
-            startManualLoad(active.id, withContext(Dispatchers.IO) { missingSteps(active.id) })?.join()
-        }
-    }
+    fun missingSteps(playlistId: Long): Set<SyncStep> = session.missingSteps(playlistId)
 
-    /** Étapes dont la playlist n'a encore aucune donnée (toutes si elle n'a jamais été chargée). */
-    fun missingSteps(playlistId: Long): Set<SyncStep> = buildSet {
-        if (catalogStore.state(playlistId, CatalogKind.LIVE) == null) add(SyncStep.LIVE)
-        if (epgStore.state(playlistId) == null) add(SyncStep.GUIDE)
-        if (catalogStore.state(playlistId, CatalogKind.MOVIE) == null) add(SyncStep.MOVIES)
-        if (catalogStore.state(playlistId, CatalogKind.SERIES) == null) add(SyncStep.SERIES)
-    }.ifEmpty { SyncStep.entries.toSet() }
-
-    /**
-     * « Ouvrir » depuis l'écran Playlists : complète → active tout de suite (parties périmées rechargées en
-     * arrière-plan) ; incomplète → chargement bloquant de ce qui manque, puis active.
-     */
-    fun openPlaylist(playlistId: Long): Job = appScope.launch {
-        val complete = withContext(Dispatchers.IO) { sync.isComplete(playlistId) }
-        if (!complete) {
-            // Active seulement une fois tout chargé ; en échec, la playlist précédente reste active (relecture finale I3).
-            startManualLoad(playlistId, withContext(Dispatchers.IO) { missingSteps(playlistId) }, activate = true)
-            return@launch
-        }
-        withContext(Dispatchers.IO) { playlistRepo.setActive(playlistId) }
-        reloadPlaylists()
-        closePlaylists()
-        sync.refreshIfNeeded(playlistId)
-    }
+    fun openPlaylist(playlistId: Long): Job = session.openPlaylist(playlistId)
 
     companion object {
         private const val SERIES_CACHE_SIZE = 20

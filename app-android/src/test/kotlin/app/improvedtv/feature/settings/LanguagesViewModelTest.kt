@@ -1,5 +1,6 @@
 package app.improvedtv.feature.settings
 
+import app.improvedtv.core.session.ManualLoad
 import app.improvedtv.GUIDE
 import app.improvedtv.LIVE_CATALOG
 import app.improvedtv.MainDispatcherRule
@@ -8,7 +9,6 @@ import app.improvedtv.core.catalog.CatalogKind
 import app.improvedtv.core.sync.SyncState
 import app.improvedtv.core.sync.SyncStep
 import app.improvedtv.core.language.Visibility
-import app.improvedtv.ManualLoad
 import app.improvedtv.core.xtream.XtreamServer
 import app.improvedtv.feature.live.LiveCategory
 import app.improvedtv.feature.live.LiveViewModel

@@ -1,11 +1,11 @@
 package app.improvedtv.feature.playlist
 
+import app.improvedtv.core.session.ManualLoad
 import app.improvedtv.core.sync.SyncStep
 import app.improvedtv.GUIDE
 import kotlin.test.assertNull
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
-import app.improvedtv.ManualLoad
 import app.improvedtv.AUTH_ZERO
 import app.improvedtv.LIVE_CATALOG
 import app.improvedtv.MainDispatcherRule

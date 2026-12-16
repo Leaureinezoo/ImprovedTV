@@ -15,7 +15,7 @@ import kotlin.test.assertTrue
 
 /** Étape 1 Apple TV, tâche 4 : la façade utilisée par l'app SwiftUI. */
 class AppleCoreTest {
-    private fun core() = AppleCore(databaseDirectory = NSTemporaryDirectory() + "improvedtv-test-" + Random.nextLong(), remoteBaseUrl = "")
+    private fun core() = AppleCore(databaseDirectory = NSTemporaryDirectory() + "improvedtv-test-" + Random.nextLong(), remoteBaseUrl = "", secrets = app.improvedtv.core.secret.InMemorySecretStore())
         .also { it.watchDispatcher = Dispatchers.Default }
 
     @Test

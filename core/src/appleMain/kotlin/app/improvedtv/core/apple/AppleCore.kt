@@ -19,6 +19,7 @@ import app.improvedtv.core.playlist.PlaylistRepository
 import app.improvedtv.core.playlist.PlaylistService
 import app.improvedtv.core.playlist.SavedPlaylist
 import app.improvedtv.core.secret.KeychainSecretStore
+import app.improvedtv.core.secret.SecretStore
 import app.improvedtv.core.backup.UserDataBackup
 import app.improvedtv.core.remote.DeviceIdentities
 import app.improvedtv.core.remote.DeviceIdentity
@@ -95,7 +96,10 @@ interface WatchHandle {
  * playlist redevient « incomplète » et se recharge au lancement (règle des chargements bloquants).
  */
 @OptIn(ExperimentalAtomicApi::class, kotlinx.cinterop.ExperimentalForeignApi::class)
-class AppleCore(databaseDirectory: String, remoteBaseUrl: String) {
+class AppleCore(databaseDirectory: String, remoteBaseUrl: String, private val secrets: SecretStore) {
+    /** Dans l'app : mots de passe et identité de l'appareil dans le trousseau. */
+    constructor(databaseDirectory: String, remoteBaseUrl: String) : this(databaseDirectory, remoteBaseUrl, KeychainSecretStore())
+
     /** Répartiteur des observations (fil principal pour SwiftUI ; réglable par les tests). */
     var watchDispatcher: CoroutineDispatcher = Dispatchers.Main
 
@@ -110,7 +114,6 @@ class AppleCore(databaseDirectory: String, remoteBaseUrl: String) {
     }
 
     val db = createDatabase(DriverFactory(databaseDirectory))
-    private val secrets = KeychainSecretStore()
     val playlistRepo = PlaylistRepository(db, nowEpochSeconds)
     val catalogStore = CatalogStore(db)
     val epgStore = EpgStore(db)

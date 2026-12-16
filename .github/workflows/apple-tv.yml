@@ -13,8 +13,8 @@ permissions:
 jobs:
   build:
     name: App Apple TV (.ipa)
-    # Machines Intel : les machines macOS à puce Apple de GitHub manquent souvent (travaux annulés faute de machine).
-    runs-on: macos-15-intel
+    # Kotlin 2.5 ne compile plus pour les simulateurs Intel : machines à puce Apple seulement.
+    runs-on: macos-latest
     permissions:
       contents: write
     steps:
@@ -27,7 +27,7 @@ jobs:
       - name: Outils (XcodeGen, xcbeautify)
         run: brew install xcodegen xcbeautify
       - name: Tests du cœur sur tvOS (simulateur)
-        run: ./gradlew :core:tvosX64Test --console=plain
+        run: ./gradlew :core:tvosSimulatorArm64Test --console=plain
       - name: Détail des tests du cœur en échec
         if: failure()
         run: |

@@ -28,6 +28,8 @@ jobs:
 
   apple:
     name: Tests iOS et tvOS + XCFramework (macOS)
+    # Sur les branches apple-tv-*, le workflow apple-tv compile déjà le cœur pour tvOS : une seule machine macOS par envoi.
+    if: ${{ !startsWith(github.ref_name, 'apple-tv-') }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7

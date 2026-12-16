@@ -23,7 +23,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "3"
         OTHER_LDFLAGS: ["-lsqlite3"]
         # Service de gestion à distance (remote/worker) : vide tant qu'il n'est pas en ligne.
-        IMPROVEDTV_REMOTE_URL: ""
+        IMPROVEDTV_REMOTE_URL: "https://improvedtv-remote.lorenzo-p2525.workers.dev"
     dependencies:
       - framework: ../core/build/XCFrameworks/release/ImprovedTVCore.xcframework
         embed: false

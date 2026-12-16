@@ -25,7 +25,7 @@ import kotlinx.serialization.json.long
 /** Adresse du service de gestion à distance (remote/worker), complétée une fois le service mis en ligne. */
 object RemoteConfig {
     /** Vide tant que le service n'est pas déployé : la gestion à distance affiche alors « service pas encore en ligne ». */
-    const val DEFAULT_BASE_URL = ""
+    const val DEFAULT_BASE_URL = "https://improvedtv-remote.lorenzo-p2525.workers.dev"
 }
 
 /** Erreur du service ; [status] HTTP (0 : réseau). Le message ne contient jamais de clé. */

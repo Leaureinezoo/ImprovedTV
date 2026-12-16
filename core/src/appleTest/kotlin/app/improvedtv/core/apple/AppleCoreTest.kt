@@ -15,7 +15,8 @@ import kotlin.test.assertTrue
 
 /** Étape 1 Apple TV, tâche 4 : la façade utilisée par l'app SwiftUI. */
 class AppleCoreTest {
-    private fun core() = AppleCore(databaseDirectory = NSTemporaryDirectory() + "improvedtv-test-" + Random.nextLong())
+    private fun core() = AppleCore(databaseDirectory = NSTemporaryDirectory() + "improvedtv-test-" + Random.nextLong(), remoteBaseUrl = "")
+        .also { it.watchDispatcher = Dispatchers.Default }
 
     @Test
     fun databaseLivesInCaches() {
@@ -26,7 +27,7 @@ class AppleCoreTest {
     fun watchDeliversCurrentThenChanges() = runBlocking {
         val core = core()
         val seen = Channel<Boolean>(Channel.UNLIMITED)
-        val watch = core.watchShowPlaylists(Dispatchers.Default) { seen.trySend(it) }
+        val watch = core.watchShowPlaylists { seen.trySend(it) }
         withTimeout(5_000) { assertEquals(false, seen.receive()) }
         core.session.openPlaylistsScreen()
         withTimeout(5_000) { assertEquals(true, seen.receive()) }
@@ -50,5 +51,11 @@ class AppleCoreTest {
         assertEquals("Chaîne 3", fav.title)
         assertEquals("HD", fav.quality)
         assertTrue(fav.isFavorite)
+    }
+
+    @Test
+    fun remoteIsOffUntilTheServiceIsConfigured() {
+        val core = core()
+        kotlin.test.assertFalse(core.remote.state.value.configured)
     }
 }

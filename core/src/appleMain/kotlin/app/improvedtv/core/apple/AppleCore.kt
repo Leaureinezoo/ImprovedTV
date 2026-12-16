@@ -19,7 +19,15 @@ import app.improvedtv.core.playlist.PlaylistRepository
 import app.improvedtv.core.playlist.PlaylistService
 import app.improvedtv.core.playlist.SavedPlaylist
 import app.improvedtv.core.secret.KeychainSecretStore
+import app.improvedtv.core.backup.UserDataBackup
+import app.improvedtv.core.remote.DeviceIdentities
+import app.improvedtv.core.remote.DeviceIdentity
+import app.improvedtv.core.remote.RemoteApi
+import app.improvedtv.core.remote.RemoteState
+import app.improvedtv.core.remote.RemoteSync
+import app.improvedtv.core.remote.SecretIdentityStore
 import app.improvedtv.core.session.ManualLoad
+import app.improvedtv.core.sync.SyncStep
 import app.improvedtv.core.session.PlaylistSession
 import app.improvedtv.core.sync.SyncCoordinator
 import app.improvedtv.core.userdata.UserDataStore
@@ -68,13 +76,16 @@ data class ChannelItem(
     val nowStopEpochSeconds: Long?,
 )
 
+/** Une étape d'un chargement : [status] = pending, running, done, unavailable ou failed. */
+data class StepLine(val label: String, val status: String, val reason: String?)
+
 sealed interface AddResult {
     data class Added(val playlistId: Long) : AddResult
     data class Rejected(val message: String) : AddResult
 }
 
 /** Abonnement à un état observé depuis Swift : à annuler quand l'écran disparaît. */
-interface Cancellable {
+interface WatchHandle {
     fun cancel()
 }
 
@@ -84,7 +95,10 @@ interface Cancellable {
  * playlist redevient « incomplète » et se recharge au lancement (règle des chargements bloquants).
  */
 @OptIn(ExperimentalAtomicApi::class, kotlinx.cinterop.ExperimentalForeignApi::class)
-class AppleCore(databaseDirectory: String = defaultDatabaseDirectory()) {
+class AppleCore(databaseDirectory: String, remoteBaseUrl: String) {
+    /** Répartiteur des observations (fil principal pour SwiftUI ; réglable par les tests). */
+    var watchDispatcher: CoroutineDispatcher = Dispatchers.Main
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val http by lazy { createHttpClient() }
     val clientFor: (XtreamCredentials) -> XtreamClient = { XtreamClient(it, http) }
@@ -120,24 +134,77 @@ class AppleCore(databaseDirectory: String = defaultDatabaseDirectory()) {
 
     // ------------------------------------------------------------------ observation depuis Swift
 
-    fun watchPlaylists(dispatcher: CoroutineDispatcher = Dispatchers.Main, onChange: (List<SavedPlaylist>?) -> Unit): Cancellable =
-        watch(session.playlistsState, dispatcher, onChange)
+    fun watchPlaylists(onChange: (List<SavedPlaylist>?) -> Unit): WatchHandle = watch(session.playlistsState, onChange)
 
-    fun watchManualLoad(dispatcher: CoroutineDispatcher = Dispatchers.Main, onChange: (ManualLoad?) -> Unit): Cancellable =
-        watch(session.manualLoad, dispatcher, onChange)
+    fun watchManualLoad(onChange: (ManualLoad?) -> Unit): WatchHandle = watch(session.manualLoad, onChange)
 
-    fun watchShowPlaylists(dispatcher: CoroutineDispatcher = Dispatchers.Main, onChange: (Boolean) -> Unit): Cancellable =
-        watch(session.showPlaylists, dispatcher, onChange)
+    fun watchShowPlaylists(onChange: (Boolean) -> Unit): WatchHandle = watch(session.showPlaylists, onChange)
 
     /** Change quand les langues ou les décisions changent : les listes se relisent. */
-    fun watchCatalogVersion(dispatcher: CoroutineDispatcher = Dispatchers.Main, onChange: (Long) -> Unit): Cancellable =
-        watch(catalogVersion, dispatcher, onChange)
+    fun watchCatalogVersion(onChange: (Long) -> Unit): WatchHandle = watch(catalogVersion, onChange)
 
-    private fun <T> watch(flow: StateFlow<T>, dispatcher: CoroutineDispatcher, onChange: (T) -> Unit): Cancellable {
-        val job = CoroutineScope(SupervisorJob() + dispatcher).launch { flow.collect { onChange(it) } }
-        return object : Cancellable {
+    fun watchRemote(onChange: (RemoteState) -> Unit): WatchHandle = watch(remote.state, onChange)
+
+    private fun <T> watch(flow: StateFlow<T>, onChange: (T) -> Unit): WatchHandle {
+        val job = CoroutineScope(SupervisorJob() + watchDispatcher).launch { flow.collect { onChange(it) } }
+        return object : WatchHandle {
             override fun cancel() = job.cancel()
         }
+    }
+
+    // ------------------------------------------------------------------ démarrage et gestion à distance
+
+    /** Gestion à distance : identifiant et code de l'appareil, synchronisation au lancement puis toutes les 10 minutes. */
+    val remote = RemoteSync(
+        api = remoteBaseUrl.trim().takeIf { it.startsWith("https://") }?.let { RemoteApi(it, http) },
+        identityStore = SecretIdentityStore(secrets),
+        secrets = secrets,
+        db = db,
+        session = session,
+        playlists = playlists,
+        playlistRepo = playlistRepo,
+        nowEpochSeconds = nowEpochSeconds,
+    )
+    private val remoteBase = remoteBaseUrl.trim().trimEnd('/')
+
+    /** Au lancement : base reconstruite depuis la copie si tvOS a vidé le cache, ménage, synchro à distance. */
+    fun startup(backupJson: String?) {
+        UserDataBackup.restoreIfEmpty(db, backupJson)
+        session.startup()
+        remote.start(scope)
+    }
+
+    /** Copie à garder dans UserDefaults (≤ 400 Ko). */
+    fun exportBackup(): String = UserDataBackup.export(db)
+
+    suspend fun enableRemote(): DeviceIdentity = remote.enable()
+
+    suspend fun syncRemoteNow() = remote.syncNow()
+
+    /** Adresse ouverte par le code QR : la page de gestion, déjà déverrouillée (le code n'est jamais envoyé au service). */
+    fun remotePageUrl(identity: DeviceIdentity): String = "$remoteBase/#id=${identity.id}&code=${DeviceIdentities.format(identity.code)}"
+
+    fun formatCode(code: String): String = DeviceIdentities.format(code)
+
+    /** La playlist active n'est pas encore chargée en entier (ajoutée à distance, par exemple) : chargement bloquant. */
+    fun loadActiveIfIncomplete() {
+        val active = playlistRepo.active() ?: return
+        if (session.manualLoad.value != null || sync.isComplete(active.id)) return
+        session.startManualLoad(active.id, session.missingSteps(active.id), activate = true)
+    }
+
+    /** Étapes d'un chargement, prêtes à afficher. */
+    fun stepLines(load: ManualLoad): List<StepLine> = load.progress.map { (step, progress) ->
+        StepLine(
+            label = when (step) {
+                SyncStep.LIVE -> "Direct"
+                SyncStep.GUIDE -> "Guide TV"
+                SyncStep.MOVIES -> "Films"
+                SyncStep.SERIES -> "Séries"
+            },
+            status = progress.status.name.lowercase(),
+            reason = progress.reason,
+        )
     }
 
     // ------------------------------------------------------------------ playlists

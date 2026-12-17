@@ -96,4 +96,23 @@ class AppleCoreTest {
         assertTrue(core.playlistsUi.unlockWithPin(p, "1234").ok)
         assertEquals(false, core.playlistsUi.isLocked(p))
     }
+
+    /** Étape 3 : Langues — une langue cochée montre ses catégories ; un choix manuel passe dans la liste manuelle. */
+    @Test
+    fun languagesDecideThenManualChoiceWins() {
+        val core = core()
+        val p = core.playlists.add("P", app.improvedtv.core.xtream.XtreamServer("http://d.tld"), "moi", "secret")
+        val store = core.catalogStore
+        val generation = store.beginGeneration(p, CatalogKind.LIVE)
+        store.insertCategories(p, CatalogKind.LIVE, generation, listOf(CategoryRow("1", "FR | Généraliste", 0, "fr"), CategoryRow("2", "DE | Sport", 1, "de")))
+        store.commitGeneration(p, CatalogKind.LIVE, generation, 2, 0)
+        core.languagesUi.setAllKept(false)
+        core.languagesUi.setKept("fr", true)
+        assertEquals(listOf("1"), core.languagesUi.categories(p, list = 0, kind = 0, query = "").map { it.id })
+        val german = core.languagesUi.categories(p, list = 1, kind = 0, query = "sport").single()
+        core.languagesUi.toggle(p, german)
+        val manual = core.languagesUi.categories(p, list = 2, kind = 0, query = "").single()
+        assertEquals("serait cachée", manual.wouldBe)
+        assertEquals(listOf(1, 0, 1, 0), core.languagesUi.summary(p).counts)
+    }
 }

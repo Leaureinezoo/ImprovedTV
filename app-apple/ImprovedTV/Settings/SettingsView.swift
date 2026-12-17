@@ -9,7 +9,7 @@ struct SettingsView: View {
     @State private var frameRate = true
     @State private var page: Page?
 
-    enum Page: Hashable { case remote }
+    enum Page: Hashable { case remote, languages(Int64) }
 
     var body: some View {
         NavigationStack {
@@ -26,6 +26,9 @@ struct SettingsView: View {
                         }
                     }
                     NavigationLink("Gestion à distance", value: Page.remote)
+                    if let active = model.activePlaylist {
+                        NavigationLink("Langues", value: Page.languages(active.id))
+                    }
                 }
                 Section("Lecteur") {
                     Toggle("Caler la fréquence de la télé en plein écran", isOn: $frameRate)
@@ -48,7 +51,12 @@ struct SettingsView: View {
                 if let onClose { Button("Fermer", action: onClose) }
             }
             .navigationTitle("Réglages")
-            .navigationDestination(for: Page.self) { _ in RemoteSettingsView() }
+            .navigationDestination(for: Page.self) { page in
+                switch page {
+                case .remote: RemoteSettingsView()
+                case .languages(let id): LanguagesView(playlistId: id)
+                }
+            }
         }
         .onAppear { frameRate = model.core.frameRateMatching() }
         .onExitCommand(perform: onClose)

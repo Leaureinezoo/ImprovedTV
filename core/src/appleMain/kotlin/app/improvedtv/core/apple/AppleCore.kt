@@ -289,6 +289,12 @@ class AppleCore(databaseDirectory: String, remoteBaseUrl: String, internal val s
     /** Playlists, code de protection, contrôle parental, modification (étape 3). */
     val playlistsUi: ApplePlaylists by lazy { ApplePlaylists(this) }
 
+    /** Réglages > Langues (étape 3). */
+    val languagesUi: AppleLanguages by lazy { AppleLanguages(this) }
+
+    /** Langues ou choix changés : les listes se relisent. */
+    internal fun notifyCatalogChanged() = catalogVersion.update { it + 1 }
+
     internal fun channelItemsByIds(playlistId: Long, ids: List<Long>): List<ChannelItem> =
         channelItems(playlistId, catalogStore.itemsByIds(playlistId, CatalogKind.LIVE, ids))
 

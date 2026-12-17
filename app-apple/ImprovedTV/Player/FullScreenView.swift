@@ -2,8 +2,8 @@ import AVKit
 import ImprovedTVCore
 import SwiftUI
 
-/// Plein écran du direct : gauche = chaîne précédente, droite = suivante (bandeau) ; OK = infos complètes du
-/// programme (OK de nouveau pour les masquer) ; haut = rangée d'actions (audio et sous-titres, favori, programme) ;
+/// Plein écran du direct : gauche = chaîne précédente, droite = suivante (bandeau) ; OK = programme en cours et
+/// suivant, OK de nouveau = leur résumé, puis OK les masque ; haut = rangée d'actions (audio et sous-titres, favori, programme) ;
 /// lecture/pause ; Menu ferme ce qui est ouvert, puis revient à la liste. La fréquence de la télé est calée sur celle
 /// du flux au passage en plein écran (réglage), et reste ensuite.
 struct FullScreenView: View {
@@ -13,6 +13,7 @@ struct FullScreenView: View {
     let categoryId: String
     let onClose: () -> Void
     @State private var banner: ChannelItem?
+    @State private var bannerDetails = false
     @State private var bannerTask: Task<Void, Never>?
     @FocusState private var focus: Focus?
     @State private var overlay: Overlay = .none
@@ -78,7 +79,7 @@ struct FullScreenView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             if let banner {
-                ChannelBanner(playlistId: playlistId, channel: banner).padding(60)
+                ChannelBanner(playlistId: playlistId, channel: banner, details: bannerDetails).padding(60)
             }
         }
         .focusable(overlay == .none)
@@ -102,11 +103,14 @@ struct FullScreenView: View {
         focus = .screen
     }
 
+    /// OK : noms du programme, puis leur résumé, puis plus rien.
     private func toggleInfo() {
-        if banner != nil {
-            hideBanner()
-        } else {
+        if banner == nil {
             showBanner(playback.current, seconds: 8)
+        } else if !bannerDetails {
+            showBanner(banner, seconds: 15, details: true)
+        } else {
+            hideBanner()
         }
     }
 
@@ -119,8 +123,9 @@ struct FullScreenView: View {
         }
     }
 
-    private func showBanner(_ channel: ChannelItem?, seconds: Int = 4) {
+    private func showBanner(_ channel: ChannelItem?, seconds: Int = 4, details: Bool = false) {
         banner = channel
+        bannerDetails = details
         bannerTask?.cancel()
         bannerTask = Task {
             try? await Task.sleep(for: .seconds(seconds))
@@ -131,6 +136,7 @@ struct FullScreenView: View {
     private func hideBanner() {
         bannerTask?.cancel()
         banner = nil
+        bannerDetails = false
     }
 
     private func matchFrameRate() {
@@ -167,10 +173,11 @@ private struct ActionsRow: View {
     }
 }
 
-/// Bandeau : nom, badge, programme en cours (horaires, avancement, résumé) et suivant.
+/// Bandeau : nom, badge, programme en cours (horaires, avancement) et suivant ; leur résumé si [details].
 struct ChannelBanner: View {
     let playlistId: Int64
     let channel: ChannelItem
+    var details = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -178,7 +185,10 @@ struct ChannelBanner: View {
                 Text(channel.title).font(.title2.bold())
                 if let quality = channel.quality { QualityBadge(text: quality) }
             }
-            ChannelInfo(playlistId: playlistId, channel: channel, descriptionLines: 3)
+            ChannelInfo(playlistId: playlistId, channel: channel, showDescription: details)
+            if !details {
+                Text("OK : résumé").font(.caption2).foregroundStyle(.secondary)
+            }
         }
         .padding(28)
         .frame(maxWidth: 900, alignment: .leading)

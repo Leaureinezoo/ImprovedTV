@@ -1,7 +1,8 @@
 import ImprovedTVCore
 import SwiftUI
 
-/// Recherche : chaînes, films et séries, sans accents ni majuscules. Une chaîne se lit en plein écran ;
+/// Recherche (champ de recherche d'Apple, avec son clavier) : chaînes, films et séries, sans accents ni majuscules.
+/// La recherche part après une courte pause dans la frappe, en arrière-plan. Une chaîne se lit en plein écran ;
 /// un film ou une série ouvre sa fiche.
 struct SearchView: View {
     @EnvironmentObject private var model: AppModel
@@ -17,10 +18,6 @@ struct SearchView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 32) {
-                    TextField("Chaîne, film ou série", text: $query)
-                        .onChange(of: query) { _, text in
-                            results = model.core.vod.search(playlistId: playlist.id, query: text)
-                        }
                     if let results {
                         if !results.channels.isEmpty {
                             Text("Chaînes").font(.headline)
@@ -47,6 +44,14 @@ struct SearchView: View {
                     }
                 }
                 .padding(48)
+            }
+            .searchable(text: $query, prompt: "Chaîne, film ou série")
+            .task(id: query) {
+                // Courte pause après la dernière lettre, puis recherche en arrière-plan.
+                try? await Task.sleep(for: .milliseconds(350))
+                guard !Task.isCancelled else { return }
+                let found = try? await model.core.vod.search(playlistId: playlist.id, query: query)
+                if !Task.isCancelled { results = found }
             }
             .navigationDestination(for: Target.self) { target in
                 switch target {

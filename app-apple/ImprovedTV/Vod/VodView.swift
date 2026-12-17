@@ -12,11 +12,11 @@ struct VodView: View {
     @State private var posters: [PosterItem] = []
     @State private var path = NavigationPath()
     private let pageSize: Int32 = 60
-    private let columns = Array(repeating: GridItem(.fixed(PosterCell.width), spacing: 48), count: 5)
+    private let columns = [GridItem(.adaptive(minimum: PosterCell.width, maximum: PosterCell.width), spacing: 28)]
 
     var body: some View {
         NavigationStack(path: $path) {
-            HStack(alignment: .top, spacing: 60) {
+            HStack(alignment: .top, spacing: 40) {
                 List(categories, id: \.id) { item in
                     Button { select(item) } label: {
                         HStack {
@@ -30,7 +30,7 @@ struct VodView: View {
                 .frame(width: 420)
                 .focusSection()
                 ScrollView {
-                    LazyVGrid(columns: columns, spacing: 56) {
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: 36) {
                         ForEach(posters, id: \.id) { poster in
                             NavigationLink(value: poster.id) { PosterCell(poster: poster) }
                                 .buttonStyle(.card)
@@ -47,10 +47,12 @@ struct VodView: View {
                     }
                 }
                 .scrollClipDisabled()
+                .id(category?.id ?? "") // nouvelle catégorie : la grille repart du haut
                 .zIndex(1) // une affiche agrandie passe au-dessus de la liste des catégories, pas dessous
                 .focusSection()
             }
-            .ignoresSafeArea(edges: .bottom)
+            .padding(.horizontal, Layout.side)
+            .ignoresSafeArea(edges: [.horizontal, .bottom]) // mêmes marges que le direct
             .navigationDestination(for: Int64.self) { id in
                 if series {
                     SeriesView(playlistId: playlist.id, seriesId: id)

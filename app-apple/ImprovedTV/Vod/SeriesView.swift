@@ -15,12 +15,13 @@ struct SeriesView: View {
     @State private var countdown: EpisodeItem?
     @State private var message: String?
 
+    /// En-tête fixe (affiche, infos, boutons, saisons) ; seule la liste des épisodes défile.
     var body: some View {
-        ScrollView {
+        Group {
             if let sheet {
-                VStack(alignment: .leading, spacing: 32) {
-                    HStack(alignment: .top, spacing: 60) {
-                        PosterImage(url: sheet.posterUrl, title: sheet.title, width: 300, height: 450)
+                VStack(alignment: .leading, spacing: 24) {
+                    HStack(alignment: .top, spacing: 48) {
+                        PosterImage(url: sheet.posterUrl, title: sheet.title, width: 220, height: 330)
                             .clipShape(RoundedRectangle(cornerRadius: 16))
                         VStack(alignment: .leading, spacing: 20) {
                             Text(sheet.title).font(.title.bold())
@@ -41,7 +42,7 @@ struct SeriesView: View {
                                 }
                             }
                             if let message { Text(message).foregroundStyle(.red) }
-                            if let plot = sheet.details.plot { Text(plot).lineLimit(5) }
+                            if let plot = sheet.details.plot { Text(plot).font(.callout).lineLimit(3) }
                         }
                     }
                     ScrollView(.horizontal) {
@@ -56,15 +57,25 @@ struct SeriesView: View {
                     }
                     .scrollClipDisabled()
                     .focusSection()
-                    LazyVStack(alignment: .leading, spacing: 16) {
-                        ForEach(sheet.episodes.filter { $0.season == season }, id: \.id) { episode in
-                            Button { Task { await play(episode, from: episode.resumeMs?.int64Value) } } label: {
-                                EpisodeRow(episode: episode)
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 16) {
+                            ForEach(sheet.episodes.filter { $0.season == season }, id: \.id) { episode in
+                                Button { Task { await play(episode, from: episode.resumeMs?.int64Value) } } label: {
+                                    EpisodeRow(episode: episode)
+                                }
                             }
                         }
+                        .padding(.vertical, 20)
+                        .padding(.horizontal, 12)
                     }
+                    .scrollClipDisabled()
+                    .id(season) // nouvelle saison : la liste repart du haut
+                    .frame(maxHeight: .infinity)
+                    .focusSection()
                 }
-                .padding(60)
+                .padding(.horizontal, 60)
+                .padding(.top, 40)
+                .ignoresSafeArea(edges: .bottom)
             } else if loading {
                 ProgressView()
             } else {

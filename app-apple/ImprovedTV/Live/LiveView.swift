@@ -22,7 +22,7 @@ struct LiveView: View {
                 .frame(width: 460)
                 .focusSection()
             channelColumn
-                .frame(width: 780)
+                .frame(width: 700)
                 .focusSection()
             ChannelSheet(
                 playback: model.playback,
@@ -36,14 +36,8 @@ struct LiveView: View {
             .focusSection()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .ignoresSafeArea(edges: .bottom) // les listes défilent jusqu'au bas de l'écran
-        .overlay(alignment: .topLeading) {
-            // Nom de la playlist discret, dans le coin (il ne prend plus de place au-dessus des colonnes).
-            Text(playlist.name)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .offset(y: -44)
-        }
+        .padding(.horizontal, Layout.side)
+        .ignoresSafeArea(edges: [.horizontal, .bottom]) // mêmes marges que Films et Séries ; listes jusqu'en bas
         .onAppear(perform: reload)
         .onChange(of: model.catalogVersion) { _, _ in reload() }
         .fullScreenCover(isPresented: $fullScreen) {
@@ -87,6 +81,7 @@ struct LiveView: View {
             }
         }
         .scrollClipDisabled()
+        .id(category?.id ?? "") // nouvelle catégorie : la liste repart du haut
     }
 
     private func reload() {
@@ -150,7 +145,7 @@ private struct ChannelRow: View {
             }
             Spacer(minLength: 12)
             if channel.isFavorite { Image(systemName: "star.fill").font(.caption) }
-            if playing { Image(systemName: "speaker.wave.2.fill").font(.caption) }
+            if playing { Text("En cours").font(.caption2.bold()).foregroundStyle(Color.accentColor) } // chaîne affichée dans la fiche
         }
     }
 }
@@ -208,13 +203,16 @@ private struct ChannelSheet: View {
                     Text(channel.title).font(.title3.bold())
                     if let quality = channel.quality { QualityBadge(text: quality) }
                 }
-                ChannelInfo(playlistId: playlistId, channel: channel, descriptionLines: 4)
+                ChannelInfo(playlistId: playlistId, channel: channel, showDescription: false)
                 HStack(spacing: 20) {
-                    Button("Plein écran", action: onFullScreen)
-                    Button("Programme TV") { onProgramme(channel) }
+                    Button(action: onFullScreen) { Image(systemName: "arrow.up.left.and.arrow.down.right") }
+                        .accessibilityLabel("Plein écran")
+                    Button { onProgramme(channel) } label: { Image(systemName: "list.bullet.rectangle") }
+                        .accessibilityLabel("Programme TV")
                     Button { onFavorite(channel) } label: {
                         Image(systemName: isFavorite(channel) ? "star.fill" : "star")
                     }
+                    .accessibilityLabel("Favori")
                 }
             } else {
                 Text("Choisis une chaîne : un premier clic l’affiche ici, un second la met en plein écran.")
@@ -229,13 +227,13 @@ private struct ChannelSheet: View {
     }
 }
 
-/// Programme en cours (horaires, avancement, résumé) et suivant. Sans guide pour cette chaîne : guide court du
-/// fournisseur (comme le programme TV).
+/// Programme en cours (horaires, avancement) et suivant, par leur nom ; le résumé seulement si [showDescription].
+/// Sans guide pour cette chaîne : guide court du fournisseur (comme le programme TV).
 struct ChannelInfo: View {
     @EnvironmentObject private var model: AppModel
     let playlistId: Int64
     let channel: ChannelItem
-    var descriptionLines = 3
+    var showDescription = false
     @State private var lines: [ProgrammeLine] = []
 
     var body: some View {
@@ -248,8 +246,8 @@ struct ChannelInfo: View {
                     Text(line.title).font(index == 0 ? .headline : .body)
                     if index == 0 {
                         ProgressView(value: TimeText.progress(start: line.startEpochSeconds, stop: line.stopEpochSeconds)).frame(maxWidth: 420)
-                        if let details = line.description_ {
-                            Text(details).font(.caption).foregroundStyle(.secondary).lineLimit(descriptionLines)
+                        if showDescription, let details = line.description_ {
+                            Text(details).font(.caption).foregroundStyle(.secondary).lineLimit(4)
                         }
                     }
                 }

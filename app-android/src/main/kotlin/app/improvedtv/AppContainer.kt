@@ -86,6 +86,9 @@ class AppContainer(
     val appearance = AppearanceSettings(appearanceStore)
 
     private val http by lazy { createHttpClient() }
+
+    /** Mises à jour de l'app publiées sur GitHub (Réglages > Mises à jour). */
+    val updates by lazy { app.improvedtv.core.update.UpdateChecker(http) }
     val clientFor: (XtreamCredentials) -> XtreamClient = clientFor ?: { XtreamClient(it, http) }
 
     val playlistRepo = PlaylistRepository(db, nowEpochSeconds)

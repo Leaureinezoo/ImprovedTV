@@ -221,6 +221,7 @@ private fun NavGraphBuilder.settingsRoutes(nav: NavHostController, container: Ap
                 onAppearance = { nav.navigate(Routes.APPEARANCE) },
                 onRemote = { nav.navigate(Routes.REMOTE) },
                 onRefreshNow = { container.reloadNow() },
+                update = updateViewModel(container),
                 onBack = { nav.popBackStack() },
             )
         }
@@ -657,4 +658,20 @@ private fun SecureWindow(secure: Boolean) {
 @Composable
 private fun StopPlayback(container: AppContainer) {
     LaunchedEffect(Unit) { container.stopPlayback() }
+}
+
+/** Mises à jour : modèle lié à l'activité (le téléchargement continue si on quitte les réglages). */
+@androidx.compose.runtime.Composable
+private fun updateViewModel(container: app.improvedtv.AppContainer): app.improvedtv.feature.update.UpdateViewModel {
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val owner = androidx.activity.compose.LocalActivity.current as androidx.lifecycle.ViewModelStoreOwner
+    return androidx.lifecycle.viewmodel.compose.viewModel(viewModelStoreOwner = owner, key = "updates") {
+        app.improvedtv.feature.update.UpdateViewModel(
+            checker = container.updates,
+            installer = app.improvedtv.feature.update.SystemApkInstaller(context),
+            currentVersion = app.improvedtv.feature.update.installedVersion(context),
+            downloadDir = java.io.File(context.cacheDir, "updates"),
+            debugBuild = app.improvedtv.feature.update.isDebugBuild(context),
+        )
+    }
 }

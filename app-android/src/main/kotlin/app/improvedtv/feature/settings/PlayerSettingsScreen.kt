@@ -81,6 +81,7 @@ private fun Toggle(title: String, subtitle: String, checked: Boolean, onChange: 
 
 /** Retour du Pixel (15/12) : taille, couleur des lettres et fond des sous-titres, avec un aperçu. */
 @OptIn(ExperimentalLayoutApi::class)
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 private fun SubtitleSettings(prefs: SubtitlePrefs, onChange: ((SubtitlePrefs) -> SubtitlePrefs) -> Unit) {
     Text("Sous-titres", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))

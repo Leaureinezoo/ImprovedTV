@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Mises à jour depuis Réglages : Android demande confirmation à chaque installation. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Une seule app pour téléphone et Google TV. -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -29,5 +31,7 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <receiver android:name=".feature.update.UpdateInstallReceiver" android:exported="false" />
     </application>
 </manifest>

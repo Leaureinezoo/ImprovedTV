@@ -28,6 +28,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import app.improvedtv.feature.playlist.label
 import app.improvedtv.ui.TitledScreen
+import app.improvedtv.feature.update.UpdateEntry
+import app.improvedtv.feature.update.UpdateViewModel
 import app.improvedtv.ui.theme.AppIcons
 import app.improvedtv.ui.theme.NuitBleutee
 import kotlinx.coroutines.flow.StateFlow
@@ -43,6 +45,7 @@ fun SettingsScreen(
     onAppearance: () -> Unit,
     onRemote: () -> Unit,
     onRefreshNow: () -> Unit,
+    update: UpdateViewModel,
     onBack: () -> Unit,
 ) {
     val sync by syncState.collectAsStateWithLifecycle()
@@ -64,6 +67,7 @@ fun SettingsScreen(
             },
             onClick = { if (refreshing == null) onRefreshNow() },
         )
+        UpdateEntry(update)
         Text("ImprovedTV · Version ${appVersion()}", color = NuitBleutee.TextSecondary, style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 24.dp))
     }
@@ -78,7 +82,7 @@ private fun appVersion(): String {
 }
 
 @Composable
-private fun SettingsEntry(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+internal fun SettingsEntry(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -1,6 +1,7 @@
 package app.improvedtv.core.apple
 
 import app.improvedtv.core.catalog.CatalogKind
+import app.improvedtv.core.catalog.CatalogSearch
 import app.improvedtv.core.catalog.CatalogStore
 import app.improvedtv.core.catalog.CatalogSync
 import app.improvedtv.core.catalog.CategoryFilter
@@ -126,6 +127,7 @@ class AppleCore(databaseDirectory: String, remoteBaseUrl: String, private val se
     val userData = UserDataStore(db, nowEpochSeconds)
     val playlists = PlaylistService(playlistRepo, secrets, catalogStore, userData, epgStore)
     val playerSettings = PlayerSettings(db, scope)
+    val catalogSearch = CatalogSearch(db, languages)
 
     val sync = SyncCoordinator(
         playlists,
@@ -278,6 +280,12 @@ class AppleCore(databaseDirectory: String, remoteBaseUrl: String, private val se
         }
         return channelItems(playlistId, items)
     }
+
+    /** Films, séries, recherche, programme (étape 2). */
+    val vod: AppleVod by lazy { AppleVod(this) }
+
+    internal fun channelItemsByIds(playlistId: Long, ids: List<Long>): List<ChannelItem> =
+        channelItems(playlistId, catalogStore.itemsByIds(playlistId, CatalogKind.LIVE, ids))
 
     private fun channelItems(playlistId: Long, items: List<ItemRow>): List<ChannelItem> {
         val nowNext = epgStore.nowNext(playlistId, items.mapNotNull { it.epgChannelId }, nowEpochSeconds())

@@ -60,4 +60,25 @@ class AppleCoreTest {
         val core = core()
         kotlin.test.assertFalse(core.remote.state.value.configured)
     }
+
+    /** Étape 2 : Reprendre, Ajoutés récemment, Favoris en tête ; reprise visible sur l'affiche. */
+    @Test
+    fun filmsCategoriesAndResume() {
+        val core = core()
+        val p = core.playlists.add("P", app.improvedtv.core.xtream.XtreamServer("http://d.tld"), "moi", "secret")
+        val store = core.catalogStore
+        val generation = store.beginGeneration(p, CatalogKind.MOVIE)
+        store.insertCategories(p, CatalogKind.MOVIE, generation, listOf(CategoryRow("3", "FR | Films", 0, "fr")))
+        store.insertItems(p, CatalogKind.MOVIE, generation, (1..3L).map {
+            ItemRow(it, "FR| Film $it 4K", "3", null, null, false, null, "mkv", null, it.toInt(), addedAtEpochSeconds = 1000 + it)
+        })
+        store.commitGeneration(p, CatalogKind.MOVIE, generation, 1, 3)
+        assertEquals(listOf(AppleVod.RECENT, "3"), core.vod.categories(p, series = false).map { it.id })
+        assertEquals(listOf(3L, 2L, 1L), core.vod.posters(p, false, AppleVod.RECENT, 0, 10).map { it.id })
+        core.vod.saveMovieProgress(p, 2, positionMs = 600_000, durationMs = 6_000_000)
+        assertEquals(AppleVod.RESUME, core.vod.categories(p, series = false).first().id)
+        val resumed = core.vod.posters(p, false, AppleVod.RESUME, 0, 10).single()
+        assertEquals("Film 2", resumed.title)
+        assertEquals(0.1f, resumed.progress)
+    }
 }

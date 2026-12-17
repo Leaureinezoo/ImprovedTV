@@ -4,7 +4,8 @@ import SwiftUI
 /// Réglages : playlists, gestion à distance, lecteur, apparence, rechargement, version.
 struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
-    let onClose: () -> Void
+    /// Null : réglages en onglet (pas de bouton Fermer).
+    let onClose: (() -> Void)?
     @State private var frameRate = true
     @State private var page: Page?
 
@@ -23,7 +24,7 @@ struct SettingsView: View {
                     }
                     Button("Ajouter une playlist") {
                         model.core.session.openPlaylistsScreen()
-                        onClose()
+                        onClose?()
                     }
                     NavigationLink("Gestion à distance", value: Page.remote)
                 }
@@ -40,17 +41,17 @@ struct SettingsView: View {
                 Section {
                     Button("Recharger maintenant") {
                         _ = model.core.session.reloadNow()
-                        onClose()
+                        onClose?()
                     }
                     Text("Version \(Self.version)").foregroundStyle(.secondary)
                 }
-                Button("Fermer", action: onClose)
+                if let onClose { Button("Fermer", action: onClose) }
             }
             .navigationTitle("Réglages")
             .navigationDestination(for: Page.self) { _ in RemoteSettingsView() }
         }
         .onAppear { frameRate = model.core.frameRateMatching() }
-        .onExitCommand(perform: onClose)
+        .onExitCommand { onClose?() }
     }
 
     static var version: String {

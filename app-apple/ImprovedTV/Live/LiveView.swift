@@ -11,21 +11,17 @@ struct LiveView: View {
     @State private var category: LiveCategoryItem?
     @State private var channels: [ChannelItem] = []
     @State private var fullScreen = false
-    @State private var showSettings = false
+    @State private var programmeFor: ChannelItem?
     @State private var message: String?
     private let pageSize: Int32 = 100
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            HStack(spacing: 24) {
-                Text(playlist.name).font(.title3.bold())
-                Spacer()
-                Button { showSettings = true } label: { Label("Réglages", systemImage: "gearshape") }
-            }
+            Text(playlist.name).font(.title3.bold())
             HStack(alignment: .top, spacing: 32) {
                 categoryColumn.frame(width: 420)
                 channelColumn.frame(width: 640)
-                ChannelSheet(playback: model.playback, playlistId: playlist.id, message: message, onFullScreen: { fullScreen = true })
+                ChannelSheet(playback: model.playback, playlistId: playlist.id, message: message, onFullScreen: { fullScreen = true }, onProgramme: { programmeFor = $0 })
             }
         }
         .padding(48)
@@ -35,8 +31,8 @@ struct LiveView: View {
             FullScreenView(playback: model.playback, playlistId: playlist.id, categoryId: category?.id ?? "", onClose: { fullScreen = false })
                 .environmentObject(model)
         }
-        .fullScreenCover(isPresented: $showSettings) {
-            SettingsView(onClose: { showSettings = false }).environmentObject(model)
+        .fullScreenCover(item: $programmeFor) { channel in
+            ProgrammeView(playlistId: playlist.id, channel: channel, onClose: { programmeFor = nil }).environmentObject(model)
         }
     }
 
@@ -165,6 +161,7 @@ private struct ChannelSheet: View {
     let playlistId: Int64
     let message: String?
     let onFullScreen: () -> Void
+    let onProgramme: (ChannelItem) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -189,7 +186,10 @@ private struct ChannelSheet: View {
                         }
                     }
                 }
-                Button("Plein écran", action: onFullScreen)
+                HStack(spacing: 20) {
+                    Button("Plein écran", action: onFullScreen)
+                    Button("Programme TV") { onProgramme(channel) }
+                }
             } else {
                 Text("Choisis une chaîne : un premier clic l’affiche ici, un second la met en plein écran.")
                     .foregroundStyle(.secondary)
@@ -197,3 +197,6 @@ private struct ChannelSheet: View {
         }
     }
 }
+
+/// Une chaîne s'ouvre dans une feuille (programme) : identifiée par son numéro de flux.
+extension ChannelItem: @retroactive Identifiable {}

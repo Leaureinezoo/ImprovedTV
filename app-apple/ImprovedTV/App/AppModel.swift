@@ -6,6 +6,8 @@ import SwiftUI
 @MainActor
 final class AppModel: ObservableObject {
     let core: AppleCore
+    let playback = Playback()
+    @Published private(set) var catalogVersion: Int64 = 0
     @Published private(set) var playlists: [SavedPlaylist]?
     @Published private(set) var manualLoad: ManualLoad?
     @Published private(set) var showPlaylists = false
@@ -26,6 +28,9 @@ final class AppModel: ObservableObject {
         })
         watches.append(core.watchShowPlaylists { [weak self] show in
             self?.showPlaylists = show.boolValue
+        })
+        watches.append(core.watchCatalogVersion { [weak self] version in
+            self?.catalogVersion = version.int64Value
         })
         watches.append(core.watchRemote { [weak self] state in
             self?.remote = state

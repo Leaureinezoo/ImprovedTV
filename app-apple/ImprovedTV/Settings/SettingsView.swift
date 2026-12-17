@@ -1,0 +1,119 @@
+import ImprovedTVCore
+import SwiftUI
+
+/// Réglages : playlists, gestion à distance, lecteur, apparence, rechargement, version.
+struct SettingsView: View {
+    @EnvironmentObject private var model: AppModel
+    let onClose: () -> Void
+    @State private var frameRate = true
+    @State private var page: Page?
+
+    enum Page: Hashable { case remote }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Playlists") {
+                    ForEach(model.playlists ?? [], id: \.id) { playlist in
+                        HStack {
+                            Text(playlist.name)
+                            Spacer()
+                            if playlist.isActive { Text("Active").foregroundStyle(.secondary) }
+                        }
+                    }
+                    Button("Ajouter une playlist") {
+                        model.core.session.openPlaylistsScreen()
+                        onClose()
+                    }
+                    NavigationLink("Gestion à distance", value: Page.remote)
+                }
+                Section("Lecteur") {
+                    Toggle("Caler la fréquence de la télé en plein écran", isOn: $frameRate)
+                        .onChange(of: frameRate) { _, enabled in model.core.setFrameRateMatching(enabled: enabled) }
+                    Text("Sur l’Apple TV, active aussi Réglages > Vidéo et audio > Ajuster le contenu > Fréquence d’images.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Section("Apparence") {
+                    Text("Suit le thème de l’Apple TV (Réglages > Général > Apparence).").foregroundStyle(.secondary)
+                }
+                Section {
+                    Button("Recharger maintenant") {
+                        _ = model.core.session.reloadNow()
+                        onClose()
+                    }
+                    Text("Version \(Self.version)").foregroundStyle(.secondary)
+                }
+                Button("Fermer", action: onClose)
+            }
+            .navigationTitle("Réglages")
+            .navigationDestination(for: Page.self) { _ in RemoteSettingsView() }
+        }
+        .onAppear { frameRate = model.core.frameRateMatching() }
+        .onExitCommand(perform: onClose)
+    }
+
+    static var version: String {
+        let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+        return "\(short) (\(build))"
+    }
+}
+
+/// Gestion à distance : identifiant, code et code QR ; changer le code ; désactiver.
+struct RemoteSettingsView: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var busy = false
+    @State private var problem: String?
+    @State private var confirmDisable = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 60) {
+            VStack(alignment: .leading, spacing: 24) {
+                Text("Gestion à distance").font(.title2)
+                if let identity = model.remote?.identity, model.remote?.enabled == true {
+                    Text("Depuis un téléphone ou un ordinateur, la page de gestion permet d’ajouter, modifier ou supprimer les playlists de cette Apple TV.")
+                        .foregroundStyle(.secondary)
+                    Text("Identifiant : \(identity.id)").font(.title3.monospaced())
+                    Text("Code : \(model.core.formatCode(code: identity.code))").font(.title3.monospaced())
+                    if let error = model.remote?.error { Text(error).foregroundStyle(.red) }
+                    HStack(spacing: 24) {
+                        Button("Changer le code") { Task { await run { _ = try await model.core.resetRemote() } } }
+                        Button("Désactiver", role: .destructive) { confirmDisable = true }
+                    }
+                    .disabled(busy)
+                } else {
+                    Text("Désactivée. Une fois activée, les playlists de cette Apple TV se gèrent depuis un téléphone.")
+                        .foregroundStyle(.secondary)
+                    Button("Activer") { Task { await run { _ = try await model.core.enableRemote() } } }
+                        .disabled(busy)
+                }
+                if let problem { Text(problem).foregroundStyle(.red) }
+            }
+            if let identity = model.remote?.identity, model.remote?.enabled == true,
+               let image = QRCode.image(model.core.remotePageUrl(identity: identity)) {
+                Image(uiImage: image)
+                    .interpolation(.none)
+                    .resizable()
+                    .frame(width: 380, height: 380)
+                    .padding(20)
+                    .background(Color.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+            }
+        }
+        .padding(60)
+        .alert("Désactiver la gestion à distance ?", isPresented: $confirmDisable) {
+            Button("Désactiver", role: .destructive) { Task { await run { try await model.core.disableRemote() } } }
+            Button("Annuler", role: .cancel) {}
+        } message: {
+            Text("Les playlists restent sur l’Apple TV ; leur copie chiffrée est effacée du service.")
+        }
+    }
+
+    private func run(_ action: () async throws -> Void) async {
+        busy = true
+        problem = nil
+        defer { busy = false }
+        do { try await action() } catch { problem = "Service de gestion à distance injoignable : réessaie dans un instant." }
+    }
+}

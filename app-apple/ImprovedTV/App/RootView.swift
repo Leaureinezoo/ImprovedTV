@@ -13,7 +13,7 @@ struct RootView: View {
             } else if model.playlists == nil {
                 ProgressView()
             } else if let active = model.activePlaylist, !model.showPlaylists, model.core.isComplete(playlistId: active.id) {
-                LiveListView(playlist: active)
+                LiveView(playlist: active)
             } else if typing {
                 AddPlaylistView(onDone: { typing = false })
             } else {

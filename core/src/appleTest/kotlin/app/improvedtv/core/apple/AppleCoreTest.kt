@@ -47,6 +47,8 @@ class AppleCoreTest {
         assertEquals(listOf(AppleCore.FAVORITES, "1"), core.liveCategories(p).map { it.id })
         assertEquals(listOf(1L, 2L), core.channels(p, "1", offset = 0, limit = 2).map { it.id })
         assertEquals(listOf(3L, 4L, 5L), core.channels(p, "1", offset = 2, limit = 10).map { it.id })
+        assertEquals(1L, core.zap(p, "1", fromStreamId = 5, forward = true)?.id) // en boucle
+        assertEquals(4L, core.zap(p, "1", fromStreamId = 5, forward = false)?.id)
         val fav = core.channels(p, AppleCore.FAVORITES, offset = 0, limit = 10).single()
         assertEquals("Chaîne 3", fav.title)
         assertEquals("HD", fav.quality)

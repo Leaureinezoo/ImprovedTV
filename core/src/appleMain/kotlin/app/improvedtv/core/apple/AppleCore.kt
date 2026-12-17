@@ -6,6 +6,7 @@ import app.improvedtv.core.catalog.CatalogSync
 import app.improvedtv.core.catalog.CategoryFilter
 import app.improvedtv.core.catalog.DisplayNames
 import app.improvedtv.core.catalog.ItemRow
+import app.improvedtv.core.catalog.Zapper
 import app.improvedtv.core.db.DriverFactory
 import app.improvedtv.core.db.createDatabase
 import app.improvedtv.core.epg.EpgIds
@@ -76,6 +77,9 @@ data class ChannelItem(
     val nowStartEpochSeconds: Long?,
     val nowStopEpochSeconds: Long?,
 )
+
+/** Programme d'une chaîne (heures en secondes depuis 1970). */
+data class ProgrammeLine(val title: String, val startEpochSeconds: Long, val stopEpochSeconds: Long, val description: String?)
 
 /** Une étape d'un chargement : [status] = pending, running, done, unavailable ou failed. */
 data class StepLine(val label: String, val status: String, val reason: String?)
@@ -215,6 +219,20 @@ class AppleCore(databaseDirectory: String, remoteBaseUrl: String, private val se
         )
     }
 
+    // ------------------------------------------------------------------ réglages
+
+    /** Calage de la fréquence de la télé au passage en plein écran (réglage partagé avec Android). */
+    fun frameRateMatching(): Boolean = playerSettings.prefs.value.frameRateMatching
+
+    fun setFrameRateMatching(enabled: Boolean) {
+        playerSettings.update { it.copy(frameRateMatching = enabled) }
+    }
+
+    suspend fun disableRemote() = remote.disable()
+
+    /** Nouvel identifiant et nouveau code : l'ancien ne permet plus rien. */
+    suspend fun resetRemote(): DeviceIdentity = remote.resetIdentity()
+
     // ------------------------------------------------------------------ playlists
 
     /**
@@ -258,14 +276,36 @@ class AppleCore(databaseDirectory: String, remoteBaseUrl: String, private val se
         } else {
             catalogStore.items(playlistId, CatalogKind.LIVE, categoryId, offset.toLong(), limit.toLong())
         }
+        return channelItems(playlistId, items)
+    }
+
+    private fun channelItems(playlistId: Long, items: List<ItemRow>): List<ChannelItem> {
         val nowNext = epgStore.nowNext(playlistId, items.mapNotNull { it.epgChannelId }, nowEpochSeconds())
         val rules = languages.rules()
-        val favoriteSet = favorites.toSet()
+        val favoriteSet = userData.favorites(playlistId, CatalogKind.LIVE).toSet()
         return items.map { item ->
             val name = DisplayNames.clean(item.name, rules)
             val now = item.epgChannelId?.let { nowNext[EpgIds.normalize(it)]?.now }
             ChannelItem(item.id, name.title, name.quality, item.imageUrl, item.epgChannelId, item.id in favoriteSet, now?.title, now?.startEpochSeconds, now?.stopEpochSeconds)
         }
+    }
+
+    /** Chaîne précédente ou suivante dans la catégorie (zapping, en boucle). */
+    fun zap(playlistId: Long, categoryId: String, fromStreamId: Long, forward: Boolean): ChannelItem? {
+        val ids = if (categoryId == FAVORITES) {
+            catalogStore.itemsByIds(playlistId, CatalogKind.LIVE, userData.favorites(playlistId, CatalogKind.LIVE)).map { it.id }
+        } else {
+            catalogStore.items(playlistId, CatalogKind.LIVE, categoryId, 0, Int.MAX_VALUE.toLong()).map { it.id }
+        }
+        val target = (if (forward) Zapper.next(ids, fromStreamId) else Zapper.previous(ids, fromStreamId)) ?: return null
+        return channelItems(playlistId, catalogStore.itemsByIds(playlistId, CatalogKind.LIVE, listOf(target))).firstOrNull()
+    }
+
+    /** Programme en cours et suivant d'une chaîne (fiche et bandeau). */
+    fun nowNext(playlistId: Long, epgChannelId: String?): List<ProgrammeLine> {
+        val id = epgChannelId ?: return emptyList()
+        val nn = epgStore.nowNext(playlistId, listOf(id), nowEpochSeconds())[EpgIds.normalize(id)] ?: return emptyList()
+        return listOfNotNull(nn.now, nn.next).map { ProgrammeLine(it.title, it.startEpochSeconds, it.stopEpochSeconds, it.description) }
     }
 
     fun setFavorite(playlistId: Long, streamId: Long, favorite: Boolean) =

@@ -52,7 +52,7 @@ struct SettingsView: View {
             .navigationDestination(for: Page.self) { _ in RemoteSettingsView() }
         }
         .onAppear { frameRate = model.core.frameRateMatching() }
-        .onExitCommand { onClose?() }
+        .onExitCommand(perform: onClose)
     }
 
     static var version: String {

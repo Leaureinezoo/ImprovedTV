@@ -56,11 +56,12 @@ class UpdateViewModel(
 ) : ViewModel() {
     private val _state = MutableStateFlow<UpdateState>(if (debugBuild) UpdateState.DebugBuild else UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state.asStateFlow()
-    private var job: Job? = null
+    private var checking: Job? = null
+    private var downloading: Job? = null
 
     fun check() {
-        if (_state.value == UpdateState.DebugBuild || job?.isActive == true) return
-        job = viewModelScope.launch {
+        if (_state.value == UpdateState.DebugBuild || checking?.isActive == true || downloading?.isActive == true) return
+        checking = viewModelScope.launch {
             _state.value = UpdateState.Checking
             _state.value = try {
                 withContext(Dispatchers.IO) { checker.latest(currentVersion) }?.let { UpdateState.Available(it) } ?: UpdateState.UpToDate
@@ -70,14 +71,15 @@ class UpdateViewModel(
         }
     }
 
+    /** Seul un téléchargement en cours bloque (« Installer » touché pendant la fin de la recherche est pris en compte). */
     fun install(update: AppUpdate) {
-        if (job?.isActive == true) return
+        if (downloading?.isActive == true) return
         if (!installer.canInstall()) {
             installer.askInstallPermission()
             _state.value = UpdateState.NeedsPermission(update)
             return
         }
-        job = viewModelScope.launch {
+        downloading = viewModelScope.launch {
             try {
                 val file = File(downloadDir, "improvedtv-${update.version}.apk")
                 withContext(Dispatchers.IO) {

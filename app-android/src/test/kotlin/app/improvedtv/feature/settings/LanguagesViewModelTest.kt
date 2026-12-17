@@ -110,7 +110,8 @@ class LanguagesViewModelTest {
         val vm = LanguagesViewModel(c)
         vm.setNoLanguageShown(true)
         vm.summary.first { it.noLanguageShown }
-        assertTrue("Événements" in vm.names(CategoryList.AUTO_SHOWN, CatalogKind.LIVE))
+        // Un rechargement commencé avant l'écriture peut montrer un instant l'ancien état : on attend le résultat.
+        vm.categories(CategoryList.AUTO_SHOWN, CatalogKind.LIVE, "").first { list -> list.any { it.view.name == "Événements" } }
         vm.setAllKept(false)
         vm.summary.first { it.keptLabels.isEmpty() }
         vm.setAllKept(true)

@@ -9,12 +9,40 @@ struct VodPlayback: Identifiable {
     let startMs: Int64?
 }
 
-/// Lecteur de films et d'épisodes : commandes natives d'Apple (pause, avance et retour, pistes, sous-titres).
-/// Avancement enregistré toutes les 10 s et en quittant ; fin signalée pour l'épisode suivant.
+/// Lecteur de films et d'épisodes. MP4, MOV, M4V : lecteur d'Apple (commandes natives). MKV, AVI et le reste :
+/// second lecteur (mpv). Si le lecteur d'Apple échoue, le second reprend à la même position.
 struct VodPlayerView: View {
     let playback: VodPlayback
     let onProgress: (Int64, Int64) -> Void
     let onEnded: () -> Void
+    @State private var fallback: VodPlayback?
+
+    /// Extensions lues par AVPlayer ; tout le reste passe par mpv.
+    static let appleFormats: Set<String> = ["mp4", "m4v", "mov", "m3u8"]
+
+    static func usesMpv(_ url: URL) -> Bool { !appleFormats.contains(url.pathExtension.lowercased()) }
+
+    var body: some View {
+        if let fallback {
+            MpvPlayerView(playback: fallback, onProgress: onProgress, onEnded: onEnded)
+        } else if Self.usesMpv(playback.url) {
+            MpvPlayerView(playback: playback, onProgress: onProgress, onEnded: onEnded)
+        } else {
+            AppleVodPlayerView(playback: playback, onProgress: onProgress, onEnded: onEnded) { positionMs in
+                fallback = VodPlayback(title: playback.title, url: playback.url, startMs: positionMs ?? playback.startMs)
+            }
+        }
+    }
+}
+
+/// Lecteur d'Apple : commandes natives (pause, avance et retour, pistes, sous-titres).
+/// Avancement enregistré toutes les 10 s et en quittant ; fin signalée pour l'épisode suivant.
+struct AppleVodPlayerView: View {
+    let playback: VodPlayback
+    let onProgress: (Int64, Int64) -> Void
+    let onEnded: () -> Void
+    /// Échec du lecteur d'Apple : position atteinte, pour que le second lecteur reprenne.
+    let onFailure: (Int64?) -> Void
     @StateObject private var controller = VodPlayerController()
 
     var body: some View {
@@ -30,7 +58,7 @@ struct VodPlayerView: View {
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
             }
         }
-        .onAppear { controller.start(playback, onProgress: onProgress, onEnded: onEnded) }
+        .onAppear { controller.start(playback, onProgress: onProgress, onEnded: onEnded, onFailure: onFailure) }
         .onDisappear { controller.finish() }
     }
 }
@@ -44,15 +72,16 @@ final class VodPlayerController: ObservableObject {
     private var endObserver: NSObjectProtocol?
     private var onProgress: ((Int64, Int64) -> Void)?
 
-    func start(_ playback: VodPlayback, onProgress: @escaping (Int64, Int64) -> Void, onEnded: @escaping () -> Void) {
+    func start(_ playback: VodPlayback, onProgress: @escaping (Int64, Int64) -> Void, onEnded: @escaping () -> Void, onFailure: @escaping (Int64?) -> Void) {
         self.onProgress = onProgress
         let item = AVPlayerItem(url: playback.url)
         statusObservation = item.observe(\.status) { [weak self] item, _ in
             guard item.status == .failed else { return }
             Task { @MainActor in
-                self?.problem = playback.url.pathExtension.lowercased() == "mkv" || playback.url.pathExtension.lowercased() == "avi"
-                    ? "Ce format (\(playback.url.pathExtension.uppercased())) n’est pas encore lisible sur l’Apple TV.\nLa prise en charge arrive avec le second lecteur."
-                    : "Lecture impossible : \(item.error?.localizedDescription ?? "erreur inconnue")"
+                guard let self else { return }
+                let seconds = item.currentTime().seconds
+                self.finish()
+                onFailure(seconds.isFinite && seconds > 0 ? Int64(seconds * 1000) : nil)
             }
         }
         endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { _ in
@@ -93,5 +122,13 @@ enum DurationText {
     static func of(milliseconds: Int64) -> String {
         let minutes = Int(milliseconds / 60_000)
         return minutes >= 60 ? "\(minutes / 60) h \(String(format: "%02d", minutes % 60))" : "\(minutes) min"
+    }
+
+    /// 1:05:09, 42:07.
+    static func clock(_ seconds: Double) -> String {
+        guard seconds.isFinite, seconds > 0 else { return "0:00" }
+        let total = Int(seconds)
+        let (h, m, s) = (total / 3600, total / 60 % 60, total % 60)
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
     }
 }

@@ -7,8 +7,13 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.2.0"
+    MARKETING_VERSION: "0.3.0"
     CURRENT_PROJECT_VERSION: "1"
+packages:
+  # Second lecteur (MKV, AVI…) : libmpv, licence LGPL-3.0 (produit « MPVKit », pas « MPVKit-GPL »).
+  MPVKit:
+    url: https://github.com/mpvkit/MPVKit.git
+    exactVersion: 1.1.1
 targets:
   ImprovedTV:
     type: application
@@ -28,6 +33,8 @@ targets:
       - framework: ../core/build/XCFrameworks/release/ImprovedTVCore.xcframework
         embed: false
       - sdk: AVKit.framework
+      - package: MPVKit
+        product: MPVKit
   ImprovedTVTests:
     type: bundle.unit-test
     platform: tvOS

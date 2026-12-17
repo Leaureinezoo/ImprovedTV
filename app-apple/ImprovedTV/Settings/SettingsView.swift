@@ -44,6 +44,7 @@ struct SettingsView: View {
                         onClose?()
                     }
                     Text("Version \(Self.version)").foregroundStyle(.secondary)
+                    Text("Lecteur MKV : mpv (MPVKit, licence LGPL-3.0)").font(.caption).foregroundStyle(.secondary)
                 }
                 if let onClose { Button("Fermer", action: onClose) }
             }

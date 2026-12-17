@@ -14,3 +14,4 @@ signing.properties
 app-apple/*.xcodeproj/
 app-apple/build/
 *.ipa
+dist/

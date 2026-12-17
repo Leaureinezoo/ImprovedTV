@@ -6,6 +6,8 @@ import app.improvedtv.core.xtream.describeAuth
 import app.improvedtv.core.xtream.XtreamCredentials
 import app.improvedtv.core.xtream.XtreamAddressParser
 import app.improvedtv.core.security.PinCheck
+import app.improvedtv.core.session.EditResult
+import app.improvedtv.core.session.PlaylistEdit
 import app.improvedtv.core.playlist.ProtectionLevel
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.combine
@@ -103,41 +105,8 @@ class PlaylistsViewModel(private val c: AppContainer) : ViewModel() {
         return PlaylistRow(p.id, p.name, p.isActive, shown, incomplete = !complete, protection = p.protection)
     }
 
-    /** Ressaisie du mot de passe (perdu après une restauration, ou changé chez le fournisseur), puis rechargement si besoin. */
-    /**
-     * Modification d'une playlist (révision du 15/12, Pixel) : nom, adresse, identifiant, mot de passe (vide : gardé).
-     * Compte changé (adresse, identifiant ou mot de passe) : vérifié avant d'enregistrer ; adresse ou identifiant
-     * changés : rechargement bloquant de toute la playlist (son catalogue peut être celui d'un autre compte).
-     */
-    suspend fun save(id: Long, edit: PlaylistEdit): EditResult {
-        val current = withContext(Dispatchers.IO) { c.playlistRepo.all().firstOrNull { it.id == id } } ?: return EditResult.Rejected("Playlist introuvable.")
-        val name = edit.name.trim()
-        if (name.isEmpty()) return EditResult.Rejected("Donne un nom à la playlist.")
-        val server = XtreamAddressParser.parse(edit.address.trim())?.server ?: return EditResult.Rejected("Adresse du serveur invalide.")
-        val username = edit.username.trim()
-        if (username.isEmpty()) return EditResult.Rejected("Identifiant manquant.")
-        val oldPassword = withContext(Dispatchers.IO) { c.playlists.credentials(id)?.password }
-        val password = edit.password.ifEmpty { oldPassword.orEmpty() }
-        val accountMoved = server != current.server || username != current.username
-        if (accountMoved || password != oldPassword) {
-            val auth = try {
-                withContext(Dispatchers.IO) { c.clientFor(XtreamCredentials(server, username, password)).authenticate() }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                return EditResult.Rejected("Serveur injoignable : ${e.message ?: e::class.simpleName}")
-            }
-            if (auth !is AuthResult.Success) return EditResult.Rejected(describeAuth(auth))
-        }
-        withContext(Dispatchers.IO) {
-            c.playlistRepo.update(id, name, server, username)
-            if (password != oldPassword) c.playlists.updatePassword(id, password)
-        }
-        c.forgetCredentials(id)
-        c.reloadPlaylists()
-        if (accountMoved) c.startManualLoad(id)
-        return EditResult.Saved
-    }
+    /** Modification d'une playlist : règles partagées avec l'Apple TV (PlaylistSession.edit). */
+    suspend fun save(id: Long, edit: PlaylistEdit): EditResult = c.session.edit(id, edit)
 
     fun updatePassword(id: Long, password: String): Job = viewModelScope.launch {
         if (password.isEmpty()) return@launch
@@ -177,12 +146,4 @@ internal fun agoLabel(seconds: Long): String = when {
     seconds < 3_600 -> "il y a ${seconds / 60} min"
     seconds < 86_400 -> "il y a ${seconds / 3_600} h"
     else -> "il y a ${seconds / 86_400} j"
-}
-
-/** Saisie de la fenêtre « Modifier » ; [password] vide : mot de passe gardé. */
-data class PlaylistEdit(val name: String, val address: String, val username: String, val password: String)
-
-sealed interface EditResult {
-    data object Saved : EditResult
-    data class Rejected(val message: String) : EditResult
 }

@@ -1,5 +1,7 @@
 package app.improvedtv.feature.playlist
 
+import app.improvedtv.core.session.EditResult
+import app.improvedtv.core.session.PlaylistEdit
 import androidx.compose.material3.OutlinedButton
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.verticalScroll

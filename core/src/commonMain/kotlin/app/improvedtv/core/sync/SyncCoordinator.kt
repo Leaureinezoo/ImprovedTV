@@ -53,7 +53,7 @@ class SyncCoordinator(
     private val epgSync: EpgSync,
     private val catalogStore: CatalogStore,
     private val epgStore: EpgStore,
-    private val clientFor: (XtreamCredentials) -> XtreamClient,
+    internal val clientFor: (XtreamCredentials) -> XtreamClient,
     private val nowEpochSeconds: () -> Long,
 ) {
     private val lock = Mutex()

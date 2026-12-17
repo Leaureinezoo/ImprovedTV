@@ -1,5 +1,7 @@
 package app.improvedtv.feature.playlist
 
+import app.improvedtv.core.session.EditResult
+import app.improvedtv.core.session.PlaylistEdit
 import app.improvedtv.MainDispatcherRule
 import app.improvedtv.TestApp
 import app.improvedtv.AUTH_ZERO

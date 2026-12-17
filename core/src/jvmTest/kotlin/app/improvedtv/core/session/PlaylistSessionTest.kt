@@ -37,6 +37,8 @@ import java.util.Collections
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import app.improvedtv.core.session.EditResult
+import app.improvedtv.core.session.PlaylistEdit
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -142,5 +144,22 @@ class PlaylistSessionTest {
         assertTrue(seen.any { it?.playlistId == a }, "$seen")
         assertTrue(sync.isComplete(a))
         watcher.cancel()
+    }
+
+    /** Étape 3 Apple TV : modifier une playlist (règles partagées avec Android). */
+    @Test
+    fun editRenameAsksNothing() = runTest {
+        requests.clear()
+        assertEquals(EditResult.Saved, session.edit(a, PlaylistEdit("Salon", "http://a.tld", "moi", "")))
+        assertEquals("Salon", repo.all().first { it.id == a }.name)
+        assertEquals(emptyList(), requests.toList())
+    }
+
+    @Test
+    fun editRefusedAccountChangesNothing() = runTest {
+        bodies = bodies + ("auth" to app.improvedtv.core.xtream.AUTH_ZERO)
+        assertEquals(EditResult.Rejected("Identifiant ou mot de passe refusé."), session.edit(a, PlaylistEdit("A", "http://a.tld", "toi", "")))
+        assertEquals("moi", repo.all().first { it.id == a }.username)
+        assertEquals(EditResult.Rejected("Donne un nom à la playlist."), session.edit(a, PlaylistEdit(" ", "http://a.tld", "moi", "")))
     }
 }

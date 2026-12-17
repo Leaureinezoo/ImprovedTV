@@ -9,7 +9,7 @@ struct HomeView: View {
     var body: some View {
         TabView {
             LiveView(playlist: playlist)
-                .tabItem { Label("Direct", systemImage: "tv") }
+                .tabItem { Label("Direct", systemImage: "play.tv") }
             VodView(playlist: playlist, series: false)
                 .tabItem { Label("Films", systemImage: "film") }
             VodView(playlist: playlist, series: true)

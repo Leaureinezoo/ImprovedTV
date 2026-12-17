@@ -35,7 +35,9 @@ struct SearchView: View {
                                         }
                                     }
                                 }
+                                .padding(.vertical, 24)
                             }
+                            .scrollClipDisabled()
                         }
                         section("Films", results.movies) { .movie($0) }
                         section("Séries", results.series) { .series($0) }
@@ -64,13 +66,16 @@ struct SearchView: View {
         if !posters.isEmpty {
             Text(title).font(.headline)
             ScrollView(.horizontal) {
-                LazyHStack(spacing: 32) {
+                LazyHStack(spacing: 40) {
                     ForEach(posters, id: \.id) { poster in
                         NavigationLink(value: target(poster.id)) { PosterCell(poster: poster) }
                             .buttonStyle(.card)
                     }
                 }
+                .padding(.vertical, 30)
+                .padding(.horizontal, 20)
             }
+            .scrollClipDisabled()
         }
     }
 

@@ -3,7 +3,8 @@ import SwiftUI
 
 /// Direct en trois colonnes (comme sur Android TV) : catégories, chaînes, fiche avec aperçu.
 /// Premier clic sur une chaîne : aperçu dans la fiche (sans calage de fréquence) ; second clic : plein écran,
-/// sans rouvrir le flux. Appui long sur une chaîne : favori.
+/// sans rouvrir le flux. Droite depuis la liste : boutons de la fiche (plein écran, programme, favori).
+/// Appui long sur une chaîne : favori.
 struct LiveView: View {
     @EnvironmentObject private var model: AppModel
     let playlist: SavedPlaylist
@@ -16,15 +17,33 @@ struct LiveView: View {
     private let pageSize: Int32 = 100
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            Text(playlist.name).font(.title3.bold())
-            HStack(alignment: .top, spacing: 32) {
-                categoryColumn.frame(width: 420)
-                channelColumn.frame(width: 640)
-                ChannelSheet(playback: model.playback, playlistId: playlist.id, message: message, onFullScreen: { fullScreen = true }, onProgramme: { programmeFor = $0 })
-            }
+        HStack(alignment: .top, spacing: 40) {
+            categoryColumn
+                .frame(width: 460)
+                .focusSection()
+            channelColumn
+                .frame(width: 780)
+                .focusSection()
+            ChannelSheet(
+                playback: model.playback,
+                playlistId: playlist.id,
+                message: message,
+                onFullScreen: { fullScreen = true },
+                onProgramme: { programmeFor = $0 },
+                onFavorite: toggleFavorite
+            )
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .focusSection()
         }
-        .padding(48)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .ignoresSafeArea(edges: .bottom) // les listes défilent jusqu'au bas de l'écran
+        .overlay(alignment: .topLeading) {
+            // Nom de la playlist discret, dans le coin (il ne prend plus de place au-dessus des colonnes).
+            Text(playlist.name)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .offset(y: -44)
+        }
         .onAppear(perform: reload)
         .onChange(of: model.catalogVersion) { _, _ in reload() }
         .fullScreenCover(isPresented: $fullScreen) {
@@ -46,6 +65,7 @@ struct LiveView: View {
                 }
             }
         }
+        .scrollClipDisabled() // la ligne choisie grossit sans être coupée sur les bords
     }
 
     private var channelColumn: some View {
@@ -60,9 +80,13 @@ struct LiveView: View {
                 .onAppear { if channel.id == channels.last?.id { more() } }
             }
             if channels.isEmpty {
-                Text("Aucune chaîne dans cette catégorie.").foregroundStyle(.secondary)
+                Text(category?.id == AppleCore.companion.FAVORITES
+                     ? "Aucun favori : bouton étoile de la fiche, ou appui long sur une chaîne."
+                     : "Aucune chaîne dans cette catégorie.")
+                    .foregroundStyle(.secondary)
             }
         }
+        .scrollClipDisabled()
     }
 
     private func reload() {
@@ -98,11 +122,13 @@ struct LiveView: View {
     }
 
     private func toggleFavorite(_ channel: ChannelItem) {
-        model.core.setFavorite(playlistId: playlist.id, streamId: channel.id, favorite: !channel.isFavorite)
+        let favorite = !model.core.isFavoriteChannel(playlistId: playlist.id, streamId: channel.id)
+        model.core.setFavorite(playlistId: playlist.id, streamId: channel.id, favorite: favorite)
         reload()
     }
 }
 
+/// Ligne de chaîne : logo, nom, badge, programme en cours ; favori et son à droite.
 private struct ChannelRow: View {
     let channel: ChannelItem
     let playing: Bool
@@ -114,16 +140,17 @@ private struct ChannelRow: View {
                 HStack(spacing: 10) {
                     Text(channel.title).lineLimit(1)
                     if let quality = channel.quality { QualityBadge(text: quality) }
-                    if channel.isFavorite { Image(systemName: "star.fill").font(.caption) }
-                    if playing { Image(systemName: "speaker.wave.2.fill").font(.caption) }
                 }
                 if let now = channel.nowTitle {
                     Text(now).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     if let start = channel.nowStartEpochSeconds?.int64Value, let stop = channel.nowStopEpochSeconds?.int64Value {
-                        ProgressView(value: TimeText.progress(start: start, stop: stop)).frame(maxWidth: 260)
+                        ProgressView(value: TimeText.progress(start: start, stop: stop)).frame(maxWidth: 300)
                     }
                 }
             }
+            Spacer(minLength: 12)
+            if channel.isFavorite { Image(systemName: "star.fill").font(.caption) }
+            if playing { Image(systemName: "speaker.wave.2.fill").font(.caption) }
         }
     }
 }
@@ -155,7 +182,7 @@ struct ChannelLogo: View {
     }
 }
 
-/// Fiche de la chaîne en aperçu : vidéo, programme en cours et suivant, plein écran.
+/// Fiche de la chaîne en aperçu : vidéo, programme en cours (horaires, avancement, résumé) et suivant ; boutons.
 private struct ChannelSheet: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject var playback: Playback
@@ -163,6 +190,7 @@ private struct ChannelSheet: View {
     let message: String?
     let onFullScreen: () -> Void
     let onProgramme: (ChannelItem) -> Void
+    let onFavorite: (ChannelItem) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -180,27 +208,68 @@ private struct ChannelSheet: View {
                     Text(channel.title).font(.title3.bold())
                     if let quality = channel.quality { QualityBadge(text: quality) }
                 }
-                let lines = model.core.nowNext(playlistId: playlistId, epgChannelId: channel.epgChannelId)
-                ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("\(index == 0 ? "En ce moment" : "Ensuite") · \(TimeText.hours(line.startEpochSeconds))–\(TimeText.hours(line.stopEpochSeconds))")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Text(line.title)
-                        if index == 0, let details = line.description_ {
-                            Text(details).font(.caption).foregroundStyle(.secondary).lineLimit(3)
-                        }
-                    }
-                }
+                ChannelInfo(playlistId: playlistId, channel: channel, descriptionLines: 4)
                 HStack(spacing: 20) {
                     Button("Plein écran", action: onFullScreen)
                     Button("Programme TV") { onProgramme(channel) }
+                    Button { onFavorite(channel) } label: {
+                        Image(systemName: isFavorite(channel) ? "star.fill" : "star")
+                    }
                 }
             } else {
                 Text("Choisis une chaîne : un premier clic l’affiche ici, un second la met en plein écran.")
                     .foregroundStyle(.secondary)
             }
         }
+    }
+
+    private func isFavorite(_ channel: ChannelItem) -> Bool {
+        _ = model.catalogVersion // relu après un changement
+        return model.core.isFavoriteChannel(playlistId: playlistId, streamId: channel.id)
+    }
+}
+
+/// Programme en cours (horaires, avancement, résumé) et suivant. Sans guide pour cette chaîne : guide court du
+/// fournisseur (comme le programme TV).
+struct ChannelInfo: View {
+    @EnvironmentObject private var model: AppModel
+    let playlistId: Int64
+    let channel: ChannelItem
+    var descriptionLines = 3
+    @State private var lines: [ProgrammeLine] = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(Array(lines.prefix(2).enumerated()), id: \.offset) { index, line in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(index == 0 ? "En ce moment" : "Ensuite") · \(TimeText.hours(line.startEpochSeconds))–\(TimeText.hours(line.stopEpochSeconds))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(line.title).font(index == 0 ? .headline : .body)
+                    if index == 0 {
+                        ProgressView(value: TimeText.progress(start: line.startEpochSeconds, stop: line.stopEpochSeconds)).frame(maxWidth: 420)
+                        if let details = line.description_ {
+                            Text(details).font(.caption).foregroundStyle(.secondary).lineLimit(descriptionLines)
+                        }
+                    }
+                }
+            }
+            if lines.isEmpty {
+                Text("Pas de programme pour cette chaîne.").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .task(id: channel.id) { await load() }
+    }
+
+    private func load() async {
+        let guide = model.core.nowNext(playlistId: playlistId, epgChannelId: channel.epgChannelId)
+        if !guide.isEmpty {
+            lines = guide
+            return
+        }
+        let now = Int64(Date().timeIntervalSince1970)
+        let programme = (try? await model.core.vod.programme(playlistId: playlistId, streamId: channel.id, epgChannelId: channel.epgChannelId)) ?? []
+        lines = Array(programme.filter { $0.stopEpochSeconds > now }.prefix(2))
     }
 }
 

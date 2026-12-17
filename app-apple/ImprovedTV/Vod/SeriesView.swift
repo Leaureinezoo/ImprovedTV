@@ -20,8 +20,7 @@ struct SeriesView: View {
             if let sheet {
                 VStack(alignment: .leading, spacing: 32) {
                     HStack(alignment: .top, spacing: 60) {
-                        PosterImage(url: sheet.posterUrl, title: sheet.title)
-                            .frame(width: 300, height: 450)
+                        PosterImage(url: sheet.posterUrl, title: sheet.title, width: 300, height: 450)
                             .clipShape(RoundedRectangle(cornerRadius: 16))
                         VStack(alignment: .leading, spacing: 20) {
                             Text(sheet.title).font(.title.bold())
@@ -52,7 +51,11 @@ struct SeriesView: View {
                                     .foregroundStyle(number == season ? Color.accentColor : Color.primary)
                             }
                         }
+                        .padding(.vertical, 24) // place pour l'ombre du bouton choisi
+                        .padding(.horizontal, 12)
                     }
+                    .scrollClipDisabled()
+                    .focusSection()
                     LazyVStack(alignment: .leading, spacing: 16) {
                         ForEach(sheet.episodes.filter { $0.season == season }, id: \.id) { episode in
                             Button { Task { await play(episode, from: episode.resumeMs?.int64Value) } } label: {
@@ -126,8 +129,7 @@ private struct EpisodeRow: View {
 
     var body: some View {
         HStack(spacing: 20) {
-            PosterImage(url: episode.imageUrl, title: "E\(episode.number)")
-                .frame(width: 220, height: 124)
+            PosterImage(url: episode.imageUrl, title: "E\(episode.number)", width: 220, height: 124)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
             VStack(alignment: .leading, spacing: 6) {
                 HStack {

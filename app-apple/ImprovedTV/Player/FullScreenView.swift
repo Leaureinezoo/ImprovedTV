@@ -2,10 +2,10 @@ import AVKit
 import ImprovedTVCore
 import SwiftUI
 
-/// Plein écran du direct, comme sur Android TV : haut = chaîne précédente, bas = suivante (bandeau 3 s) ;
-/// OK = liste des chaînes par-dessus l'image ; droite = rangée d'actions (audio et sous-titres, favori, programme) ;
-/// lecture/pause ; Menu ferme ce qui est ouvert, puis revient. La fréquence de la télé est calée sur celle du flux
-/// au passage en plein écran (réglage), et reste ensuite.
+/// Plein écran du direct : gauche = chaîne précédente, droite = suivante (bandeau) ; OK = infos complètes du
+/// programme (OK de nouveau pour les masquer) ; haut = rangée d'actions (audio et sous-titres, favori, programme) ;
+/// lecture/pause ; Menu ferme ce qui est ouvert, puis revient à la liste. La fréquence de la télé est calée sur celle
+/// du flux au passage en plein écran (réglage), et reste ensuite.
 struct FullScreenView: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject var playback: Playback
@@ -14,13 +14,60 @@ struct FullScreenView: View {
     let onClose: () -> Void
     @State private var banner: ChannelItem?
     @State private var bannerTask: Task<Void, Never>?
-    @FocusState private var focused: Bool
+    @FocusState private var focus: Focus?
     @State private var overlay: Overlay = .none
     @State private var programmeFor: ChannelItem?
 
-    private enum Overlay { case none, list, actions, tracks }
+    private enum Overlay { case none, actions, tracks }
+    enum Focus: Hashable { case screen, action(Int) }
 
     var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            screen
+            switch overlay {
+            case .tracks:
+                if let item = playback.player.currentItem {
+                    TracksPanel(item: item, onClose: closeOverlay)
+                        .padding(60)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .focusSection()
+                }
+            case .actions:
+                if let channel = playback.current {
+                    ActionsRow(
+                        favorite: model.core.isFavoriteChannel(playlistId: playlistId, streamId: channel.id),
+                        focus: $focus,
+                        onTracks: { overlay = .tracks },
+                        onFavorite: {
+                            let favorite = !model.core.isFavoriteChannel(playlistId: playlistId, streamId: channel.id)
+                            model.core.setFavorite(playlistId: playlistId, streamId: channel.id, favorite: favorite)
+                            closeOverlay()
+                        },
+                        onProgramme: { closeOverlay(); programmeFor = channel }
+                    )
+                    .padding(60)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                }
+            case .none:
+                EmptyView()
+            }
+        }
+        .fullScreenCover(item: $programmeFor) { channel in
+            ProgrammeView(playlistId: playlistId, channel: channel, onClose: { programmeFor = nil }).environmentObject(model)
+        }
+        .onAppear {
+            focus = .screen
+            showBanner(playback.current)
+            matchFrameRate()
+        }
+        .onChange(of: overlay) { _, value in
+            if value == .actions { focus = .action(0) } // la rangée prend la main : on peut choisir un bouton
+        }
+        .onExitCommand { if overlay != .none { closeOverlay() } else { onClose() } }
+    }
+
+    /// Vidéo, état de la connexion et bandeau ; reçoit les touches quand rien n'est ouvert par-dessus.
+    private var screen: some View {
         ZStack(alignment: .bottomLeading) {
             Color.black.ignoresSafeArea()
             AspectVideoView(player: playback.player, aspect: model.core.aspect()).ignoresSafeArea()
@@ -31,74 +78,35 @@ struct FullScreenView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             if let banner {
-                ChannelBanner(channel: banner, lines: model.core.nowNext(playlistId: playlistId, epgChannelId: banner.epgChannelId))
-                    .padding(60)
-            }
-            switch overlay {
-            case .tracks:
-                if let item = playback.player.currentItem {
-                    TracksPanel(item: item, onClose: closeOverlay)
-                        .padding(60)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                }
-            case .list:
-                ChannelListOverlay(playlistId: playlistId, categoryId: categoryId, current: playback.current) { channel in
-                    closeOverlay()
-                    Task { await open(channel) }
-                }
-                .padding(60)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            case .actions:
-                if let channel = playback.current {
-                    ActionsRow(
-                        channel: channel,
-                        onTracks: { overlay = .tracks },
-                        onFavorite: {
-                            model.core.setFavorite(playlistId: playlistId, streamId: channel.id, favorite: !channel.isFavorite)
-                            closeOverlay()
-                        },
-                        onProgramme: { closeOverlay(); programmeFor = channel }
-                    )
-                    .padding(60)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                }
-            case .none:
-                EmptyView()
+                ChannelBanner(playlistId: playlistId, channel: banner).padding(60)
             }
         }
         .focusable(overlay == .none)
-        .focused($focused)
-        .onTapGesture { overlay = .list } // bouton central : liste des chaînes
-        .fullScreenCover(item: $programmeFor) { channel in
-            ProgrammeView(playlistId: playlistId, channel: channel, onClose: { programmeFor = nil }).environmentObject(model)
-        }
-        .onAppear {
-            focused = true
-            showBanner(playback.current)
-            matchFrameRate()
-        }
+        .focused($focus, equals: .screen)
+        .onTapGesture { toggleInfo() } // OK : infos complètes du programme
         .onMoveCommand { direction in
             guard overlay == .none else { return }
             switch direction {
-            case .up: Task { await zap(forward: false) }
-            case .down: Task { await zap(forward: true) }
-            case .right: overlay = .actions
-            default: break
+            case .left: Task { await zap(forward: false) }
+            case .right: Task { await zap(forward: true) }
+            case .up: overlay = .actions
+            case .down: hideBanner()
+            @unknown default: break
             }
         }
         .onPlayPauseCommand { playback.togglePause() }
-        .onExitCommand { if overlay != .none { closeOverlay() } else { onClose() } }
     }
 
     private func closeOverlay() {
         overlay = .none
-        focused = true
+        focus = .screen
     }
 
-    private func open(_ channel: ChannelItem) async {
-        showBanner(channel)
-        if let address = try? await model.core.liveUrl(playlistId: playlistId, streamId: channel.id), let url = URL(string: address) {
-            playback.open(channel, url: url)
+    private func toggleInfo() {
+        if banner != nil {
+            hideBanner()
+        } else {
+            showBanner(playback.current, seconds: 8)
         }
     }
 
@@ -111,13 +119,18 @@ struct FullScreenView: View {
         }
     }
 
-    private func showBanner(_ channel: ChannelItem?) {
+    private func showBanner(_ channel: ChannelItem?, seconds: Int = 4) {
         banner = channel
         bannerTask?.cancel()
         bannerTask = Task {
-            try? await Task.sleep(for: .seconds(3))
+            try? await Task.sleep(for: .seconds(seconds))
             if !Task.isCancelled { banner = nil }
         }
+    }
+
+    private func hideBanner() {
+        bannerTask?.cancel()
+        banner = nil
     }
 
     private func matchFrameRate() {
@@ -129,53 +142,10 @@ struct FullScreenView: View {
     }
 }
 
-/// Liste des chaînes de la catégorie par-dessus l'image, ouverte sur la chaîne en cours.
-private struct ChannelListOverlay: View {
-    @EnvironmentObject private var model: AppModel
-    let playlistId: Int64
-    let categoryId: String
-    let current: ChannelItem?
-    let onSelect: (ChannelItem) -> Void
-    @State private var channels: [ChannelItem] = []
-    @FocusState private var focusedId: Int64?
-
-    var body: some View {
-        ScrollViewReader { proxy in
-            List(channels, id: \.id) { channel in
-                Button { onSelect(channel) } label: {
-                    HStack(spacing: 16) {
-                        ChannelLogo(channel: channel)
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Text(channel.title).lineLimit(1)
-                                if let quality = channel.quality { QualityBadge(text: quality) }
-                            }
-                            if let now = channel.nowTitle { Text(now).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-                        }
-                        Spacer()
-                        if channel.id == current?.id { Image(systemName: "play.fill") }
-                    }
-                }
-                .focused($focusedId, equals: channel.id)
-                .id(channel.id)
-            }
-            .frame(width: 720)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
-            .onAppear {
-                let id = playlistId
-                channels = model.core.channels(playlistId: id, categoryId: categoryId, offset: 0, limit: 500)
-                if let current {
-                    proxy.scrollTo(current.id, anchor: .center)
-                    focusedId = current.id
-                }
-            }
-        }
-    }
-}
-
-/// Rangée d'actions avec leur nom (comme la rangée d'icônes d'Android TV).
+/// Rangée d'actions avec leur nom, en haut de l'image (haut depuis le plein écran) ; gauche et droite pour choisir.
 private struct ActionsRow: View {
-    let channel: ChannelItem
+    let favorite: Bool
+    var focus: FocusState<FullScreenView.Focus?>.Binding
     let onTracks: () -> Void
     let onFavorite: () -> Void
     let onProgramme: () -> Void
@@ -183,33 +153,35 @@ private struct ActionsRow: View {
     var body: some View {
         HStack(spacing: 32) {
             Button(action: onTracks) { Label("Audio et sous-titres", systemImage: "captions.bubble") }
+                .focused(focus, equals: .action(0))
             Button(action: onFavorite) {
-                Label(channel.isFavorite ? "Retirer des favoris" : "Favori", systemImage: channel.isFavorite ? "star.fill" : "star")
+                Label(favorite ? "Retirer des favoris" : "Favori", systemImage: favorite ? "star.fill" : "star")
             }
+            .focused(focus, equals: .action(1))
             Button(action: onProgramme) { Label("Programme TV", systemImage: "list.bullet.rectangle") }
+                .focused(focus, equals: .action(2))
         }
         .padding(28)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
+        .focusSection()
     }
 }
 
-/// Bandeau : nom, badge, programme en cours et suivant.
+/// Bandeau : nom, badge, programme en cours (horaires, avancement, résumé) et suivant.
 struct ChannelBanner: View {
+    let playlistId: Int64
     let channel: ChannelItem
-    let lines: [ProgrammeLine]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 Text(channel.title).font(.title2.bold())
                 if let quality = channel.quality { QualityBadge(text: quality) }
             }
-            ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
-                Text("\(index == 0 ? "En ce moment" : "Ensuite") · \(TimeText.hours(line.startEpochSeconds)) \(line.title)")
-                    .foregroundStyle(index == 0 ? .primary : .secondary)
-            }
+            ChannelInfo(playlistId: playlistId, channel: channel, descriptionLines: 3)
         }
         .padding(28)
+        .frame(maxWidth: 900, alignment: .leading)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
     }
 }

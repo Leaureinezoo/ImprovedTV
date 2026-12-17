@@ -16,8 +16,7 @@ struct MovieView: View {
         ScrollView {
             if let sheet {
                 HStack(alignment: .top, spacing: 60) {
-                    PosterImage(url: sheet.posterUrl, title: sheet.title)
-                        .frame(width: 360, height: 540)
+                    PosterImage(url: sheet.posterUrl, title: sheet.title, width: 360, height: 540)
                         .clipShape(RoundedRectangle(cornerRadius: 16))
                     VStack(alignment: .leading, spacing: 20) {
                         HStack(spacing: 12) {

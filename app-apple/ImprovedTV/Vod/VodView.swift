@@ -12,11 +12,11 @@ struct VodView: View {
     @State private var posters: [PosterItem] = []
     @State private var path = NavigationPath()
     private let pageSize: Int32 = 60
-    private let columns = Array(repeating: GridItem(.fixed(240), spacing: 40), count: 5)
+    private let columns = Array(repeating: GridItem(.fixed(PosterCell.width), spacing: 48), count: 5)
 
     var body: some View {
         NavigationStack(path: $path) {
-            HStack(alignment: .top, spacing: 40) {
+            HStack(alignment: .top, spacing: 60) {
                 List(categories, id: \.id) { item in
                     Button { select(item) } label: {
                         HStack {
@@ -26,22 +26,31 @@ struct VodView: View {
                         }
                     }
                 }
-                .frame(width: 400)
+                .scrollClipDisabled()
+                .frame(width: 420)
+                .focusSection()
                 ScrollView {
-                    LazyVGrid(columns: columns, spacing: 48) {
+                    LazyVGrid(columns: columns, spacing: 56) {
                         ForEach(posters, id: \.id) { poster in
                             NavigationLink(value: poster.id) { PosterCell(poster: poster) }
                                 .buttonStyle(.card)
                                 .onAppear { if poster.id == posters.last?.id { more() } }
                         }
                     }
-                    .padding(.vertical, 20)
+                    .padding(.vertical, 30)
+                    .padding(.horizontal, 30) // place pour l'affiche qui grossit quand elle est choisie
                     if posters.isEmpty {
-                        Text("Rien ici pour l’instant.").foregroundStyle(.secondary)
+                        Text(category?.id == AppleCore.companion.FAVORITES
+                             ? "Aucun favori : bouton étoile sur la fiche d’un titre."
+                             : "Rien ici pour l’instant.")
+                            .foregroundStyle(.secondary)
                     }
                 }
+                .scrollClipDisabled()
+                .zIndex(1) // une affiche agrandie passe au-dessus de la liste des catégories, pas dessous
+                .focusSection()
             }
-            .padding(.horizontal, 48)
+            .ignoresSafeArea(edges: .bottom)
             .navigationDestination(for: Int64.self) { id in
                 if series {
                     SeriesView(playlistId: playlist.id, seriesId: id)
@@ -71,31 +80,37 @@ struct VodView: View {
     }
 }
 
-/// Affiche : image (ou titre sur fond), badge de qualité, barre d'avancement d'une reprise.
+/// Affiche : image toujours au même format (2:3), titre sur deux lignes sous l'image, badge, avancement d'une reprise.
 struct PosterCell: View {
+    static let width: CGFloat = 250
+    static let height: CGFloat = 375
     let poster: PosterItem
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 0) {
             ZStack(alignment: .bottomLeading) {
-                PosterImage(url: poster.posterUrl, title: poster.title)
-                    .frame(width: 240, height: 360)
+                PosterImage(url: poster.posterUrl, title: poster.title, width: Self.width, height: Self.height)
                 if let progress = poster.progress?.floatValue {
-                    ProgressView(value: Double(progress)).padding(8)
+                    ProgressView(value: Double(progress)).padding(10)
                 }
             }
-            HStack(spacing: 8) {
-                Text(poster.title).font(.caption).lineLimit(2)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(poster.title).font(.caption2).lineLimit(2).multilineTextAlignment(.leading)
                 if let quality = poster.quality { QualityBadge(text: quality) }
             }
-            .frame(width: 240, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(width: Self.width, height: 92, alignment: .topLeading)
         }
     }
 }
 
+/// Image d'affiche recadrée dans un cadre fixe : toutes les affiches ont la même taille.
 struct PosterImage: View {
     let url: String?
     let title: String
+    var width: CGFloat = 250
+    var height: CGFloat = 375
 
     var body: some View {
         Group {
@@ -109,6 +124,7 @@ struct PosterImage: View {
                 placeholder
             }
         }
+        .frame(width: width, height: height)
         .clipped()
     }
 

@@ -399,6 +399,8 @@ class AppleCore(databaseDirectory: String, remoteBaseUrl: String, internal val s
         return listOfNotNull(nn.now, nn.next).map { ProgrammeLine(it.title, it.startEpochSeconds, it.stopEpochSeconds, it.description) }
     }
 
+    fun isFavoriteChannel(playlistId: Long, streamId: Long): Boolean = streamId in userData.favorites(playlistId, CatalogKind.LIVE)
+
     fun setFavorite(playlistId: Long, streamId: Long, favorite: Boolean) =
         userData.setFavorite(playlistId, CatalogKind.LIVE, streamId, favorite)
 

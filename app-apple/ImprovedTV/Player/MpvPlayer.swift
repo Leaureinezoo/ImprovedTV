@@ -27,7 +27,7 @@ final class MpvEngine: @unchecked Sendable {
     var onError: ((String) -> Void)?
 
     /// Démarre la lecture de [url] dans [layer], à partir de [startSeconds].
-    func start(layer: CAMetalLayer, url: URL, startSeconds: Double?) {
+    func start(layer: CAMetalLayer, url: URL, startSeconds: Double?, extraOptions: [(String, String)] = []) {
         guard handle == nil, let h = mpv_create() else { return }
         handle = h
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
@@ -38,7 +38,7 @@ final class MpvEngine: @unchecked Sendable {
             ("vo", "gpu-next"), ("gpu-api", "vulkan"), ("gpu-context", "moltenvk"), ("hwdec", "videotoolbox"),
             ("video-rotate", "no"), ("audio-channels", "auto"), ("subs-match-os-language", "yes"), ("subs-fallback", "yes"),
             ("slang", "fr,fre,fra,en,eng"), ("alang", "fr,fre,fra,en,eng"), ("cache", "yes"),
-        ] {
+        ] + extraOptions {
             mpv_set_option_string(h, name, value)
         }
         if let startSeconds, startSeconds > 0 { mpv_set_option_string(h, "start", String(format: "%.1f", startSeconds)) }
@@ -159,9 +159,10 @@ struct MpvSurface: UIViewControllerRepresentable {
     let engine: MpvEngine
     let url: URL
     let startSeconds: Double?
+    let options: [(String, String)]
 
     func makeUIViewController(context: Context) -> MpvViewController {
-        MpvViewController(engine: engine, url: url, startSeconds: startSeconds)
+        MpvViewController(engine: engine, url: url, startSeconds: startSeconds, options: options)
     }
 
     func updateUIViewController(_ controller: MpvViewController, context: Context) {}
@@ -175,12 +176,14 @@ final class MpvViewController: UIViewController {
     let engine: MpvEngine
     private let url: URL
     private let startSeconds: Double?
+    private let options: [(String, String)]
     private let metalLayer = MpvMetalLayer()
 
-    init(engine: MpvEngine, url: URL, startSeconds: Double?) {
+    init(engine: MpvEngine, url: URL, startSeconds: Double?, options: [(String, String)]) {
         self.engine = engine
         self.url = url
         self.startSeconds = startSeconds
+        self.options = options
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -194,7 +197,7 @@ final class MpvViewController: UIViewController {
         metalLayer.framebufferOnly = true
         metalLayer.backgroundColor = UIColor.black.cgColor
         view.layer.addSublayer(metalLayer)
-        engine.start(layer: metalLayer, url: url, startSeconds: startSeconds)
+        engine.start(layer: metalLayer, url: url, startSeconds: startSeconds, extraOptions: options)
     }
 
     override func viewDidLayoutSubviews() {
@@ -241,7 +244,10 @@ struct MpvPlayerView: View {
     var body: some View {
         Button { state.engine.togglePause(); state.showControls() } label: {
             ZStack(alignment: .bottom) {
-                MpvSurface(engine: state.engine, url: playback.url, startSeconds: playback.startMs.map { Double($0) / 1000 })
+                MpvSurface(
+                    engine: state.engine, url: playback.url, startSeconds: playback.startMs.map { Double($0) / 1000 },
+                    options: playback.subtitles.map(SubtitleStyling.mpvOptions) ?? []
+                )
                     .ignoresSafeArea()
                 if state.controlsVisible || state.paused {
                     VStack(alignment: .leading, spacing: 12) {

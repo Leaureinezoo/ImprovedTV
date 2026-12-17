@@ -15,6 +15,9 @@ import app.improvedtv.core.epg.EpgStore
 import app.improvedtv.core.epg.EpgSync
 import app.improvedtv.core.language.LanguageSettings
 import app.improvedtv.core.player.PlayerSettings
+import app.improvedtv.core.player.SubtitleBackground
+import app.improvedtv.core.player.SubtitleColor
+import app.improvedtv.core.player.SubtitleSize
 import app.improvedtv.core.playlist.PlaylistForm
 import app.improvedtv.core.playlist.PlaylistFormState
 import app.improvedtv.core.playlist.PlaylistRepository
@@ -77,6 +80,20 @@ data class ChannelItem(
     val nowTitle: String?,
     val nowStartEpochSeconds: Long?,
     val nowStopEpochSeconds: Long?,
+)
+
+/**
+ * Style des sous-titres pour les lecteurs Apple : indices des choix, taille relative (100 = normale), couleurs en ARGB.
+ * [hasBackground] faux : pas de fond, les lettres ont un contour sombre.
+ */
+data class SubtitleStyle(
+    val size: Int,
+    val color: Int,
+    val background: Int,
+    val relativeSizePercent: Int,
+    val colorArgb: Long,
+    val backgroundArgb: Long,
+    val hasBackground: Boolean,
 )
 
 /** Programme d'une chaîne (heures en secondes depuis 1970). */
@@ -230,6 +247,45 @@ class AppleCore(databaseDirectory: String, remoteBaseUrl: String, internal val s
 
     fun setFrameRateMatching(enabled: Boolean) {
         playerSettings.update { it.copy(frameRateMatching = enabled) }
+    }
+
+    /** Sous-titres (réglage partagé avec Android) : taille, couleur des lettres, fond. */
+    fun subtitleStyle(): SubtitleStyle {
+        val prefs = playerSettings.prefs.value.subtitles
+        return SubtitleStyle(
+            size = prefs.size.ordinal,
+            color = prefs.color.ordinal,
+            background = prefs.background.ordinal,
+            relativeSizePercent = when (prefs.size) {
+                SubtitleSize.SMALL -> 75
+                SubtitleSize.MEDIUM -> 100
+                SubtitleSize.LARGE -> 130
+            },
+            colorArgb = prefs.color.argb,
+            backgroundArgb = prefs.background.argb ?: 0L,
+            hasBackground = prefs.background.argb != null,
+        )
+    }
+
+    /** Libellés d'un réglage : 0 taille, 1 couleur des lettres, 2 fond. */
+    fun subtitleChoices(setting: Int): List<String> = when (setting) {
+        0 -> SubtitleSize.entries.map { it.label }
+        1 -> SubtitleColor.entries.map { it.label }
+        else -> SubtitleBackground.entries.map { it.label }
+    }
+
+    /** Change un réglage des sous-titres (0 taille, 1 couleur, 2 fond) et attend qu'il soit enregistré. */
+    suspend fun setSubtitle(setting: Int, index: Int) {
+        playerSettings.update { prefs ->
+            val s = prefs.subtitles
+            prefs.copy(
+                subtitles = when (setting) {
+                    0 -> s.copy(size = SubtitleSize.entries.getOrElse(index) { s.size })
+                    1 -> s.copy(color = SubtitleColor.entries.getOrElse(index) { s.color })
+                    else -> s.copy(background = SubtitleBackground.entries.getOrElse(index) { s.background })
+                },
+            )
+        }.join()
     }
 
     suspend fun disableRemote() = remote.disable()

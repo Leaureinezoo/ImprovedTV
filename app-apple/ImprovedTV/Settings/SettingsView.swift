@@ -9,7 +9,7 @@ struct SettingsView: View {
     @State private var frameRate = true
     @State private var page: Page?
 
-    enum Page: Hashable { case remote, languages(Int64) }
+    enum Page: Hashable { case remote, languages(Int64), subtitles }
 
     var body: some View {
         NavigationStack {
@@ -31,6 +31,7 @@ struct SettingsView: View {
                     }
                 }
                 Section("Lecteur") {
+                    NavigationLink("Sous-titres", value: Page.subtitles)
                     Toggle("Caler la fréquence de la télé en plein écran", isOn: $frameRate)
                         .onChange(of: frameRate) { _, enabled in model.core.setFrameRateMatching(enabled: enabled) }
                     Text("Sur l’Apple TV, active aussi Réglages > Vidéo et audio > Ajuster le contenu > Fréquence d’images.")
@@ -55,6 +56,7 @@ struct SettingsView: View {
                 switch page {
                 case .remote: RemoteSettingsView()
                 case .languages(let id): LanguagesView(playlistId: id)
+                case .subtitles: SubtitleSettingsView()
                 }
             }
         }

@@ -23,4 +23,15 @@ final class SmokeTests: XCTestCase {
         XCTAssertEqual(DurationText.clock(2527), "42:07")
         XCTAssertEqual(DurationText.clock(3909), "1:05:09")
     }
+
+    /// Sous-titres : couleurs pour mpv et absence de fond (contour à la place).
+    func testSubtitleStylingForMpv() {
+        let style = SubtitleStyle(size: 2, color: 1, background: 3, relativeSizePercent: 130, colorArgb: 0xFFFFE135, backgroundArgb: 0, hasBackground: false)
+        XCTAssertEqual(SubtitleStyling.hex(0xAA000000), "#AA000000")
+        let options = Dictionary(uniqueKeysWithValues: SubtitleStyling.mpvOptions(style))
+        XCTAssertEqual(options["sub-scale"], "1.30")
+        XCTAssertEqual(options["sub-color"], "#FFFFE135")
+        XCTAssertEqual(options["sub-border-style"], "outline-and-shadow")
+        XCTAssertEqual(SubtitleStyling.rules(style).count, 1)
+    }
 }

@@ -115,4 +115,18 @@ class AppleCoreTest {
         assertEquals("serait cachée", manual.wouldBe)
         assertEquals(listOf(1, 0, 1, 0), core.languagesUi.summary(p).counts)
     }
+
+    /** Sous-titres : réglage partagé (taille, couleur, fond) traduit pour les lecteurs Apple. */
+    @Test
+    fun subtitleStyleFollowsSettings() = runBlocking {
+        val core = core()
+        core.playerSettings.loaded.await()
+        assertEquals(100, core.subtitleStyle().relativeSizePercent)
+        core.setSubtitle(setting = 0, index = 2)
+        core.setSubtitle(setting = 2, index = 3)
+        val style = core.subtitleStyle()
+        assertEquals(130, style.relativeSizePercent)
+        assertEquals(false, style.hasBackground)
+        assertEquals(listOf("Petit", "Moyen", "Grand"), core.subtitleChoices(0))
+    }
 }

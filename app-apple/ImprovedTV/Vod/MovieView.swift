@@ -80,7 +80,7 @@ struct MovieView: View {
             return
         }
         model.playback.stop() // un seul flux à la fois
-        playing = VodPlayback(title: sheet.title, url: url, startMs: start)
+        playing = VodPlayback(title: sheet.title, url: url, startMs: start, subtitles: model.core.subtitleStyle())
     }
 
     /// « 2011 · 1 h 52 · Comédie · 7,9/10 »

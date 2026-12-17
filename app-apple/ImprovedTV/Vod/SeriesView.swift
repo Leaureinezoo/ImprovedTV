@@ -106,7 +106,7 @@ struct SeriesView: View {
         }
         model.playback.stop()
         current = episode
-        playing = VodPlayback(title: "S\(episode.season) E\(episode.number) · \(episode.title)", url: url, startMs: start)
+        playing = VodPlayback(title: "S\(episode.season) E\(episode.number) · \(episode.title)", url: url, startMs: start, subtitles: model.core.subtitleStyle())
     }
 
     /// Fin d'un épisode : compte à rebours de 10 s vers le suivant.

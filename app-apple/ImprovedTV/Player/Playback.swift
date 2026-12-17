@@ -7,10 +7,14 @@ import SwiftUI
 final class Playback: ObservableObject {
     let player = AVPlayer()
     @Published private(set) var current: ChannelItem?
+    /// Style des sous-titres, relu à chaque ouverture (Réglages > Lecteur > Sous-titres).
+    var subtitleStyle: (() -> SubtitleStyle)?
 
     func open(_ channel: ChannelItem, url: URL) {
         current = channel
-        player.replaceCurrentItem(with: AVPlayerItem(url: url))
+        let item = AVPlayerItem(url: url)
+        if let style = subtitleStyle?() { item.textStyleRules = SubtitleStyling.rules(style) }
+        player.replaceCurrentItem(with: item)
         player.play()
     }
 

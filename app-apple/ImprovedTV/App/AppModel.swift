@@ -20,6 +20,8 @@ final class AppModel: ObservableObject {
     init() {
         let remoteURL = Bundle.main.object(forInfoDictionaryKey: "ImprovedTVRemoteURL") as? String ?? ""
         core = AppleCore(databaseDirectory: AppleCore.companion.defaultDatabaseDirectory(), remoteBaseUrl: remoteURL)
+        let core = self.core
+        playback.subtitleStyle = { core.subtitleStyle() }
         watches.append(core.watchPlaylists { [weak self] list in
             self?.playlists = list
             self?.core.loadActiveIfIncomplete() // playlist ajoutée à distance : chargement bloquant

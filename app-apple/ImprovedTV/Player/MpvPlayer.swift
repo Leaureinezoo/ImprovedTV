@@ -2,6 +2,7 @@
 // (MKV, AVI…). Adapté de la démo tvOS de MPVKit (MPVMetalViewController, MetalLayer).
 import AVFoundation
 import Libmpv
+import ImprovedTVCore
 import SwiftUI
 import UIKit
 

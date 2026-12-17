@@ -70,6 +70,7 @@ class PlaylistsViewModel(private val c: AppContainer) : ViewModel() {
     fun protect(id: Long, level: ProtectionLevel, pin: String) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { c.protection.protect(id, level, pin) }
+            c.remote.rememberPin(id, pin) // la page de gestion déverrouillera la playlist avec ce code
             c.reloadPlaylists()
         }
     }
@@ -77,6 +78,7 @@ class PlaylistsViewModel(private val c: AppContainer) : ViewModel() {
     fun unprotect(id: Long, pin: String) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { c.protection.unprotect(id, pin) }
+            c.remote.rememberPin(id, null)
             c.reloadPlaylists()
         }
     }

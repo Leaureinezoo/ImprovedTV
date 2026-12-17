@@ -1,5 +1,7 @@
 package app.improvedtv.ui
 
+import app.improvedtv.feature.remote.RemoteViewModel
+import app.improvedtv.feature.remote.RemoteScreen
 import androidx.activity.compose.BackHandler
 import app.improvedtv.feature.settings.CategoryList
 import app.improvedtv.feature.settings.CategoryListScreen
@@ -109,11 +111,17 @@ fun Root(container: AppContainer, television: Boolean) {
             val load by container.manualLoad.collectAsStateWithLifecycle()
             val showPlaylists by container.showPlaylists.collectAsStateWithLifecycle()
             var addingFromPlaylists by remember { mutableStateOf(false) }
+            var remoteFromPlaylists by remember { mutableStateOf(false) }
             val loaded = playlists ?: return@Box // lecture en cours : fond seul, sans clignotement
             val current = load
             // Un chargement manuel commence (ajout validé) : le formulaire est terminé ; après un échec, « Playlists »
             // mène à l'écran Playlists, pas de nouveau au formulaire (relecture finale C2).
-            LaunchedEffect(current != null) { if (current != null) addingFromPlaylists = false }
+            LaunchedEffect(current != null) {
+                if (current != null) {
+                    addingFromPlaylists = false
+                    remoteFromPlaylists = false
+                }
+            }
             // Contrôle parental (révision du 15/12) : code à chaque accès ; écran sécurisé (pas d'aperçu dans les apps récentes).
             val active = loaded.firstOrNull { it.isActive }
             val unlocked by container.parentalLock.unlockedPlaylists.collectAsStateWithLifecycle()
@@ -134,6 +142,16 @@ fun Root(container: AppContainer, television: Boolean) {
                     BackHandler { addingFromPlaylists = false }
                     AddPlaylistScreen(vm, onBack = { addingFromPlaylists = false })
                 }
+            } else if (remoteFromPlaylists) {
+                // « Ajouter à distance » (conception du 16/12) : la playlist s'ajoute depuis un téléphone.
+                Box(Modifier.phoneScreenPadding()) {
+                    RemoteScreen(
+                        viewModel(key = "remote-from-playlists") { RemoteViewModel(container) },
+                        firstLaunch = true,
+                        onBack = { remoteFromPlaylists = false },
+                        onType = { remoteFromPlaylists = false; addingFromPlaylists = true },
+                    )
+                }
             } else if (showPlaylists || loaded.none { it.isActive }) {
                 // Écran Playlists central (révision du 15/12) : premier lancement, échec de chargement, code annulé.
                 StopPlayback(container)
@@ -145,6 +163,7 @@ fun Root(container: AppContainer, television: Boolean) {
                         hub,
                         onAdd = { addingFromPlaylists = true },
                         onBack = if (canGoBack) container::closePlaylists else null,
+                        onRemote = { remoteFromPlaylists = true },
                     )
                 }
             } else if (parental && active != null && active.id !in unlocked) {
@@ -184,6 +203,7 @@ private object Routes {
     const val CATEGORY_LIST = "categoryList"
     const val PLAYER_SETTINGS = "playerSettings"
     const val APPEARANCE = "appearance"
+    const val REMOTE = "remote"
 }
 
 /** Réglages, communs au téléphone et à la télé. [padded] : marges des barres système (téléphone). */
@@ -199,6 +219,7 @@ private fun NavGraphBuilder.settingsRoutes(nav: NavHostController, container: Ap
                 onPlayer = { nav.navigate(Routes.PLAYER_SETTINGS) },
                 themeLabel = container.appearance.mode.collectAsStateWithLifecycle().value.label,
                 onAppearance = { nav.navigate(Routes.APPEARANCE) },
+                onRemote = { nav.navigate(Routes.REMOTE) },
                 onRefreshNow = { container.reloadNow() },
                 onBack = { nav.popBackStack() },
             )
@@ -224,6 +245,9 @@ private fun NavGraphBuilder.settingsRoutes(nav: NavHostController, container: Ap
         val parent = remember(entry) { nav.getBackStackEntry(Routes.LANGUAGES) }
         val list = CategoryList.valueOf(entry.arguments?.getString("list") ?: CategoryList.AUTO_SHOWN.name)
         Box(frame()) { CategoryListScreen(viewModel(viewModelStoreOwner = parent) { LanguagesViewModel(container) }, list, onBack = { nav.popBackStack() }) }
+    }
+    composable(Routes.REMOTE) {
+        Box(frame()) { RemoteScreen(viewModel { RemoteViewModel(container) }, firstLaunch = false, onBack = { nav.popBackStack() }) }
     }
     composable(Routes.APPEARANCE) { Box(frame()) { AppearanceScreen(container.appearance, onBack = { nav.popBackStack() }) } }
     composable(Routes.PLAYER_SETTINGS) { Box(frame()) { PlayerSettingsScreen(container.playerSettings, onBack = { nav.popBackStack() }) } }

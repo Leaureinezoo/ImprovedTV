@@ -92,6 +92,27 @@ class RemoteSync(
         return enable()
     }
 
+    /**
+     * Code (4 chiffres) d'une playlist protégée, réglé sur l'appareil : la clé des playlists protégées est déposée
+     * scellée par ce code, pour que la page de gestion déverrouille la playlist avec le même code. Null : retiré.
+     */
+    suspend fun rememberPin(playlistId: Long, pin: String?) {
+        if (pin == null) {
+            db.languageQueries.putSetting(PIN_PREFIX + playlistId, "")
+            return
+        }
+        val uid = links().firstOrNull { it.playlistId == playlistId }?.uid ?: Uuid.random().toString().also { uid ->
+            val p = playlistRepo.all().firstOrNull { it.id == playlistId } ?: return
+            saveLink(Link(playlistId, uid, 1, fingerprint(p, playlists.credentials(playlistId)?.password)))
+        }
+        db.languageQueries.putSetting(PIN_PREFIX + playlistId, uid + "|" + RemotePayloads.wrapProtectedKey(protectedKey(), pin, uid))
+    }
+
+    /** Clés scellées par les codes des playlists protégées de cet appareil (uid → clé scellée). */
+    private fun pinWraps(): Map<String, String> = db.backupQueries.allSettings().executeAsList()
+        .filter { it.key.startsWith(PIN_PREFIX) && it.value_.contains('|') }
+        .associate { it.value_.substringBefore('|') to it.value_.substringAfter('|') }
+
     /** Toutes les 10 minutes tant que l'app tourne (première vérification tout de suite). */
     fun start(scope: CoroutineScope): Job = scope.launch {
         while (isActive) {
@@ -114,9 +135,12 @@ class RemoteSync(
                     val result = RemoteMerge.merge(local, remote.playlists, nowEpochSeconds())
                     apply(result.toApplyLocally)
                     rememberLinks(result.merged)
-                    if (!result.needsPublish) return@withLock done()
+                    val liveUids = result.merged.filterNot { it.deleted }.map { it.uid }.toSet()
+                    val wraps = (remote.protectedKeys + pinWraps()).filterKeys { it in liveUids }
+                    if (!result.needsPublish && wraps == remote.protectedKeys) return@withLock done()
+                    val payload = remote.copy(playlists = result.merged, protectedKeys = wraps)
                     try {
-                        service.write(identity.id, keys.authHex, RemoteCrypto.seal(keys.encryption, RemotePayloads.encode(remote.copy(playlists = result.merged))), record.version)
+                        service.write(identity.id, keys.authHex, RemoteCrypto.seal(keys.encryption, RemotePayloads.encode(payload)), record.version)
                         return@withLock done()
                     } catch (e: RemoteException) {
                         if (e.status != 409) throw e // 409 : modifié ailleurs entre-temps, on relit
@@ -212,6 +236,11 @@ class RemoteSync(
             }
         }
         session.reloadPlaylists()
+        // Première playlist (ajoutée depuis la page) : active d'office mais jamais chargée → chargement bloquant.
+        val active = playlistRepo.active()
+        if (active != null && session.manualLoad.value == null && !session.sync.isComplete(active.id)) {
+            session.startManualLoad(active.id, session.missingSteps(active.id), activate = true)
+        }
     }
 
     /** Après fusion : chaque playlist locale garde l'uid, la révision et l'empreinte de ce qui est publié. */
@@ -257,6 +286,7 @@ class RemoteSync(
     private companion object {
         const val PERIOD_MS = 10 * 60 * 1000L
         const val LINK_PREFIX = "remote.link."
+        const val PIN_PREFIX = "remote.pin."
         const val KEY_FOR = "remote.keys.for"
         const val KEY_ENC = "remote.keys.enc"
         const val KEY_AUTH = "remote.keys.auth"

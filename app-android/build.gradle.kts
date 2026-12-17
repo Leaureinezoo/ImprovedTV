@@ -83,6 +83,8 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
     implementation(libs.compose.material.icons.extended)
+    // Code QR de la gestion à distance (MIT).
+    implementation(libs.qrcodegen)
     implementation(libs.tv.material)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

@@ -1,5 +1,6 @@
 package app.improvedtv.feature.playlist
 
+import androidx.compose.material3.OutlinedButton
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -59,7 +60,7 @@ import app.improvedtv.ui.theme.NuitBleutee
  * [onBack] null : rien derrière (aucune playlist ouverte), le retour quitte l'app.
  */
 @Composable
-fun PlaylistsScreen(vm: PlaylistsViewModel, onAdd: () -> Unit, onBack: (() -> Unit)?, onOpened: () -> Unit = {}) {
+fun PlaylistsScreen(vm: PlaylistsViewModel, onAdd: () -> Unit, onBack: (() -> Unit)?, onOpened: () -> Unit = {}, onRemote: (() -> Unit)? = null) {
     val rows by vm.rows.collectAsStateWithLifecycle()
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     val pending by vm.pendingDelete.collectAsStateWithLifecycle()
@@ -130,6 +131,10 @@ fun PlaylistsScreen(vm: PlaylistsViewModel, onAdd: () -> Unit, onBack: (() -> Un
         Button(onClick = onAdd) {
             Icon(AppIcons.Add, contentDescription = null)
             Text("Ajouter une playlist", Modifier.padding(start = 8.dp))
+        }
+        // Premier lancement (surtout sur télé, où saisir une adresse à la télécommande est pénible) : depuis un téléphone.
+        if (onRemote != null && rows.isEmpty()) {
+            OutlinedButton(onClick = onRemote) { Text("Ajouter à distance (depuis un téléphone)") }
         }
     }
     }

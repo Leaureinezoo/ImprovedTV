@@ -27,6 +27,7 @@ import io.ktor.http.headersOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
@@ -202,5 +203,33 @@ class RemoteSyncTest {
         assertNull(service.authHash)
         assertNull(identityStore.load())
         assertTrue(!remote.state.value.enabled)
+    }
+
+    /** Playlist protégée : avec le code réglé sur l'appareil, la page retrouve la clé et lit les détails. */
+    @Test
+    fun protectedPlaylistIsUnlockableOnThePageWithItsPin() = runTest {
+        val a = playlists.add("Enfants", XtreamServer("http://a.tld"), "moi", "secret")
+        repo.setProtection(a, app.improvedtv.core.playlist.ProtectionLevel.PARENTAL)
+        remote.enable()
+        remote.rememberPin(a, "1234")
+        remote.syncNow()
+        val payload = remotePayload()
+        val entry = payload.playlists.single()
+        kotlin.test.assertNull(entry.password) // rien en clair
+        val key = RemotePayloads.unwrapProtectedKey(payload.protectedKeys.getValue(entry.uid), "1234", entry.uid)!!
+        assertEquals("secret", RemotePayloads.unprotect(entry, key).password)
+    }
+
+    /** Première playlist ajoutée depuis la page : elle devient active et son chargement (bloquant) démarre tout seul. */
+    @Test
+    fun remoteAddOnEmptyDeviceStartsTheLoad() = runTest {
+        remote.enable()
+        setRemote(RemotePayload(playlists = listOf(RemotePlaylist(uid = "u1", name = "Chambre", address = "http://b.tld", username = "toi", password = "mdp", rev = 1))))
+        val seen = java.util.Collections.synchronizedList(mutableListOf<app.improvedtv.core.session.ManualLoad?>())
+        val watcher = backgroundScope.launch(Dispatchers.Unconfined) { session.manualLoad.collect { seen += it } }
+        remote.syncNow()
+        val id = repo.all().single().id
+        assertTrue(seen.any { it?.playlistId == id }, "$seen")
+        watcher.cancel()
     }
 }

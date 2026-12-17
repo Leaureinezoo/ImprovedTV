@@ -98,6 +98,7 @@ internal class TestApp(var bodies: Map<String, String> = LIVE_CATALOG + ("xmltv"
         nowEpochSeconds = { now },
         elapsedMillis = { elapsedMs },
         engineFactory = { engine },
+        remoteBaseUrl = "",
     )
 }
 

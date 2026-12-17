@@ -41,6 +41,7 @@ fun SettingsScreen(
     onPlayer: () -> Unit,
     themeLabel: String,
     onAppearance: () -> Unit,
+    onRemote: () -> Unit,
     onRefreshNow: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -48,6 +49,7 @@ fun SettingsScreen(
     TitledScreen("Réglages", onBack) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).widthIn(max = 720.dp).navigationBarsPadding()) {
         SettingsEntry(AppIcons.List, "Playlists", "Ajouter, choisir l'active, modifier, supprimer", onPlaylists)
+        SettingsEntry(AppIcons.Lock, "Gestion à distance", "Gérer les playlists depuis un téléphone ou un ordinateur", onRemote)
         SettingsEntry(AppIcons.Info, "Langues", "Langues sélectionnées, catégories montrées ou cachées", onLanguages)
         SettingsEntry(AppIcons.Play, "Lecteur", "Aperçu, calage de cadence, format du direct", onPlayer)
         SettingsEntry(AppIcons.Theme, "Apparence", "Thème : $themeLabel", onAppearance)

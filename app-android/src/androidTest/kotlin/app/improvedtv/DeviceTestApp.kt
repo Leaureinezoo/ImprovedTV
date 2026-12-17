@@ -99,6 +99,7 @@ internal class DeviceTestApp(dbName: String, extraHiddenCategories: Int = 0) {
         },
         nowEpochSeconds = { DEVICE_NOW },
         engineFactory = { engine },
+        remoteBaseUrl = "",
     )
 
     /** Id de la playlist chargée par [load]. */

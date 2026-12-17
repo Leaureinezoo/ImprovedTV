@@ -59,6 +59,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.io.files.Path
 import app.improvedtv.core.session.ManualLoad
 import app.improvedtv.core.session.PlaylistSession
+import app.improvedtv.core.remote.RemoteApi
+import app.improvedtv.core.remote.RemoteConfig
+import app.improvedtv.core.remote.RemoteSync
+import app.improvedtv.core.remote.SecretIdentityStore
 import kotlin.time.Clock
 
 /**
@@ -67,7 +71,7 @@ import kotlin.time.Clock
  */
 class AppContainer(
     val db: ImprovedTVDatabase,
-    secrets: SecretStore,
+    private val secrets: SecretStore,
     val cacheDir: Path,
     clientFor: ((XtreamCredentials) -> XtreamClient)? = null,
     val nowEpochSeconds: () -> Long = { Clock.System.now().epochSeconds },
@@ -75,6 +79,8 @@ class AppContainer(
     elapsedMillis: () -> Long = { android.os.SystemClock.elapsedRealtime() },
     private val engineFactory: () -> PlaybackEngine = { error("Aucun lecteur vidéo dans ce conteneur") },
     appearanceStore: AppearanceStore = InMemoryAppearanceStore(),
+    /** Service de gestion à distance (remote/worker) ; vide : pas de gestion à distance (tests). */
+    remoteBaseUrl: String = RemoteConfig.DEFAULT_BASE_URL,
 ) {
     /** Thème choisi dans Réglages > Apparence (lu tout de suite : le premier écran a déjà le bon thème). */
     val appearance = AppearanceSettings(appearanceStore)
@@ -256,7 +262,23 @@ class AppContainer(
 
     suspend fun reloadPlaylists() = session.reloadPlaylists()
 
-    fun startup(): Job = session.startup()
+    /** Gestion à distance : identité de l'appareil, synchronisation au lancement puis toutes les 10 minutes. */
+    val remote = RemoteSync(
+        api = remoteBaseUrl.takeIf { it.startsWith("https://") }?.let { RemoteApi(it, http) },
+        identityStore = SecretIdentityStore(secrets),
+        secrets = secrets,
+        db = db,
+        session = session,
+        playlists = playlists,
+        playlistRepo = playlistRepo,
+        nowEpochSeconds = nowEpochSeconds,
+    )
+    val remoteBaseUrl: String = remoteBaseUrl.trimEnd('/')
+
+    fun startup(): Job {
+        remote.start(appScope)
+        return session.startup()
+    }
 
     fun missingSteps(playlistId: Long): Set<SyncStep> = session.missingSteps(playlistId)
 

@@ -101,7 +101,7 @@ interface WatchHandle {
  * playlist redevient « incomplète » et se recharge au lancement (règle des chargements bloquants).
  */
 @OptIn(ExperimentalAtomicApi::class, kotlinx.cinterop.ExperimentalForeignApi::class)
-class AppleCore(databaseDirectory: String, remoteBaseUrl: String, private val secrets: SecretStore) {
+class AppleCore(databaseDirectory: String, remoteBaseUrl: String, internal val secrets: SecretStore) {
     /** Dans l'app : mots de passe et identité de l'appareil dans le trousseau. */
     constructor(databaseDirectory: String, remoteBaseUrl: String) : this(databaseDirectory, remoteBaseUrl, KeychainSecretStore())
 
@@ -158,6 +158,8 @@ class AppleCore(databaseDirectory: String, remoteBaseUrl: String, private val se
     fun watchCatalogVersion(onChange: (Long) -> Unit): WatchHandle = watch(catalogVersion, onChange)
 
     fun watchRemote(onChange: (RemoteState) -> Unit): WatchHandle = watch(remote.state, onChange)
+
+    internal fun <T> watchFlow(flow: StateFlow<T>, onChange: (T) -> Unit): WatchHandle = watch(flow, onChange)
 
     private fun <T> watch(flow: StateFlow<T>, onChange: (T) -> Unit): WatchHandle {
         val job = CoroutineScope(SupervisorJob() + watchDispatcher).launch { flow.collect { onChange(it) } }
@@ -283,6 +285,9 @@ class AppleCore(databaseDirectory: String, remoteBaseUrl: String, private val se
 
     /** Films, séries, recherche, programme (étape 2). */
     val vod: AppleVod by lazy { AppleVod(this) }
+
+    /** Playlists, code de protection, contrôle parental, modification (étape 3). */
+    val playlistsUi: ApplePlaylists by lazy { ApplePlaylists(this) }
 
     internal fun channelItemsByIds(playlistId: Long, ids: List<Long>): List<ChannelItem> =
         channelItems(playlistId, catalogStore.itemsByIds(playlistId, CatalogKind.LIVE, ids))

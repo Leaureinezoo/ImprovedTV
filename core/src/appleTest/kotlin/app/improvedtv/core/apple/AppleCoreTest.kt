@@ -81,4 +81,19 @@ class AppleCoreTest {
         assertEquals("Film 2", resumed.title)
         assertEquals(0.1f, resumed.progress)
     }
+
+    /** Étape 3 : contrôle parental — code demandé, essais comptés, playlist ouverte avec le bon code. */
+    @Test
+    fun parentalPlaylistNeedsItsPin() = runBlocking {
+        val core = core()
+        val p = core.playlists.add("Enfants", app.improvedtv.core.xtream.XtreamServer("http://d.tld"), "moi", "secret")
+        core.playlistsUi.protect(p, level = 2, pin = "1234")
+        assertEquals(2, core.playlistsUi.rows().single().protection)
+        core.playlistsUi.parentalLock.lockAll()
+        assertTrue(core.playlistsUi.isLocked(p))
+        val wrong = core.playlistsUi.unlockWithPin(p, "0000")
+        assertEquals("Code faux : encore 4 essais", wrong.message)
+        assertTrue(core.playlistsUi.unlockWithPin(p, "1234").ok)
+        assertEquals(false, core.playlistsUi.isLocked(p))
+    }
 }

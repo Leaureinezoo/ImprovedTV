@@ -15,16 +15,15 @@ struct SettingsView: View {
         NavigationStack {
             List {
                 Section("Playlists") {
-                    ForEach(model.playlists ?? [], id: \.id) { playlist in
-                        HStack {
-                            Text(playlist.name)
-                            Spacer()
-                            if playlist.isActive { Text("Active").foregroundStyle(.secondary) }
-                        }
-                    }
-                    Button("Ajouter une playlist") {
+                    Button {
                         model.core.session.openPlaylistsScreen()
                         onClose?()
+                    } label: {
+                        HStack {
+                            Text("Playlists")
+                            Spacer()
+                            Text(model.activePlaylist?.name ?? "").foregroundStyle(.secondary)
+                        }
                     }
                     NavigationLink("Gestion à distance", value: Page.remote)
                 }

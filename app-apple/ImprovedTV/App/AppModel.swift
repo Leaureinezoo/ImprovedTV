@@ -12,6 +12,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var manualLoad: ManualLoad?
     @Published private(set) var showPlaylists = false
     @Published private(set) var remote: RemoteState?
+    /// Playlists sous contrôle parental déverrouillées pendant cette session.
+    @Published private(set) var unlocked: Set<Int64> = []
     private var watches: [WatchHandle] = []
     private static let backupKey = "improvedtv.backup.v1"
 
@@ -35,10 +37,20 @@ final class AppModel: ObservableObject {
         watches.append(core.watchRemote { [weak self] state in
             self?.remote = state
         })
+        watches.append(core.playlistsUi.watchUnlocked { [weak self] ids in
+            self?.unlocked = Set(ids.compactMap { ($0 as? NSNumber)?.int64Value })
+        })
         core.startup(backupJson: UserDefaults.standard.string(forKey: Self.backupKey))
     }
 
     var activePlaylist: SavedPlaylist? { playlists?.first { $0.isActive } }
+
+    /// Playlist active sous contrôle parental pas encore déverrouillée : rien n'est montré avant le code.
+    var activeLocked: Bool {
+        guard let active = activePlaylist else { return false }
+        _ = unlocked // relu quand un code est saisi
+        return core.playlistsUi.isLocked(playlistId: active.id)
+    }
 
     func saveBackup() {
         UserDefaults.standard.set(core.exportBackup(), forKey: Self.backupKey)

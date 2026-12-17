@@ -1,7 +1,8 @@
 import ImprovedTVCore
 import SwiftUI
 
-/// Même ordre qu'Android : chargement bloquant, puis ajout, puis direct.
+/// Même ordre qu'Android : chargement bloquant, saisie, playlist active (code parental d'abord), puis écran Playlists
+/// (ou ajout à distance s'il n'y en a aucune).
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
     @State private var typing = false
@@ -12,12 +13,24 @@ struct RootView: View {
                 LoadingView(load: load)
             } else if model.playlists == nil {
                 ProgressView()
-            } else if let active = model.activePlaylist, !model.showPlaylists, model.core.isComplete(playlistId: active.id) {
-                HomeView(playlist: active)
             } else if typing {
                 AddPlaylistView(onDone: { typing = false })
-            } else {
+            } else if let active = model.activePlaylist, !model.showPlaylists, model.core.isComplete(playlistId: active.id) {
+                if model.activeLocked {
+                    PinPadView(
+                        title: active.name,
+                        subtitle: "Contrôle parental : saisis le code de cette playlist.",
+                        submit: { model.core.playlistsUi.unlockWithPin(playlistId: active.id, pin: $0) },
+                        onSuccess: { _ in },
+                        onCancel: { model.core.session.openPlaylistsScreen() }
+                    )
+                } else {
+                    HomeView(playlist: active)
+                }
+            } else if model.playlists?.isEmpty ?? true {
                 RemoteAddView(onType: { typing = true })
+            } else {
+                PlaylistsView(onType: { typing = true })
             }
         }
     }

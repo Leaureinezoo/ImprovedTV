@@ -29,12 +29,12 @@
 	<string>$(IMPROVEDTV_REMOTE_URL)</string>
 	<key>UILaunchScreen</key>
 	<dict/>
-	<!-- Flux du fournisseur souvent en http:// : la sécurité réseau d'Apple les bloquerait. -->
+	<!-- Flux du fournisseur souvent en http:// : la sécurité réseau d'Apple les bloquerait.
+	     Seulement NSAllowsArbitraryLoads : si NSAllowsArbitraryLoadsForMedia (ou …InWebContent, NSAllowsLocalNetworking)
+	     est présent, Apple ignore NSAllowsArbitraryLoads et bloque l'API du fournisseur (séance Apple TV du 17/12). -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>
-		<true/>
-		<key>NSAllowsArbitraryLoadsForMedia</key>
 		<true/>
 	</dict>
 </dict>

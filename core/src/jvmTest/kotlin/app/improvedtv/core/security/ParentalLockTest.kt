@@ -1,4 +1,4 @@
-package app.improvedtv.security
+package app.improvedtv.core.security
 
 import kotlin.test.Test
 import kotlin.test.assertFalse

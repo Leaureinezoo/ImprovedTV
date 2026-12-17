@@ -1,8 +1,8 @@
 package app.improvedtv
 
 import app.improvedtv.core.player.PlayerSettings
-import app.improvedtv.security.PlaylistProtection
-import app.improvedtv.security.ParentalLock
+import app.improvedtv.core.security.PlaylistProtection
+import app.improvedtv.core.security.ParentalLock
 import app.improvedtv.core.catalog.CatalogKind
 import app.improvedtv.core.sync.SyncState
 import app.improvedtv.core.sync.SyncStep

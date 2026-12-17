@@ -5,7 +5,7 @@ import app.improvedtv.core.xtream.AuthResult
 import app.improvedtv.core.xtream.describeAuth
 import app.improvedtv.core.xtream.XtreamCredentials
 import app.improvedtv.core.xtream.XtreamAddressParser
-import app.improvedtv.security.PinCheck
+import app.improvedtv.core.security.PinCheck
 import app.improvedtv.core.playlist.ProtectionLevel
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.combine

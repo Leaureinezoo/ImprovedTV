@@ -1,4 +1,4 @@
-package app.improvedtv.security
+package app.improvedtv.core.security
 
 import app.improvedtv.core.playlist.PlaylistRepository
 import app.improvedtv.core.playlist.PlaylistSecrets

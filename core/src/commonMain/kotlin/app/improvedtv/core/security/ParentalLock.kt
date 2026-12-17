@@ -1,4 +1,4 @@
-package app.improvedtv.security
+package app.improvedtv.core.security
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

@@ -1,7 +1,13 @@
-package app.improvedtv.security
+package app.improvedtv.core.security
 
-import app.improvedtv.TestApp
+import app.improvedtv.core.catalog.CatalogStore
+import app.improvedtv.core.catalog.TestDatabase
+import app.improvedtv.core.epg.EpgStore
+import app.improvedtv.core.playlist.PlaylistRepository
 import app.improvedtv.core.playlist.PlaylistSecrets
+import app.improvedtv.core.playlist.PlaylistService
+import app.improvedtv.core.secret.InMemorySecretStore
+import app.improvedtv.core.userdata.UserDataStore
 import app.improvedtv.core.playlist.ProtectionLevel
 import app.improvedtv.core.xtream.XtreamServer
 import kotlin.test.Test
@@ -10,12 +16,13 @@ import kotlin.test.assertNull
 
 /** Révision du 15/12 : protection par code (protégée, contrôle parental), essais limités, suppression sans code. */
 class PlaylistProtectionTest {
-    private val app = TestApp()
-    private val repo = app.container.playlistRepo
-    private val secrets = app.secrets
+    private val t = TestDatabase()
     private var now = 1_000L
+    private val repo = PlaylistRepository(t.db) { now }
+    private val secrets = InMemorySecretStore()
     private val protection = PlaylistProtection(repo, secrets) { now }
-    private val id = app.container.playlists.add("Enfants", XtreamServer("http://d.tld"), "moi", "secret")
+    private val playlists = PlaylistService(repo, secrets, CatalogStore(t.db), UserDataStore(t.db) { now }, EpgStore(t.db))
+    private val id = playlists.add("Enfants", XtreamServer("http://d.tld"), "moi", "secret")
 
     @Test
     fun levelIsPersisted() {
@@ -78,7 +85,7 @@ class PlaylistProtectionTest {
     fun deletingAPlaylistNeedsNoCodeAndForgetsIt() {
         protection.protect(id, ProtectionLevel.PARENTAL, "1234")
         repeat(2) { protection.check(id, "0000") }
-        app.container.playlists.delete(id)
+        playlists.delete(id)
         assertNull(secrets.get(PlaylistSecrets.pinKey(id)))
         assertNull(secrets.get(PlaylistSecrets.attemptsKey(id)))
     }

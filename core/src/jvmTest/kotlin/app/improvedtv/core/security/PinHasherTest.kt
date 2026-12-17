@@ -1,4 +1,4 @@
-package app.improvedtv.security
+package app.improvedtv.core.security
 
 import kotlin.test.Test
 import kotlin.test.assertFalse
@@ -21,5 +21,17 @@ class PinHasherTest {
         assertTrue(PinHasher.verify("2580", stored))
         assertFalse(PinHasher.verify("2581", stored))
         assertFalse(PinHasher.verify("2580", "n'importe quoi"))
+    }
+
+    /** Codes déjà enregistrés sur Android (javax.crypto, avant le passage dans le cœur) : toujours reconnus. */
+    @Test
+    fun verifiesHashesMadeByTheFormerAndroidImplementation() {
+        val salt = ByteArray(16) { it.toByte() }
+        val spec = javax.crypto.spec.PBEKeySpec("4321".toCharArray(), salt, 120_000, 256)
+        val digest = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+        val encoder = java.util.Base64.getEncoder()
+        val stored = listOf("pbkdf2", "120000", encoder.encodeToString(salt), encoder.encodeToString(digest)).joinToString("$")
+        assertTrue(PinHasher.verify("4321", stored))
+        assertFalse(PinHasher.verify("4322", stored))
     }
 }

@@ -90,7 +90,7 @@ class XtreamClient(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            return AuthResult.Unreachable(redact(e.message ?: e::class.simpleName ?: "erreur réseau"))
+            return AuthResult.Unreachable(NetworkReasons.describe(redact(e.message ?: e::class.simpleName ?: "erreur réseau")))
         }
 
         if (response.status == HttpStatusCode.Unauthorized || response.status == HttpStatusCode.Forbidden) {
@@ -239,7 +239,7 @@ class XtreamClient(
             fileSystem.delete(target, mustExist = false)
             when (e) {
                 is CancellationException, is XtreamException, is Error -> throw e
-                else -> throw XtreamException(redact(e.message ?: e::class.simpleName ?: "erreur réseau"))
+                else -> throw XtreamException(NetworkReasons.describe(redact(e.message ?: e::class.simpleName ?: "erreur réseau")))
             }
         }
     }
@@ -311,7 +311,7 @@ class XtreamClient(
         } catch (e: Error) {
             throw e // mémoire épuisée… : pas une erreur réseau, on ne la maquille pas
         } catch (e: Throwable) {
-            throw XtreamException(redact(e.message ?: e::class.simpleName ?: "erreur réseau"))
+            throw XtreamException(NetworkReasons.describe(redact(e.message ?: e::class.simpleName ?: "erreur réseau")))
         }
     }
 

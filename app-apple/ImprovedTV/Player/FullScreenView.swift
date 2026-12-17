@@ -13,6 +13,7 @@ struct FullScreenView: View {
     @State private var banner: ChannelItem?
     @State private var bannerTask: Task<Void, Never>?
     @FocusState private var focused: Bool
+    @State private var showTracks = false
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
@@ -22,15 +23,22 @@ struct FullScreenView: View {
                 ChannelBanner(channel: banner, lines: model.core.nowNext(playlistId: playlistId, epgChannelId: banner.epgChannelId))
                     .padding(60)
             }
+            if showTracks, let item = playback.player.currentItem {
+                TracksPanel(item: item, onClose: { showTracks = false; focused = true })
+                    .padding(60)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            }
         }
-        .focusable()
+        .focusable(!showTracks)
         .focused($focused)
+        .onTapGesture { showTracks = true } // bouton central : pistes audio et sous-titres
         .onAppear {
             focused = true
             showBanner(playback.current)
             matchFrameRate()
         }
         .onMoveCommand { direction in
+            guard !showTracks else { return }
             switch direction {
             case .up: Task { await zap(forward: false) }
             case .down: Task { await zap(forward: true) }
@@ -38,7 +46,7 @@ struct FullScreenView: View {
             }
         }
         .onPlayPauseCommand { playback.togglePause() }
-        .onExitCommand(perform: onClose)
+        .onExitCommand { if showTracks { showTracks = false; focused = true } else { onClose() } }
     }
 
     private func zap(forward: Bool) async {
@@ -117,5 +125,64 @@ enum TimeText {
         let now = Date().timeIntervalSince1970
         guard stop > start else { return 0 }
         return min(max((now - Double(start)) / Double(stop - start), 0), 1)
+    }
+}
+
+/// Pistes audio et sous-titres du flux en cours (groupes de sélection d'AVFoundation).
+struct TracksPanel: View {
+    let item: AVPlayerItem
+    let onClose: () -> Void
+    @State private var audio: AVMediaSelectionGroup?
+    @State private var subtitles: AVMediaSelectionGroup?
+    @State private var revision = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Audio").font(.headline)
+            if let audio {
+                ForEach(audio.options, id: \.self) { option in
+                    choice(option.displayName, selected: item.currentMediaSelection.selectedMediaOption(in: audio) == option) {
+                        item.select(option, in: audio)
+                    }
+                }
+            } else {
+                Text("Une seule piste").foregroundStyle(.secondary)
+            }
+            Text("Sous-titres").font(.headline).padding(.top, 8)
+            if let subtitles {
+                choice("Aucun", selected: item.currentMediaSelection.selectedMediaOption(in: subtitles) == nil) {
+                    item.select(nil, in: subtitles)
+                }
+                ForEach(subtitles.options, id: \.self) { option in
+                    choice(option.displayName, selected: item.currentMediaSelection.selectedMediaOption(in: subtitles) == option) {
+                        item.select(option, in: subtitles)
+                    }
+                }
+            } else {
+                Text("Aucun sous-titre dans ce flux").foregroundStyle(.secondary)
+            }
+            Button("Fermer", action: onClose)
+        }
+        .id(revision)
+        .padding(32)
+        .frame(width: 560, alignment: .leading)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
+        .task {
+            audio = try? await item.asset.loadMediaSelectionGroup(for: .audible)
+            subtitles = try? await item.asset.loadMediaSelectionGroup(for: .legible)
+        }
+    }
+
+    private func choice(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            action()
+            revision += 1
+        } label: {
+            HStack {
+                Text(title)
+                Spacer()
+                if selected { Image(systemName: "checkmark") }
+            }
+        }
     }
 }

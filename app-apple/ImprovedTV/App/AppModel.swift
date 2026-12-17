@@ -52,7 +52,7 @@ final class AppModel: ObservableObject {
             self?.remote = state
         })
         watches.append(core.playlistsUi.watchUnlocked { [weak self] ids in
-            self?.unlocked = Set(ids.compactMap { ($0 as? NSNumber)?.int64Value })
+            self?.unlocked = Set(ids.map { $0.int64Value })
         })
         core.startup(backupJson: UserDefaults.standard.string(forKey: Self.backupKey))
     }

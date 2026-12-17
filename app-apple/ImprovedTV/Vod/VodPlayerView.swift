@@ -103,7 +103,7 @@ final class VodPlayerController: ObservableObject {
                 )
                 if action is RecoveryActionReconnect, position.isFinite {
                     try? await Task.sleep(for: .seconds(2))
-                    self.player.seek(to: CMTime(seconds: position, preferredTimescale: 1000))
+                    await self.player.seek(to: CMTime(seconds: position, preferredTimescale: 1000))
                     self.player.play()
                 } else {
                     onEnded()

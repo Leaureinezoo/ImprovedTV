@@ -33,7 +33,8 @@ final class MpvEngine: @unchecked Sendable {
         handle = h
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         try? AVAudioSession.sharedInstance().setActive(true)
-        var wid: CAMetalLayer = layer
+        // mpv attend l'adresse de la couche Metal, transmise comme un entier 64 bits.
+        var wid = Int64(Int(bitPattern: Unmanaged.passUnretained(layer).toOpaque()))
         mpv_set_option(h, "wid", MPV_FORMAT_INT64, &wid)
         for (name, value) in [
             ("vo", "gpu-next"), ("gpu-api", "vulkan"), ("gpu-context", "moltenvk"), ("hwdec", "videotoolbox"),

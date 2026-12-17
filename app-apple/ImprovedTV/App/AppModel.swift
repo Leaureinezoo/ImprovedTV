@@ -14,6 +14,18 @@ final class AppModel: ObservableObject {
     @Published private(set) var remote: RemoteState?
     /// Playlists sous contrôle parental déverrouillées pendant cette session.
     @Published private(set) var unlocked: Set<Int64> = []
+    /// Thème : 0 comme l'Apple TV, 1 clair, 2 sombre (Réglages > Apparence).
+    @Published var theme: Int = UserDefaults.standard.integer(forKey: "improvedtv.theme") {
+        didSet { UserDefaults.standard.set(theme, forKey: "improvedtv.theme") }
+    }
+
+    var colorScheme: ColorScheme? {
+        switch theme {
+        case 1: return .light
+        case 2: return .dark
+        default: return nil
+        }
+    }
     private var watches: [WatchHandle] = []
     private static let backupKey = "improvedtv.backup.v1"
 
@@ -46,6 +58,12 @@ final class AppModel: ObservableObject {
     }
 
     var activePlaylist: SavedPlaylist? { playlists?.first { $0.isActive } }
+
+    /// Playlist active sous contrôle parental (déverrouillée ou non).
+    var activeIsParental: Bool {
+        guard let active = activePlaylist else { return false }
+        return core.playlistsUi.rows().first { $0.id == active.id }?.protection == 2
+    }
 
     /// Playlist active sous contrôle parental pas encore déverrouillée : rien n'est montré avant le code.
     var activeLocked: Bool {

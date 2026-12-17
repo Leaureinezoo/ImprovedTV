@@ -9,6 +9,8 @@ struct VodPlayback: Identifiable {
     let startMs: Int64?
     /// Style des sous-titres (Réglages > Lecteur > Sous-titres).
     var subtitles: SubtitleStyle?
+    /// Format de l'image (Réglages > Lecteur), appliqué par le second lecteur.
+    var aspect: Int32 = 0
 }
 
 /// Lecteur de films et d'épisodes. MP4, MOV, M4V : lecteur d'Apple (commandes natives). MKV, AVI et le reste :
@@ -31,7 +33,7 @@ struct VodPlayerView: View {
             MpvPlayerView(playback: playback, onProgress: onProgress, onEnded: onEnded)
         } else {
             AppleVodPlayerView(playback: playback, onProgress: onProgress, onEnded: onEnded) { positionMs in
-                fallback = VodPlayback(title: playback.title, url: playback.url, startMs: positionMs ?? playback.startMs, subtitles: playback.subtitles)
+                fallback = VodPlayback(title: playback.title, url: playback.url, startMs: positionMs ?? playback.startMs, subtitles: playback.subtitles, aspect: playback.aspect)
             }
         }
     }

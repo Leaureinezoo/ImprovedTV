@@ -91,6 +91,7 @@ struct LiveView: View {
         message = nil
         if let address = try? await model.core.liveUrl(playlistId: playlist.id, streamId: channel.id), let url = URL(string: address) {
             model.playback.open(channel, url: url)
+            if !model.core.previewEnabled() { fullScreen = true } // aperçu désactivé : plein écran dès le premier clic
         } else {
             message = "Ce fournisseur ne propose pas de flux lisible par l’Apple TV pour l’instant."
         }

@@ -23,7 +23,7 @@ struct FullScreenView: View {
     var body: some View {
         ZStack(alignment: .bottomLeading) {
             Color.black.ignoresSafeArea()
-            VideoLayerView(player: playback.player).ignoresSafeArea()
+            AspectVideoView(player: playback.player, aspect: model.core.aspect()).ignoresSafeArea()
             if let status = playback.status {
                 Text(status)
                     .padding(28)

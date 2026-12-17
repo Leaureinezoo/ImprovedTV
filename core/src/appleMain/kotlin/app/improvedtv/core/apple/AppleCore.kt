@@ -14,6 +14,7 @@ import app.improvedtv.core.epg.EpgIds
 import app.improvedtv.core.epg.EpgStore
 import app.improvedtv.core.epg.EpgSync
 import app.improvedtv.core.language.LanguageSettings
+import app.improvedtv.core.player.AspectMode
 import app.improvedtv.core.player.PlayerSettings
 import app.improvedtv.core.player.SubtitleBackground
 import app.improvedtv.core.player.SubtitleColor
@@ -247,6 +248,21 @@ class AppleCore(databaseDirectory: String, remoteBaseUrl: String, internal val s
 
     fun setFrameRateMatching(enabled: Boolean) {
         playerSettings.update { it.copy(frameRateMatching = enabled) }
+    }
+
+    /** Format de l'image (0 ajusté, 1 remplir, 2 16:9, 3 4:3) et aperçu en direct, partagés avec Android. */
+    fun aspect(): Int = playerSettings.prefs.value.aspect.ordinal
+
+    fun aspectChoices(): List<String> = AspectMode.entries.map { it.label }
+
+    suspend fun setAspect(index: Int) {
+        playerSettings.update { prefs -> prefs.copy(aspect = AspectMode.entries.getOrElse(index) { prefs.aspect }) }.join()
+    }
+
+    fun previewEnabled(): Boolean = playerSettings.prefs.value.previewEnabled
+
+    suspend fun setPreviewEnabled(enabled: Boolean) {
+        playerSettings.update { it.copy(previewEnabled = enabled) }.join()
     }
 
     /** Sous-titres (réglage partagé avec Android) : taille, couleur des lettres, fond. */

@@ -7,6 +7,8 @@ struct SettingsView: View {
     /// Null : réglages en onglet (pas de bouton Fermer).
     let onClose: (() -> Void)?
     @State private var frameRate = true
+    @State private var aspect: Int32 = 0
+    @State private var preview = true
     @State private var page: Page?
 
     enum Page: Hashable { case remote, languages(Int64), subtitles }
@@ -32,6 +34,14 @@ struct SettingsView: View {
                 }
                 Section("Lecteur") {
                     NavigationLink("Sous-titres", value: Page.subtitles)
+                    Picker("Format de l’image", selection: $aspect) {
+                        ForEach(Array(model.core.aspectChoices().enumerated()), id: \.offset) { index, label in
+                            Text(label).tag(Int32(index))
+                        }
+                    }
+                    .onChange(of: aspect) { _, value in Task { try? await model.core.setAspect(index: value) } }
+                    Toggle("Aperçu dans la liste des chaînes", isOn: $preview)
+                        .onChange(of: preview) { _, enabled in Task { try? await model.core.setPreviewEnabled(enabled: enabled) } }
                     Toggle("Caler la fréquence de la télé en plein écran", isOn: $frameRate)
                         .onChange(of: frameRate) { _, enabled in model.core.setFrameRateMatching(enabled: enabled) }
                     Text("Sur l’Apple TV, active aussi Réglages > Vidéo et audio > Ajuster le contenu > Fréquence d’images.")
@@ -39,7 +49,11 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
                 Section("Apparence") {
-                    Text("Suit le thème de l’Apple TV (Réglages > Général > Apparence).").foregroundStyle(.secondary)
+                    Picker("Thème", selection: $model.theme) {
+                        Text("Comme l’Apple TV").tag(0)
+                        Text("Clair").tag(1)
+                        Text("Sombre").tag(2)
+                    }
                 }
                 Section {
                     Button("Recharger maintenant") {
@@ -60,7 +74,11 @@ struct SettingsView: View {
                 }
             }
         }
-        .onAppear { frameRate = model.core.frameRateMatching() }
+        .onAppear {
+            frameRate = model.core.frameRateMatching()
+            aspect = Int32(model.core.aspect())
+            preview = model.core.previewEnabled()
+        }
         .onExitCommand(perform: onClose)
     }
 

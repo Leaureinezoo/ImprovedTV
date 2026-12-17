@@ -9,6 +9,7 @@ struct ImprovedTVApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(model)
+                .preferredColorScheme(model.colorScheme)
         }
         .onChange(of: phase) { _, newPhase in
             // tvOS peut vider le cache où vit la base : la copie des données est gardée dans les réglages.

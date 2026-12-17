@@ -5,9 +5,24 @@ import SwiftUI
 /// (ou ajout à distance s'il n'y en a aucune).
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.scenePhase) private var phase
     @State private var typing = false
 
     var body: some View {
+        content
+            .overlay {
+                // Contrôle parental : rien de la playlist n'apparaît dans le sélecteur d'apps (comme Android).
+                if phase != .active && model.activeIsParental {
+                    ZStack {
+                        Color.black.ignoresSafeArea()
+                        Image(systemName: "lock.fill").font(.system(size: 80)).foregroundStyle(.secondary)
+                    }
+                }
+            }
+    }
+
+    @ViewBuilder
+    private var content: some View {
         Group {
             if let load = model.manualLoad {
                 LoadingView(load: load)

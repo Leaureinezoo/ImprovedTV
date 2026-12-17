@@ -3,13 +3,12 @@ package app.improvedtv.core.apple
 import app.improvedtv.core.catalog.CatalogKind
 import app.improvedtv.core.catalog.FilteredCategory
 import app.improvedtv.core.language.CategoryVisibility
+import app.improvedtv.core.language.CountryLabels
 import app.improvedtv.core.language.Language
 import app.improvedtv.core.language.Visibility
 import app.improvedtv.core.language.VisibilitySource
 import app.improvedtv.core.sync.SyncStep
 import app.improvedtv.core.text.TextNormalizer
-import platform.Foundation.NSLocale
-import platform.Foundation.NSLocaleCountryCode
 
 /** Langue proposée à cocher. */
 data class LanguageItem(val code: String, val label: String, val kept: Boolean)
@@ -129,18 +128,6 @@ class AppleLanguages internal constructor(private val core: AppleCore) {
         core.filter.all(playlistId, CatalogKind.LIVE).filter { it.visibility == Visibility.SHOWN }.map { it.category.id }.toSet(),
     )
 
-    /** Libellé d'une langue (« Français ») ou d'un pays reconnu (« pays:pk » → « Pakistan ») ; code en majuscules sinon. */
-    private fun label(code: String, available: List<Language>): String {
-        available.firstOrNull { it.code == code }?.let { return it.label }
-        if (!code.startsWith(COUNTRY)) return code
-        val country = code.removePrefix(COUNTRY)
-        SPECIAL[country]?.let { return it }
-        if (country.length != 2) return country.uppercase()
-        return NSLocale(localeIdentifier = "fr_FR").displayNameForKey(NSLocaleCountryCode, country.uppercase()) ?: country.uppercase()
-    }
-
-    private companion object {
-        const val COUNTRY = "pays:"
-        val SPECIAL = mapOf("af" to "Afrique", "uk" to "Royaume-Uni", "ir" to "Iran")
-    }
+    /** Libellé d'une langue ou d'un pays reconnu (table du cœur, partagée avec Android). */
+    private fun label(code: String, available: List<Language>): String = CountryLabels.label(code, available)
 }

@@ -129,4 +129,16 @@ class AppleCoreTest {
         assertEquals(false, style.hasBackground)
         assertEquals(listOf("Petit", "Moyen", "Grand"), core.subtitleChoices(0))
     }
+
+    /** Format de l'image et aperçu : réglages partagés avec Android. */
+    @Test
+    fun aspectAndPreviewAreShared() = runBlocking {
+        val core = core()
+        core.playerSettings.loaded.await()
+        assertEquals(0, core.aspect())
+        core.setAspect(2)
+        core.setPreviewEnabled(false)
+        assertEquals("16:9", core.aspectChoices()[core.aspect()])
+        assertEquals(false, core.previewEnabled())
+    }
 }

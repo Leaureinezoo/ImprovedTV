@@ -112,17 +112,44 @@ final class Playback: ObservableObject {
 /// Vidéo du lecteur partagé, sans commandes (aperçu dans la fiche, plein écran).
 struct VideoLayerView: UIViewRepresentable {
     let player: AVPlayer
+    var gravity: AVLayerVideoGravity = .resizeAspect
 
     func makeUIView(context: Context) -> PlayerLayerView {
         let view = PlayerLayerView()
         view.backgroundColor = .black
-        view.playerLayer.videoGravity = .resizeAspect
+        view.playerLayer.videoGravity = gravity
         view.playerLayer.player = player
         return view
     }
 
     func updateUIView(_ view: PlayerLayerView, context: Context) {
         view.playerLayer.player = player
+        view.playerLayer.videoGravity = gravity
+    }
+}
+
+/// Vidéo au format choisi (Réglages > Lecteur) : 0 ajusté, 1 remplir, 2 16:9, 3 4:3 (partagé avec Android).
+struct AspectVideoView: View {
+    let player: AVPlayer
+    let aspect: Int32
+
+    var body: some View {
+        switch aspect {
+        case 1: VideoLayerView(player: player, gravity: .resizeAspectFill)
+        case 2: VideoLayerView(player: player, gravity: .resize).aspectRatio(16 / 9, contentMode: .fit)
+        case 3: VideoLayerView(player: player, gravity: .resize).aspectRatio(4 / 3, contentMode: .fit)
+        default: VideoLayerView(player: player, gravity: .resizeAspect)
+        }
+    }
+
+    /// Options équivalentes pour le second lecteur (mpv).
+    static func mpvOptions(_ aspect: Int32) -> [(String, String)] {
+        switch aspect {
+        case 1: return [("panscan", "1.0")]
+        case 2: return [("video-aspect-override", "16:9")]
+        case 3: return [("video-aspect-override", "4:3")]
+        default: return []
+        }
     }
 }
 

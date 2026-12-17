@@ -255,7 +255,7 @@ struct MpvPlayerView: View {
             ZStack(alignment: .bottom) {
                 MpvSurface(
                     engine: state.engine, url: playback.url, startSeconds: playback.startMs.map { Double($0) / 1000 },
-                    options: playback.subtitles.map(SubtitleStyling.mpvOptions) ?? []
+                    options: (playback.subtitles.map(SubtitleStyling.mpvOptions) ?? []) + AspectVideoView.mpvOptions(playback.aspect)
                 )
                     .ignoresSafeArea()
                 if state.controlsVisible || state.paused {

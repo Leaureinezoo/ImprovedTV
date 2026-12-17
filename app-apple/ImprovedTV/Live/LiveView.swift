@@ -170,6 +170,11 @@ private struct ChannelSheet: View {
                 VideoLayerView(player: playback.player)
                     .aspectRatio(16 / 9, contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .overlay {
+                        if let status = playback.status {
+                            Text(status).font(.caption).padding(16).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                        }
+                    }
                 HStack(spacing: 12) {
                     Text(channel.title).font(.title3.bold())
                     if let quality = channel.quality { QualityBadge(text: quality) }

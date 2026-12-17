@@ -59,6 +59,13 @@ final class MpvEngine: @unchecked Sendable {
     }
 
     func togglePause() { command(["cycle", "pause"]) }
+
+    /// Rouvre le même fichier à [seconds] (coupure du serveur).
+    func reopen(_ url: URL, at seconds: Double) {
+        guard let h = handle else { return }
+        mpv_set_property_string(h, "start", String(format: "%.1f", seconds))
+        command(["loadfile", url.absoluteString, "replace"])
+    }
     func seek(by seconds: Double) { command(["seek", String(format: "%.0f", seconds), "relative"]) }
 
     /// Piste audio suivante ; renvoie son nom pour l'afficher.
@@ -239,6 +246,8 @@ struct MpvPlayerView: View {
     let onEnded: () -> Void
     @StateObject private var state = MpvState()
     @State private var lastReported = 0.0
+    /// Coupure du serveur qui ressemble à une fin : réouverture à la même position (règles du cœur).
+    @State private var recovery = PlaybackRecovery(isVod: true, canTryOtherFormat: false)
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -291,13 +300,38 @@ struct MpvPlayerView: View {
         .onExitCommand { close() }
         .onAppear {
             state.engine.onTime = { position, duration in
+                if position > 0 && state.position == 0 { recovery.onFirstFrame() }
                 state.position = position
                 state.duration = duration
                 if abs(position - lastReported) >= 10 { report() }
             }
             state.engine.onPause = { state.paused = $0 }
-            state.engine.onEnded = { report(); onEnded() }
-            state.engine.onError = { state.problem = $0 }
+            state.engine.onEnded = {
+                let position = state.position
+                let action = recovery.onEnded(positionMs: Int64(position * 1000), durationMs: Int64(state.duration * 1000))
+                if action is RecoveryActionReconnect {
+                    state.showControls("Reconnexion…")
+                    Task {
+                        try? await Task.sleep(for: .seconds(2))
+                        state.engine.reopen(playback.url, at: position)
+                    }
+                } else {
+                    report()
+                    onEnded()
+                }
+            }
+            state.engine.onError = { message in
+                if recovery.onError() is RecoveryActionReconnect {
+                    let position = state.position
+                    state.showControls("Reconnexion…")
+                    Task {
+                        try? await Task.sleep(for: .seconds(2))
+                        state.engine.reopen(playback.url, at: position)
+                    }
+                } else {
+                    state.problem = message
+                }
+            }
             state.showControls()
         }
         .onDisappear { report() }

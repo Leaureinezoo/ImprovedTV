@@ -19,6 +19,12 @@ struct FullScreenView: View {
         ZStack(alignment: .bottomLeading) {
             Color.black.ignoresSafeArea()
             VideoLayerView(player: playback.player).ignoresSafeArea()
+            if let status = playback.status {
+                Text(status)
+                    .padding(28)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
             if let banner {
                 ChannelBanner(channel: banner, lines: model.core.nowNext(playlistId: playlistId, epgChannelId: banner.epgChannelId))
                     .padding(60)

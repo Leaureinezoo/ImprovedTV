@@ -72,7 +72,10 @@ final class VodPlayerController: ObservableObject {
     private var timeObserver: Any?
     private var statusObservation: NSKeyValueObservation?
     private var endObserver: NSObjectProtocol?
+    private var playingObservation: NSKeyValueObservation?
     private var onProgress: ((Int64, Int64) -> Void)?
+    /// Coupure du serveur qui ressemble à une fin : réouverture à la même position (règles du cœur).
+    private let recovery = PlaybackRecovery(isVod: true, canTryOtherFormat: false)
 
     func start(_ playback: VodPlayback, onProgress: @escaping (Int64, Int64) -> Void, onEnded: @escaping () -> Void, onFailure: @escaping (Int64?) -> Void) {
         self.onProgress = onProgress
@@ -87,8 +90,26 @@ final class VodPlayerController: ObservableObject {
                 onFailure(seconds.isFinite && seconds > 0 ? Int64(seconds * 1000) : nil)
             }
         }
-        endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { _ in
-            Task { @MainActor in onEnded() }
+        endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                let position = item.currentTime().seconds, duration = item.duration.seconds
+                let action = self.recovery.onEnded(
+                    positionMs: position.isFinite ? Int64(position * 1000) : 0,
+                    durationMs: duration.isFinite ? Int64(duration * 1000) : 0
+                )
+                if action is RecoveryActionReconnect, position.isFinite {
+                    try? await Task.sleep(for: .seconds(2))
+                    self.player.seek(to: CMTime(seconds: position, preferredTimescale: 1000))
+                    self.player.play()
+                } else {
+                    onEnded()
+                }
+            }
+        }
+        playingObservation = player.observe(\.timeControlStatus) { [weak self] player, _ in
+            guard player.timeControlStatus == .playing else { return }
+            Task { @MainActor in self?.recovery.onFirstFrame() }
         }
         player.replaceCurrentItem(with: item)
         if let start = playback.startMs, start > 0 {
@@ -108,6 +129,7 @@ final class VodPlayerController: ObservableObject {
         timeObserver = nil
         endObserver = nil
         statusObservation = nil
+        playingObservation = nil
         player.replaceCurrentItem(with: nil)
     }
 

@@ -3,25 +3,105 @@ import ImprovedTVCore
 import SwiftUI
 
 /// Lecteur unique de l'app (aperçu et plein écran partagent le même flux, comme sur Android).
+/// Coupure du direct : jusqu'à 3 réouvertures espacées de 2 s (règles du cœur, PlaybackRecovery) ; un flux qui reste
+/// bloqué 8 s compte comme une coupure.
 @MainActor
 final class Playback: ObservableObject {
     let player = AVPlayer()
     @Published private(set) var current: ChannelItem?
+    /// Message sur l'image : « Reconnexion… », ou l'abandon après plusieurs essais.
+    @Published private(set) var status: String?
     /// Style des sous-titres, relu à chaque ouverture (Réglages > Lecteur > Sous-titres).
     var subtitleStyle: (() -> SubtitleStyle)?
+    private var url: URL?
+    private var recovery = PlaybackRecovery(isVod: false, canTryOtherFormat: false)
+    private var observations: [NSKeyValueObservation] = []
+    private var notifications: [NSObjectProtocol] = []
+    private var retry: Task<Void, Never>?
+    private var stallWatch: Task<Void, Never>?
 
     func open(_ channel: ChannelItem, url: URL) {
         current = channel
+        self.url = url
+        recovery = PlaybackRecovery(isVod: false, canTryOtherFormat: false)
+        status = nil
+        load(url)
+    }
+
+    func stop() {
+        clearWatchers()
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+        current = nil
+        url = nil
+        status = nil
+    }
+
+    private func load(_ url: URL) {
+        clearWatchers()
         let item = AVPlayerItem(url: url)
         if let style = subtitleStyle?() { item.textStyleRules = SubtitleStyling.rules(style) }
+        observations.append(item.observe(\.status) { [weak self] item, _ in
+            guard item.status == .failed else { return }
+            Task { @MainActor in self?.failed() }
+        })
+        observations.append(player.observe(\.timeControlStatus) { [weak self] player, _ in
+            guard player.timeControlStatus == .playing else { return }
+            Task { @MainActor in self?.playing() }
+        })
+        let center = NotificationCenter.default
+        // Un direct qui « se termine » ou s'interrompt est une coupure.
+        for name in [AVPlayerItem.failedToPlayToEndTimeNotification, AVPlayerItem.didPlayToEndTimeNotification] {
+            notifications.append(center.addObserver(forName: name, object: item, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.failed() }
+            })
+        }
+        notifications.append(center.addObserver(forName: AVPlayerItem.playbackStalledNotification, object: item, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.stalled() }
+        })
         player.replaceCurrentItem(with: item)
         player.play()
     }
 
-    func stop() {
-        player.pause()
-        player.replaceCurrentItem(with: nil)
-        current = nil
+    private func playing() {
+        recovery.onFirstFrame()
+        status = nil
+        stallWatch?.cancel()
+    }
+
+    private func stalled() {
+        stallWatch?.cancel()
+        stallWatch = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            guard !Task.isCancelled, let self, self.player.timeControlStatus != .playing else { return }
+            self.failed()
+        }
+    }
+
+    private func failed() {
+        guard let url, current != nil else { return }
+        stallWatch?.cancel()
+        if recovery.onError() is RecoveryActionReconnect {
+            status = "Reconnexion…"
+            retry?.cancel()
+            retry = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled, let self, self.url == url else { return }
+                self.load(url)
+            }
+        } else {
+            player.pause()
+            status = "Le direct ne répond plus. Choisis à nouveau la chaîne pour réessayer."
+        }
+    }
+
+    private func clearWatchers() {
+        retry?.cancel()
+        stallWatch?.cancel()
+        observations.forEach { $0.invalidate() }
+        observations = []
+        notifications.forEach { NotificationCenter.default.removeObserver($0) }
+        notifications = []
     }
 
     func togglePause() {

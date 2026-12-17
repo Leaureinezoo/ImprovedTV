@@ -3,6 +3,8 @@ package app.improvedtv.player
 import app.improvedtv.core.player.ViewMode
 import androidx.media3.common.text.Cue
 import android.view.SurfaceView
+import app.improvedtv.core.player.PlaybackRecovery
+import app.improvedtv.core.player.RecoveryAction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -113,10 +115,10 @@ class PlayerController(
     val contentFps: StateFlow<Float?> = _contentFps.asStateFlow()
 
     private var currentUrl: String? = null
-    private var triedOtherFormat = false
-    private var reconnections = 0
+    /** Reprise après une coupure (règles du cœur, partagées avec l'Apple TV). */
+    private var recovery = PlaybackRecovery(isVod = false, canTryOtherFormat = true)
     /** Une image a déjà été affichée pour cette chaîne : une erreur est alors une coupure, pas un échec de démarrage. */
-    private var everPlayed = false
+    private val everPlayed: Boolean get() = recovery.everPlayed
     private var inBackground = false
     private var pending: Job? = null
     /** Film ou épisode : position où rouvrir après une coupure ou un retour au premier plan. */
@@ -128,9 +130,7 @@ class PlayerController(
     fun play(item: NowPlaying) {
         if (item == _nowPlaying.value && !inBackground) return
         _nowPlaying.value = item
-        triedOtherFormat = false
-        reconnections = 0
-        everPlayed = false
+        recovery = PlaybackRecovery(isVod = item.isVod, canTryOtherFormat = true)
         userPaused = false
         open(item.url, item.startPositionMs)
     }
@@ -145,8 +145,7 @@ class PlayerController(
     /** Relance le flux en cours (Options > « Relancer le flux »). */
     fun restart() {
         val item = _nowPlaying.value ?: return
-        triedOtherFormat = false
-        reconnections = 0
+        recovery.restart()
         open(item.url, if (item.isVod) engine.positionMs() else 0)
     }
 
@@ -207,55 +206,39 @@ class PlayerController(
     }
 
     private val listener = object : PlaybackEngine.Listener {
-        override fun onFirstFrame() {
-            everPlayed = true
-            reconnections = 0
-        }
+        override fun onFirstFrame() = recovery.onFirstFrame()
 
         override fun onEnded() {
             val item = _nowPlaying.value ?: return
-            if (item.isVod) {
-                val duration = engine.durationMs()
-                val url = currentUrl
-                // Un serveur qui ferme la connexion peut ressembler à une fin : loin de la fin, c'est une coupure.
-                if (url != null && duration > 0 && engine.positionMs() < duration - PREMATURE_END_MARGIN_MS && everPlayed && reconnections < MAX_RECONNECTIONS) {
-                    reconnectVod(url)
-                    return
-                }
-                pending?.cancel()
-                if (duration > 0) reportProgress(atEnd = true) // durée inconnue : la reprise enregistrée est gardée
-                _ended.tryEmit(item)
-            } else {
+            if (!item.isVod) {
                 onError("STREAM_ENDED") // un direct qui s'arrête est une coupure
+                return
             }
+            val duration = engine.durationMs()
+            // Un serveur qui ferme la connexion peut ressembler à une fin : loin de la fin, c'est une coupure.
+            val action = recovery.onEnded(engine.positionMs(), duration)
+            val url = currentUrl
+            if (action is RecoveryAction.Reconnect && url != null) {
+                reconnect(url, keepPosition = true)
+                return
+            }
+            pending?.cancel()
+            if (duration > 0) reportProgress(atEnd = true) // durée inconnue : la reprise enregistrée est gardée
+            _ended.tryEmit(item)
         }
 
         override fun onError(code: String) {
             val url = currentUrl ?: return
-            val vod = _nowPlaying.value?.isVod == true
-            when {
-                vod && everPlayed && reconnections < MAX_RECONNECTIONS -> reconnectVod(url)
-                vod -> _error.value = code
-                !everPlayed && !triedOtherFormat -> {
-                    triedOtherFormat = true
-                    open(otherFormat(url))
-                }
-                everPlayed && reconnections < MAX_RECONNECTIONS -> {
-                    reconnections++
-                    pending?.cancel()
-                    pending = scope.launch {
-                        delay(RECONNECT_DELAY_MS)
-                        open(url)
-                    }
-                }
-                else -> _error.value = code
+            when (val action = recovery.onError()) {
+                is RecoveryAction.Reconnect -> reconnect(url, action.keepPosition)
+                RecoveryAction.OtherFormat -> open(otherFormat(url))
+                RecoveryAction.GiveUp, RecoveryAction.Finished -> _error.value = code
             }
         }
 
-        /** Film ou épisode coupé : rouvert à la même position après un court délai. */
-        private fun reconnectVod(url: String) {
-            reconnections++
-            val position = engine.positionMs()
+        /** Coupure : flux rouvert après un court délai (un film, à la même position). */
+        private fun reconnect(url: String, keepPosition: Boolean) {
+            val position = if (keepPosition) engine.positionMs() else 0L
             pending?.cancel()
             pending = scope.launch {
                 delay(RECONNECT_DELAY_MS)
@@ -272,10 +255,8 @@ class PlayerController(
 
     companion object {
         const val AUDIO_UNSUPPORTED = "AUDIO_UNSUPPORTED"
-        const val MAX_RECONNECTIONS = 3
-        const val RECONNECT_DELAY_MS = 2_000L
-        /** Une « fin » à plus de 30 s de la durée annoncée est traitée comme une coupure. */
-        const val PREMATURE_END_MARGIN_MS = 30_000L
+        const val MAX_RECONNECTIONS = PlaybackRecovery.MAX_RECONNECTIONS
+        const val RECONNECT_DELAY_MS = PlaybackRecovery.RECONNECT_DELAY_MS
         private const val FPS_POLL_MS = 2_000L
 
         fun otherFormat(url: String): String = when {

@@ -141,4 +141,22 @@ class AppleCoreTest {
         assertEquals("16:9", core.aspectChoices()[core.aspect()])
         assertEquals(false, core.previewEnabled())
     }
+
+    /** Recherche Apple TV (retour du 19/12 : rien trouvé, puis plantage) : chaînes et films trouvés sur le simulateur tvOS. */
+    @Test
+    fun searchFindsChannelsAndMovies() = runBlocking {
+        val core = core()
+        val p = core.playlists.add("P", app.improvedtv.core.xtream.XtreamServer("http://d.tld"), "moi", "secret")
+        val store = core.catalogStore
+        for ((kind, name) in listOf(CatalogKind.LIVE to "FR| TF1 HD", CatalogKind.MOVIE to "FR| Titanic (1997)")) {
+            val generation = store.beginGeneration(p, kind)
+            store.insertCategories(p, kind, generation, listOf(CategoryRow("1", "FR | Tout", 0, "fr")))
+            store.insertItems(p, kind, generation, listOf(ItemRow(7, name, "1", null, null, false, null, null, null, 1, addedAtEpochSeconds = 1)))
+            store.commitGeneration(p, kind, generation, 1, 1)
+        }
+        core.languagesUi.setKept("fr", true)
+        assertEquals(listOf("TF1"), core.vod.search(p, "tf1").channels.map { it.title })
+        assertEquals(listOf(7L), core.vod.search(p, "tita").movies.map { it.id })
+        assertTrue(core.vod.search(p, "x").movies.isEmpty()) // moins de deux lettres : rien, sans erreur
+    }
 }

@@ -128,6 +128,7 @@ class AppleVod internal constructor(private val core: AppleCore) {
         }
     }
 
+    @Throws(Exception::class)
     suspend fun movie(playlistId: Long, movieId: Long): MovieSheet? = withContext(Dispatchers.IO) {
         val item = core.catalogStore.itemsByIds(playlistId, CatalogKind.MOVIE, listOf(movieId)).firstOrNull() ?: return@withContext null
         val details = runCatching { details(playlistId, movieId) }.getOrDefault(TitleDetails())
@@ -139,6 +140,7 @@ class AppleVod internal constructor(private val core: AppleCore) {
         )
     }
 
+    @Throws(Exception::class)
     suspend fun series(playlistId: Long, seriesId: Long): SeriesSheet? = withContext(Dispatchers.IO) {
         val item = core.catalogStore.itemsByIds(playlistId, CatalogKind.SERIES, listOf(seriesId)).firstOrNull() ?: return@withContext null
         val info = seriesInfo(playlistId, seriesId)
@@ -158,6 +160,7 @@ class AppleVod internal constructor(private val core: AppleCore) {
     }
 
     /** Épisode qui suit [episodeId] (enchaînement automatique), ou null en fin de série. */
+    @Throws(Exception::class)
     suspend fun nextEpisode(playlistId: Long, seriesId: Long, episodeId: Long): EpisodeItem? = withContext(Dispatchers.IO) {
         val info = seriesInfo(playlistId, seriesId)
         Episodes.next(info.episodes, episodeId)?.toItem(null)
@@ -166,12 +169,14 @@ class AppleVod internal constructor(private val core: AppleCore) {
     fun setFavorite(playlistId: Long, series: Boolean, id: Long, favorite: Boolean) =
         core.userData.setFavorite(playlistId, kindOf(series), id, favorite)
 
+    @Throws(Exception::class)
     suspend fun movieUrl(playlistId: Long, movieId: Long): String? = withContext(Dispatchers.IO) {
         val credentials = core.session.credentials(playlistId) ?: return@withContext null
         val item = core.catalogStore.itemsByIds(playlistId, CatalogKind.MOVIE, listOf(movieId)).firstOrNull() ?: return@withContext null
         StreamUrls.vod(credentials, movieId, item.containerExtension)
     }
 
+    @Throws(Exception::class)
     suspend fun episodeUrl(playlistId: Long, episode: EpisodeItem): String? = withContext(Dispatchers.IO) {
         val credentials = core.session.credentials(playlistId) ?: return@withContext null
         StreamUrls.episode(credentials, episode.id, episode.containerExtension)
@@ -186,6 +191,7 @@ class AppleVod internal constructor(private val core: AppleCore) {
         )
 
     /** En arrière-plan : le catalogue peut être très gros (l'interface ne se fige pas pendant la frappe). */
+    @Throws(Exception::class)
     suspend fun search(playlistId: Long, query: String): SearchResults = withContext(Dispatchers.IO) { searchNow(playlistId, query) }
 
     private fun searchNow(playlistId: Long, query: String): SearchResults {
@@ -198,6 +204,7 @@ class AppleVod internal constructor(private val core: AppleCore) {
     }
 
     /** Programme d'une chaîne : de 2 h avant à 24 h après ; à défaut, le guide court du fournisseur. */
+    @Throws(Exception::class)
     suspend fun programme(playlistId: Long, streamId: Long, epgChannelId: String?): List<ProgrammeLine> = withContext(Dispatchers.IO) {
         val now = core.nowEpochSeconds()
         val fromGuide = epgChannelId?.let { core.epgStore.programmes(playlistId, it, now - 2 * 3600, now + 24 * 3600) }.orEmpty()

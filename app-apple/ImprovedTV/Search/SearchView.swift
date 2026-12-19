@@ -9,6 +9,8 @@ struct SearchView: View {
     let playlist: SavedPlaylist
     @State private var query = ""
     @State private var results: SearchResults?
+    /// Erreur de la dernière recherche, affichée telle quelle (pour comprendre un cas imprévu).
+    @State private var problem: String?
     @State private var fullScreen = false
     @State private var path = NavigationPath()
 
@@ -18,6 +20,9 @@ struct SearchView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 32) {
+                    if let problem {
+                        Text("Recherche impossible : \(problem)").foregroundStyle(.red)
+                    }
                     if let results {
                         if !results.channels.isEmpty {
                             Text("Chaînes").font(.headline)
@@ -50,8 +55,15 @@ struct SearchView: View {
                 // Courte pause après la dernière lettre, puis recherche en arrière-plan.
                 try? await Task.sleep(for: .milliseconds(350))
                 guard !Task.isCancelled else { return }
-                let found = try? await model.core.vod.search(playlistId: playlist.id, query: query)
-                if !Task.isCancelled { results = found }
+                do {
+                    let found = try await model.core.vod.search(playlistId: playlist.id, query: query)
+                    if !Task.isCancelled {
+                        results = found
+                        problem = nil
+                    }
+                } catch {
+                    if !Task.isCancelled { problem = error.localizedDescription }
+                }
             }
             .navigationDestination(for: Target.self) { target in
                 switch target {

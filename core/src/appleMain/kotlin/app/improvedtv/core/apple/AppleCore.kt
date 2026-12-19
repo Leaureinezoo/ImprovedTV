@@ -211,8 +211,10 @@ class AppleCore(databaseDirectory: String, remoteBaseUrl: String, internal val s
     /** Copie à garder dans UserDefaults (≤ 400 Ko). */
     fun exportBackup(): String = UserDataBackup.export(db)
 
+    @Throws(Exception::class)
     suspend fun enableRemote(): DeviceIdentity = remote.enable()
 
+    @Throws(Exception::class)
     suspend fun syncRemoteNow() = remote.syncNow()
 
     /** Adresse ouverte par le code QR : la page de gestion, déjà déverrouillée (le code n'est jamais envoyé au service). */
@@ -255,12 +257,14 @@ class AppleCore(databaseDirectory: String, remoteBaseUrl: String, internal val s
 
     fun aspectChoices(): List<String> = AspectMode.entries.map { it.label }
 
+    @Throws(Exception::class)
     suspend fun setAspect(index: Int) {
         playerSettings.update { prefs -> prefs.copy(aspect = AspectMode.entries.getOrElse(index) { prefs.aspect }) }.join()
     }
 
     fun previewEnabled(): Boolean = playerSettings.prefs.value.previewEnabled
 
+    @Throws(Exception::class)
     suspend fun setPreviewEnabled(enabled: Boolean) {
         playerSettings.update { it.copy(previewEnabled = enabled) }.join()
     }
@@ -291,6 +295,7 @@ class AppleCore(databaseDirectory: String, remoteBaseUrl: String, internal val s
     }
 
     /** Change un réglage des sous-titres (0 taille, 1 couleur, 2 fond) et attend qu'il soit enregistré. */
+    @Throws(Exception::class)
     suspend fun setSubtitle(setting: Int, index: Int) {
         playerSettings.update { prefs ->
             val s = prefs.subtitles
@@ -304,9 +309,11 @@ class AppleCore(databaseDirectory: String, remoteBaseUrl: String, internal val s
         }.join()
     }
 
+    @Throws(Exception::class)
     suspend fun disableRemote() = remote.disable()
 
     /** Nouvel identifiant et nouveau code : l'ancien ne permet plus rien. */
+    @Throws(Exception::class)
     suspend fun resetRemote(): DeviceIdentity = remote.resetIdentity()
 
     // ------------------------------------------------------------------ playlists
@@ -315,6 +322,7 @@ class AppleCore(databaseDirectory: String, remoteBaseUrl: String, internal val s
      * Ajout d'une playlist : compte vérifié, enregistrement (mot de passe dans le trousseau), puis chargement bloquant ;
      * elle devient active une fois tout chargé. [address] peut être l'adresse complète `get.php?…`.
      */
+    @Throws(Exception::class)
     suspend fun addPlaylist(name: String, address: String, username: String, password: String): AddResult {
         val state = PlaylistForm.onAddressPasted(PlaylistFormState(name = name, username = username, password = password), address)
         PlaylistForm.problem(state)?.let { return AddResult.Rejected(it) }
@@ -408,6 +416,7 @@ class AppleCore(databaseDirectory: String, remoteBaseUrl: String, internal val s
     private val allowedFormats = AtomicReference<Map<Long, Set<OutputFormat>>>(emptyMap())
 
     /** Adresse du direct en M3U8 (le seul format qu'AVPlayer lit) ; null si le fournisseur ne le propose pas. */
+    @Throws(Exception::class)
     suspend fun liveUrl(playlistId: Long, streamId: Long): String? = withContext(Dispatchers.IO) {
         val credentials = session.credentials(playlistId) ?: return@withContext null
         val allowed = allowedFormats.load()[playlistId] ?: runCatching {

@@ -83,6 +83,7 @@ class ApplePlaylists internal constructor(private val core: AppleCore) {
     }
 
     /** [level] : 1 protégée, 2 contrôle parental. Le code sert aussi à déverrouiller la playlist sur la page à distance. */
+    @Throws(Exception::class)
     suspend fun protect(playlistId: Long, level: Int, pin: String) {
         val chosen = ProtectionLevel.entries.getOrNull(level)?.takeIf { it != ProtectionLevel.NONE } ?: return
         withContext(Dispatchers.IO) { protection.protect(playlistId, chosen, pin) }
@@ -91,6 +92,7 @@ class ApplePlaylists internal constructor(private val core: AppleCore) {
         core.session.reloadPlaylists()
     }
 
+    @Throws(Exception::class)
     suspend fun unprotect(playlistId: Long, pin: String): PinResult {
         val result = withContext(Dispatchers.IO) { protection.unprotect(playlistId, pin) }
         if (result == PinCheck.Ok) core.remote.rememberPin(playlistId, null)
@@ -99,6 +101,7 @@ class ApplePlaylists internal constructor(private val core: AppleCore) {
     }
 
     /** Modification : erreur affichable, ou null si enregistrée. [password] vide : mot de passe gardé. */
+    @Throws(Exception::class)
     suspend fun edit(playlistId: Long, name: String, address: String, username: String, password: String): String? =
         when (val result = core.session.edit(playlistId, PlaylistEdit(name, address, username, password))) {
             EditResult.Saved -> null

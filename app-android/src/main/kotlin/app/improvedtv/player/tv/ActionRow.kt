@@ -52,17 +52,16 @@ fun ActionRow(items: List<PlayerActionItem>, modifier: Modifier = Modifier) {
 
 internal fun liveActions(
     isFavorite: Boolean,
-    onList: () -> Unit,
     onProgramme: () -> Unit,
     onAudio: () -> Unit,
     onSubtitles: () -> Unit,
     onFavorite: () -> Unit,
     onOptions: () -> Unit,
 ) = listOf(
-    PlayerActionItem(AppIcons.List, "Liste des chaînes", onClick = onList),
-    PlayerActionItem(AppIcons.Guide, "Programme TV", onClick = onProgramme),
+    // Même ordre que l'Apple TV (audio et sous-titres, favori, programme) ; plus de liste des chaînes (retours du 18/12).
     PlayerActionItem(AppIcons.Audio, "Audio", onClick = onAudio),
     PlayerActionItem(AppIcons.Subtitles, "Sous-titres", onClick = onSubtitles),
     PlayerActionItem(if (isFavorite) AppIcons.Star else AppIcons.StarBorder, if (isFavorite) "Retirer des favoris" else "Ajouter aux favoris", onClick = onFavorite),
+    PlayerActionItem(AppIcons.Guide, "Programme TV", onClick = onProgramme),
     PlayerActionItem(AppIcons.Settings, "Options", onClick = onOptions),
 )

@@ -2,8 +2,11 @@ package app.improvedtv.player.tv
 
 import app.improvedtv.feature.live.tv.TvKey
 
-/** Ce qui est affiché par-dessus l'image en plein écran. */
-enum class LiveOverlay { NONE, BANNER, CHANNEL_LIST, ACTIONS, OPTIONS }
+/**
+ * Ce qui est affiché par-dessus l'image en plein écran : [BANNER] le bandeau (noms du programme en cours et suivant),
+ * [DETAILS] le bandeau avec leur résumé, [ACTIONS] la rangée d'icônes, [OPTIONS] un panneau (pistes, options).
+ */
+enum class LiveOverlay { NONE, BANNER, DETAILS, ACTIONS, OPTIONS }
 
 sealed interface PlayerAction {
     data object ZapNext : PlayerAction
@@ -18,23 +21,29 @@ sealed interface PlayerAction {
 data class LivePlayerTransition(val overlay: LiveOverlay, val action: PlayerAction = PlayerAction.None, val handled: Boolean = true)
 
 /**
- * Plein écran du direct sur télé (spec 1c) : haut / bas = chaîne précédente / suivante avec un bandeau de 3 s ;
- * OK = liste des chaînes par-dessus l'image ; droite ou Menu = rangée d'icônes ; retour ferme ce qui est ouvert,
- * sinon revient aux trois colonnes.
+ * Plein écran du direct sur télé, mêmes commandes que l'Apple TV (retours du 18/12) : gauche / droite = chaîne
+ * précédente / suivante avec le bandeau ; OK = noms du programme, OK de nouveau = leur résumé, puis OK masque ;
+ * haut ou Menu = rangée d'icônes ; bas masque le bandeau ; retour ferme ce qui est ouvert, sinon revient aux trois
+ * colonnes.
  */
 object LivePlayerTvKeys {
     fun reduce(overlay: LiveOverlay, key: TvKey): LivePlayerTransition = when (overlay) {
-        LiveOverlay.NONE, LiveOverlay.BANNER -> when (key) {
-            TvKey.UP -> LivePlayerTransition(LiveOverlay.BANNER, PlayerAction.ZapPrevious)
-            TvKey.DOWN -> LivePlayerTransition(LiveOverlay.BANNER, PlayerAction.ZapNext)
-            TvKey.CENTER -> LivePlayerTransition(LiveOverlay.CHANNEL_LIST)
-            TvKey.RIGHT, TvKey.MENU -> LivePlayerTransition(LiveOverlay.ACTIONS)
-            TvKey.BACK -> if (overlay == LiveOverlay.BANNER) LivePlayerTransition(LiveOverlay.NONE) else LivePlayerTransition(overlay, PlayerAction.Close)
-            TvKey.LEFT -> LivePlayerTransition(overlay)
+        LiveOverlay.NONE, LiveOverlay.BANNER, LiveOverlay.DETAILS -> when (key) {
+            TvKey.LEFT -> LivePlayerTransition(LiveOverlay.BANNER, PlayerAction.ZapPrevious)
+            TvKey.RIGHT -> LivePlayerTransition(LiveOverlay.BANNER, PlayerAction.ZapNext)
+            TvKey.CENTER -> LivePlayerTransition(
+                when (overlay) {
+                    LiveOverlay.NONE -> LiveOverlay.BANNER
+                    LiveOverlay.BANNER -> LiveOverlay.DETAILS
+                    else -> LiveOverlay.NONE
+                },
+            )
+            TvKey.UP, TvKey.MENU -> LivePlayerTransition(LiveOverlay.ACTIONS)
+            TvKey.DOWN -> LivePlayerTransition(LiveOverlay.NONE)
+            TvKey.BACK -> if (overlay == LiveOverlay.NONE) LivePlayerTransition(overlay, PlayerAction.Close) else LivePlayerTransition(LiveOverlay.NONE)
         }
-        LiveOverlay.CHANNEL_LIST, LiveOverlay.ACTIONS -> when (key) {
-            TvKey.BACK -> LivePlayerTransition(LiveOverlay.NONE)
-            TvKey.MENU -> LivePlayerTransition(if (overlay == LiveOverlay.ACTIONS) LiveOverlay.NONE else LiveOverlay.ACTIONS)
+        LiveOverlay.ACTIONS -> when (key) {
+            TvKey.BACK, TvKey.MENU -> LivePlayerTransition(LiveOverlay.NONE)
             else -> LivePlayerTransition(overlay, handled = false)
         }
         LiveOverlay.OPTIONS -> when (key) {

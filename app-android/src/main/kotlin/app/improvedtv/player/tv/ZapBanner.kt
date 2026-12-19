@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -23,9 +24,19 @@ import app.improvedtv.feature.live.tv.hour
 import app.improvedtv.ui.ChannelLogo
 import app.improvedtv.ui.theme.NuitBleutee
 
-/** Bandeau du bas : logo, nom + badge, programme en cours avec progression, programme suivant. */
+/**
+ * Bandeau du bas : logo, nom + badge, programme en cours avec progression, programme suivant ; leur résumé si
+ * [details] (second OK en plein écran), sinon l'indication « OK : résumé ».
+ */
 @Composable
-fun ZapBanner(row: ChannelRow, programme: NowNext?, nowEpochSeconds: Long, modifier: Modifier = Modifier, below: @Composable () -> Unit = {}) {
+fun ZapBanner(
+    row: ChannelRow,
+    programme: NowNext?,
+    nowEpochSeconds: Long,
+    modifier: Modifier = Modifier,
+    details: Boolean = false,
+    below: @Composable () -> Unit = {},
+) {
     Column(
         modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000)))).padding(horizontal = 48.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -40,8 +51,15 @@ fun ZapBanner(row: ChannelRow, programme: NowNext?, nowEpochSeconds: Long, modif
                 programme?.now?.let { now ->
                     Text("${hour(now.startEpochSeconds)} – ${hour(now.stopEpochSeconds)} · ${now.title}", color = Color.White)
                     Column(Modifier.fillMaxWidth(0.6f)) { NowLine(now.copy(title = ""), nowEpochSeconds) }
+                    if (details) now.description?.let { Text(it, color = NuitBleutee.TextSecondary, maxLines = 4, overflow = TextOverflow.Ellipsis) }
                 }
-                programme?.next?.let { next -> Text("Ensuite · ${hour(next.startEpochSeconds)} ${next.title}", color = NuitBleutee.TextSecondary) }
+                programme?.next?.let { next ->
+                    Text("Ensuite · ${hour(next.startEpochSeconds)} ${next.title}", color = NuitBleutee.TextSecondary)
+                    if (details) next.description?.let { Text(it, color = NuitBleutee.TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                }
+                if (!details && programme?.now != null) {
+                    Text("OK : résumé", color = NuitBleutee.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                }
             }
         }
         below()

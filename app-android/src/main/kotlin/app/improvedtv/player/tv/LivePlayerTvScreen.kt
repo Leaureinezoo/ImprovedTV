@@ -8,6 +8,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -21,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -76,19 +78,10 @@ fun LivePlayerTvScreen(
     LaunchedEffect(row.item.id) { programme = vm.nowNext(row) }
     LaunchedEffect(overlay, row.item.id) {
         if (overlay == LiveOverlay.NONE) runCatching { rootFocus.requestFocus() }
-        if (overlay == LiveOverlay.BANNER) {
+        if (overlay == LiveOverlay.BANNER || overlay == LiveOverlay.DETAILS) {
             runCatching { rootFocus.requestFocus() }
-            delay(3_000)
+            delay(if (overlay == LiveOverlay.DETAILS) 15_000 else 5_000)
             overlay = LiveOverlay.NONE
-        }
-    }
-
-    fun play(next: ChannelRow) {
-        scope.launch {
-            val item = vm.nowPlaying(next) ?: return@launch
-            player.play(item)
-            row = next
-            onRowChange(next)
         }
     }
 
@@ -138,15 +131,16 @@ fun LivePlayerTvScreen(
         when (overlay) {
             LiveOverlay.NONE -> Unit
             LiveOverlay.BANNER -> ZapBanner(row, programme, nowEpochSeconds(), Modifier.align(Alignment.BottomCenter))
-            LiveOverlay.CHANNEL_LIST -> ChannelOverlay(vm, row.item.id, onPick = { picked ->
-                play(picked)
-                overlay = LiveOverlay.BANNER
-            }, modifier = Modifier.align(Alignment.CenterStart))
-            LiveOverlay.ACTIONS -> ZapBanner(row, programme, nowEpochSeconds(), Modifier.align(Alignment.BottomCenter)) {
+            LiveOverlay.DETAILS -> ZapBanner(row, programme, nowEpochSeconds(), Modifier.align(Alignment.BottomCenter), details = true)
+            // Rangée d'icônes en haut de l'image (ouverte par « haut »), comme sur l'Apple TV.
+            LiveOverlay.ACTIONS -> Box(
+                Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Color(0xE6000000), Color.Transparent)))
+                    .padding(horizontal = 48.dp, vertical = 24.dp),
+            ) {
                 ActionRow(
                     liveActions(
                         isFavorite = row.isFavorite,
-                        onList = { overlay = LiveOverlay.CHANNEL_LIST },
                         onProgramme = { onOpenProgramme(row) },
                         onAudio = { panel = SidePanel.AUDIO; overlay = LiveOverlay.OPTIONS },
                         onSubtitles = { panel = SidePanel.TEXT; overlay = LiveOverlay.OPTIONS },

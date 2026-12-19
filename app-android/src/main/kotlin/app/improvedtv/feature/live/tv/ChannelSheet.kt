@@ -53,8 +53,9 @@ private val hourFormat = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.sy
 fun hour(epochSeconds: Long): String = hourFormat.format(Instant.ofEpochSecond(epochSeconds))
 
 /**
- * Colonne de droite : aperçu vidéo (focusable : OK = plein écran), programme en cours et suivant de la chaîne
- * surlignée, puis les boutons de la fiche (Favori, Programme TV). Conçue pour accueillir d'autres boutons.
+ * Colonne de droite : aperçu vidéo (focusable : OK = plein écran), noms du programme en cours et suivant de la chaîne
+ * surlignée, puis les boutons de la fiche en icônes, comme sur l'Apple TV : plein écran (si aperçu), programme TV,
+ * favori. Conçue pour accueillir d'autres boutons.
  */
 @Composable
 fun ChannelSheet(
@@ -103,13 +104,12 @@ fun ChannelSheet(
                 Modifier.focusRequester(buttonsFocus).onFocusChanged { if (it.hasFocus) onButtonsFocused() }.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Button(onClick = { onToggleFavorite(row) }) {
-                    Icon(if (row.isFavorite) AppIcons.Star else AppIcons.StarBorder, contentDescription = null)
-                    Text(if (row.isFavorite) "Retirer des favoris" else "Favori", Modifier.padding(start = 8.dp))
+                if (previewing == row.item.id) {
+                    Button(onClick = onOpenFullscreen) { Icon(AppIcons.Fullscreen, contentDescription = "Plein écran") }
                 }
-                Button(onClick = { onOpenProgramme(row) }) {
-                    Icon(AppIcons.Guide, contentDescription = null)
-                    Text("Programme TV", Modifier.padding(start = 8.dp))
+                Button(onClick = { onOpenProgramme(row) }) { Icon(AppIcons.Guide, contentDescription = "Programme TV") }
+                Button(onClick = { onToggleFavorite(row) }) {
+                    Icon(if (row.isFavorite) AppIcons.Star else AppIcons.StarBorder, contentDescription = if (row.isFavorite) "Retirer des favoris" else "Favori")
                 }
             }
         }

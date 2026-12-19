@@ -43,21 +43,33 @@ class LivePlayerTvScreenTest {
         compose.waitUntil(5_000) { compose.onAllNodes(androidx.compose.ui.test.hasTestTag("tvPlayer")).fetchSemanticsNodes().isNotEmpty() }
     }
 
+    /** Haut ouvre la rangée d'icônes, déjà sur la première (« Audio ») ; plus d'icône « Liste des chaînes ». */
     @Test
-    fun selectedIconShowsItsLabel() {
+    fun upOpensActionsOnAudio() {
         openFullscreen()
-        press(Key.DirectionRight)
-        compose.onNodeWithText("Liste des chaînes").assertExists()
-        press(Key.DirectionRight)
-        press(Key.DirectionRight)
+        press(Key.DirectionUp)
         compose.onNodeWithText("Audio").assertExists()
+        assertEquals(0, compose.onAllNodes(hasText("Liste des chaînes")).fetchSemanticsNodes().size)
+    }
+
+    /** Droite zappe (un nouveau flux s'ouvre) ; OK affiche les noms, OK de nouveau le résumé. */
+    @Test
+    fun rightZapsAndOkShowsInfoThenSummary() {
+        openFullscreen()
+        val before = app.engine.loads.size
+        press(Key.DirectionRight)
+        compose.waitUntil(5_000) { app.engine.loads.size > before }
+        press(Key.DirectionDown) // masque le bandeau du zap
+        press(Key.DirectionCenter)
+        compose.onNodeWithText("OK : résumé").assertExists()
+        press(Key.DirectionCenter)
+        assertEquals(0, compose.onAllNodes(hasText("OK : résumé")).fetchSemanticsNodes().size)
     }
 
     @Test
     fun audioTrackSwitchesFromActions() {
         openFullscreen()
-        press(Key.DirectionRight)            // rangée d'icônes, focus sur « Liste des chaînes »
-        repeat(2) { press(Key.DirectionRight) } // « Programme TV » est désactivée : on arrive sur « Audio »
+        press(Key.DirectionUp)               // rangée d'icônes, focus sur « Audio »
         press(Key.DirectionCenter)
         compose.onNodeWithText("Anglais · 5.1 · Dolby Digital").assertExists()
         press(Key.DirectionDown)

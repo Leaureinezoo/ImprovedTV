@@ -22,9 +22,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
+import androidx.compose.ui.text.font.FontWeight
 import androidx.tv.material3.Button
 import androidx.tv.material3.Icon
 import androidx.tv.material3.ListItem
+import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import app.improvedtv.feature.live.ChannelRow
 import app.improvedtv.feature.live.LiveCategory
@@ -75,7 +77,19 @@ fun ChannelColumn(
                 },
                 supportingContent = row.now?.let { now -> { Text(now.title, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
                 leadingContent = { ChannelLogo(row.item.imageUrl, row.name.title, 40.dp) },
-                trailingContent = if (row.isFavorite) ({ Icon(AppIcons.Star, contentDescription = "Favori") }) else null,
+                // À droite : le favori, et « En cours » pour la chaîne en aperçu (comme sur l'Apple TV).
+                trailingContent = if (row.isFavorite || row.item.id == previewing) {
+                    {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (row.isFavorite) Icon(AppIcons.Star, contentDescription = "Favori")
+                            if (row.item.id == previewing) {
+                                Text("En cours", color = NuitBleutee.Accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                } else {
+                    null
+                },
                 modifier = Modifier.onFocusChanged { if (it.isFocused) onHighlight(row) },
             )
         }

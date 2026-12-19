@@ -6,32 +6,43 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 
-/** Spec 1c, plein écran du direct sur télé. */
+/** Plein écran du direct sur télé, mêmes commandes que l'Apple TV (retours du 18/12). */
 class LivePlayerTvKeysTest {
-    @Test fun upDownZapWithBanner() {
-        val down = reduce(LiveOverlay.NONE, TvKey.DOWN)
-        assertEquals(PlayerAction.ZapNext, down.action)
-        assertEquals(LiveOverlay.BANNER, down.overlay)
-        assertEquals(PlayerAction.ZapPrevious, reduce(LiveOverlay.NONE, TvKey.UP).action)
+    @Test fun leftRightZapWithBanner() {
+        val right = reduce(LiveOverlay.NONE, TvKey.RIGHT)
+        assertEquals(PlayerAction.ZapNext, right.action)
+        assertEquals(LiveOverlay.BANNER, right.overlay)
+        assertEquals(PlayerAction.ZapPrevious, reduce(LiveOverlay.NONE, TvKey.LEFT).action)
     }
 
-    @Test fun zappingAgainFromBanner() = assertEquals(PlayerAction.ZapNext, reduce(LiveOverlay.BANNER, TvKey.DOWN).action)
+    @Test fun zappingAgainFromBannerOrDetails() {
+        assertEquals(PlayerAction.ZapNext, reduce(LiveOverlay.BANNER, TvKey.RIGHT).action)
+        assertEquals(LiveOverlay.BANNER, reduce(LiveOverlay.DETAILS, TvKey.LEFT).overlay)
+    }
 
-    @Test fun okOpensChannelList() = assertEquals(LiveOverlay.CHANNEL_LIST, reduce(LiveOverlay.NONE, TvKey.CENTER).overlay)
+    @Test fun okShowsNamesThenSummaryThenHides() {
+        assertEquals(LiveOverlay.BANNER, reduce(LiveOverlay.NONE, TvKey.CENTER).overlay)
+        assertEquals(LiveOverlay.DETAILS, reduce(LiveOverlay.BANNER, TvKey.CENTER).overlay)
+        assertEquals(LiveOverlay.NONE, reduce(LiveOverlay.DETAILS, TvKey.CENTER).overlay)
+    }
 
-    @Test fun rightOpensActions() = assertEquals(LiveOverlay.ACTIONS, reduce(LiveOverlay.NONE, TvKey.RIGHT).overlay)
+    @Test fun upOrMenuOpensActions() {
+        assertEquals(LiveOverlay.ACTIONS, reduce(LiveOverlay.NONE, TvKey.UP).overlay)
+        assertEquals(LiveOverlay.ACTIONS, reduce(LiveOverlay.BANNER, TvKey.MENU).overlay)
+    }
 
-    @Test fun menuOpensActions() = assertEquals(LiveOverlay.ACTIONS, reduce(LiveOverlay.NONE, TvKey.MENU).overlay)
+    @Test fun downHidesTheBanner() = assertEquals(LiveOverlay.NONE, reduce(LiveOverlay.DETAILS, TvKey.DOWN).overlay)
 
     @Test fun backClosesOverlayThenLeaves() {
         assertEquals(LiveOverlay.NONE, reduce(LiveOverlay.ACTIONS, TvKey.BACK).overlay)
+        assertEquals(LiveOverlay.NONE, reduce(LiveOverlay.DETAILS, TvKey.BACK).overlay)
         assertEquals(LiveOverlay.ACTIONS, reduce(LiveOverlay.OPTIONS, TvKey.BACK).overlay) // des options, on revient aux icônes
         assertEquals(PlayerAction.Close, reduce(LiveOverlay.NONE, TvKey.BACK).action)
     }
 
     @Test fun keysInsideOverlaysAreLeftToThem() {
-        assertFalse(reduce(LiveOverlay.CHANNEL_LIST, TvKey.DOWN).handled) // la liste se parcourt normalement
-        assertFalse(reduce(LiveOverlay.ACTIONS, TvKey.RIGHT).handled)     // d'une icône à l'autre
+        assertFalse(reduce(LiveOverlay.ACTIONS, TvKey.RIGHT).handled) // d'une icône à l'autre
+        assertFalse(reduce(LiveOverlay.ACTIONS, TvKey.CENTER).handled)
         assertFalse(reduce(LiveOverlay.OPTIONS, TvKey.CENTER).handled)
     }
 }

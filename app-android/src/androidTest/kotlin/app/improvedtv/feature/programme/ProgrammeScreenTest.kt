@@ -37,8 +37,7 @@ class ProgrammeScreenTest {
         compose.setContent { TvInputMode { Root(app.container, television = true) } }
         compose.waitUntil(10_000) { has("TF1") }
         compose.waitForIdle()
-        press(Key.DirectionRight) // de la chaîne aux boutons de la fiche (« Favori »)
-        press(Key.DirectionRight) // « Programme TV »
+        press(Key.DirectionRight) // de la chaîne aux boutons de la fiche : sans aperçu, le premier est « Programme TV »
         press(Key.DirectionCenter)
         compose.waitUntil(5_000) { has("Aujourd'hui") }
         compose.waitUntil(5_000) { has("Le JT") }

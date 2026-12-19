@@ -3,6 +3,7 @@ package app.improvedtv.ui.theme
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.List
@@ -42,6 +43,7 @@ object AppIcons {
     val Settings = Icons.Rounded.Settings
     val List = Icons.AutoMirrored.Rounded.List
     val Guide = Icons.Rounded.CalendarMonth
+    val Fullscreen = Icons.Rounded.Fullscreen
     val Audio = Icons.Rounded.Audiotrack
     val Subtitles = Icons.Rounded.Subtitles
     val Star = Icons.Rounded.Star

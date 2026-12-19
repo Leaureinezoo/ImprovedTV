@@ -146,5 +146,11 @@ private fun TrackChoice(label: String, selected: Boolean, enabled: Boolean, modi
 fun playbackMessage(error: String?): String? = when (error) {
     null -> null
     PlayerController.AUDIO_UNSUPPORTED -> "Son Dolby pas encore pris en charge sur cet appareil"
-    else -> "Lecture impossible ($error)"
+    "ERROR_CODE_DECODING_FAILED", "ERROR_CODE_DECODER_INIT_FAILED", "ERROR_CODE_DECODER_QUERY_FAILED",
+    "ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES", "ERROR_CODE_DECODING_FORMAT_UNSUPPORTED",
+    -> "Cet appareil ne sait pas décoder cette vidéo (format trop lourd, par exemple 4K HEVC 10 bits)."
+    "ERROR_CODE_IO_NETWORK_CONNECTION_FAILED", "ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT", "ERROR_CODE_TIMEOUT",
+    -> "Le serveur ne répond pas. Réessaie dans un instant."
+    "ERROR_CODE_IO_BAD_HTTP_STATUS", "ERROR_CODE_IO_FILE_NOT_FOUND" -> "Ce contenu n'est pas disponible chez le fournisseur."
+    else -> "Lecture impossible ($error)" // code gardé : il aide à comprendre un cas imprévu
 }

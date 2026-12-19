@@ -173,3 +173,21 @@ class AppearanceSettings(private val store: AppearanceStore) {
         store.write(mode.name)
     }
 }
+
+/**
+ * Boutons de la télé : par défaut, un bouton sélectionné devient clair et son icône reste claire (invisible, retour
+ * de l'émulateur Google TV du 19/12). Ici, l'icône prend la couleur du fond quand le bouton est sélectionné.
+ */
+object TvButtons {
+    @Composable
+    fun colors() = androidx.tv.material3.ButtonDefaults.colors(
+        focusedContainerColor = androidx.tv.material3.MaterialTheme.colorScheme.onSurface,
+        focusedContentColor = androidx.tv.material3.MaterialTheme.colorScheme.surface,
+    )
+
+    @Composable
+    fun iconColors() = androidx.tv.material3.IconButtonDefaults.colors(
+        focusedContainerColor = androidx.tv.material3.MaterialTheme.colorScheme.onSurface,
+        focusedContentColor = androidx.tv.material3.MaterialTheme.colorScheme.surface,
+    )
+}

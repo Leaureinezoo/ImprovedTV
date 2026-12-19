@@ -43,6 +43,7 @@ import app.improvedtv.feature.live.LiveViewModel
 import app.improvedtv.player.PlayerController
 import app.improvedtv.player.VideoSurface
 import app.improvedtv.ui.theme.AppIcons
+import app.improvedtv.ui.theme.TvButtons
 import app.improvedtv.ui.theme.NuitBleutee
 import java.time.Instant
 import java.time.ZoneId
@@ -100,15 +101,17 @@ fun ChannelSheet(
             }
             programme?.next?.let { next -> Text("Ensuite · ${hour(next.startEpochSeconds)} ${next.title}", color = NuitBleutee.TextSecondary) }
             // Défile si les boutons ne tiennent pas dans la colonne (« Retirer des favoris » est long) : aucun n'est écrasé.
+            // Marges autour des boutons : un bouton sélectionné grossit sans être coupé sur les bords.
             Row(
-                Modifier.focusRequester(buttonsFocus).onFocusChanged { if (it.hasFocus) onButtonsFocused() }.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.focusRequester(buttonsFocus).onFocusChanged { if (it.hasFocus) onButtonsFocused() }
+                    .horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (previewing == row.item.id) {
-                    Button(onClick = onOpenFullscreen) { Icon(AppIcons.Fullscreen, contentDescription = "Plein écran") }
+                    Button(onClick = onOpenFullscreen, colors = TvButtons.colors()) { Icon(AppIcons.Fullscreen, contentDescription = "Plein écran") }
                 }
-                Button(onClick = { onOpenProgramme(row) }) { Icon(AppIcons.Guide, contentDescription = "Programme TV") }
-                Button(onClick = { onToggleFavorite(row) }) {
+                Button(onClick = { onOpenProgramme(row) }, colors = TvButtons.colors()) { Icon(AppIcons.Guide, contentDescription = "Programme TV") }
+                Button(onClick = { onToggleFavorite(row) }, colors = TvButtons.colors()) {
                     Icon(if (row.isFavorite) AppIcons.Star else AppIcons.StarBorder, contentDescription = if (row.isFavorite) "Retirer des favoris" else "Favori")
                 }
             }

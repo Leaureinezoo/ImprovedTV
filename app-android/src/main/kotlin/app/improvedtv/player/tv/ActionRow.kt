@@ -23,6 +23,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.IconButton
 import androidx.tv.material3.Text
 import app.improvedtv.ui.theme.AppIcons
+import app.improvedtv.ui.theme.TvButtons
 
 /** Icône de la rangée du lecteur ; [enabled] faux pour une icône pas encore utilisable. */
 data class PlayerActionItem(val icon: ImageVector, val label: String, val enabled: Boolean = true, val onClick: () -> Unit)
@@ -41,6 +42,7 @@ fun ActionRow(items: List<PlayerActionItem>, modifier: Modifier = Modifier) {
                     IconButton(
                         onClick = item.onClick,
                         enabled = item.enabled,
+                        colors = TvButtons.iconColors(),
                         modifier = Modifier.then(if (index == 0) Modifier.focusRequester(first) else Modifier)
                             .onFocusChanged { if (it.isFocused) focusedLabel = item.label },
                     ) { Icon(item.icon, contentDescription = item.label) }

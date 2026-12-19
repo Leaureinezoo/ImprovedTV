@@ -21,6 +21,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import app.improvedtv.ui.theme.AppIcons
+import app.improvedtv.ui.theme.TvButtons
 import app.improvedtv.ui.theme.NuitBleutee
 
 enum class TvTab(val label: String) { LIVE("Direct"), MOVIES("Films"), SERIES("Séries") }
@@ -53,10 +54,10 @@ fun TvHome(tab: TvTab, onTab: (TvTab) -> Unit, onSearch: () -> Unit, onOpenSetti
                 }
             }
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = onSearch, modifier = Modifier.focusProperties { up = FocusRequester.Cancel }) {
+            IconButton(onClick = onSearch, colors = TvButtons.iconColors(), modifier = Modifier.focusProperties { up = FocusRequester.Cancel }) {
                 Icon(AppIcons.Search, contentDescription = "Rechercher")
             }
-            IconButton(onClick = onOpenSettings, modifier = Modifier.focusProperties { up = FocusRequester.Cancel; right = FocusRequester.Cancel }) {
+            IconButton(onClick = onOpenSettings, colors = TvButtons.iconColors(), modifier = Modifier.focusProperties { up = FocusRequester.Cancel; right = FocusRequester.Cancel }) {
                 Icon(AppIcons.Settings, contentDescription = "Réglages")
             }
         }

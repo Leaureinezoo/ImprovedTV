@@ -40,7 +40,7 @@ struct VodPlayerView: View {
     }
 }
 
-/// Lecteur d'Apple : commandes natives (pause, avance et retour, pistes, sous-titres).
+/// Lecteur d'Apple (MP4…) avec la barre de commandes commune, comme le second lecteur et Google TV.
 /// Avancement enregistré toutes les 10 s et en quittant ; fin signalée pour l'épisode suivant.
 struct AppleVodPlayerView: View {
     let playback: VodPlayback
@@ -49,19 +49,13 @@ struct AppleVodPlayerView: View {
     /// Échec du lecteur d'Apple : position atteinte, pour que le second lecteur reprenne.
     let onFailure: (Int64?) -> Void
     @StateObject private var controller = VodPlayerController()
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            VideoPlayer(player: controller.player).ignoresSafeArea()
-            if let problem = controller.problem {
-                VStack(spacing: 16) {
-                    Image(systemName: "exclamationmark.triangle.fill").font(.largeTitle)
-                    Text(problem).multilineTextAlignment(.center)
-                }
-                .padding(40)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
-            }
+            VideoLayerView(player: controller.player).ignoresSafeArea()
+            VodControlsView(transport: controller, title: playback.title, message: nil, problem: controller.problem, onClose: { dismiss() })
         }
         .onAppear { controller.start(playback, onProgress: onProgress, onEnded: onEnded, onFailure: onFailure) }
         .onDisappear { controller.finish() }
@@ -69,8 +63,51 @@ struct AppleVodPlayerView: View {
 }
 
 @MainActor
-final class VodPlayerController: ObservableObject {
+final class VodPlayerController: ObservableObject, VodTransport {
     let player = AVPlayer()
+    private var audioGroup: AVMediaSelectionGroup?
+    private var subtitleGroup: AVMediaSelectionGroup?
+
+    var currentPosition: Double {
+        let seconds = player.currentTime().seconds
+        return seconds.isFinite ? seconds : 0
+    }
+
+    var currentDuration: Double {
+        let seconds = player.currentItem?.duration.seconds ?? 0
+        return seconds.isFinite ? seconds : 0
+    }
+
+    var isPaused: Bool { player.rate == 0 }
+
+    func togglePause() {
+        if player.rate == 0 { player.play() } else { player.pause() }
+    }
+
+    func seek(by seconds: Double) {
+        let target = max(0, currentPosition + seconds)
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 600))
+    }
+
+    /// Pistes du fichier (groupes de sélection d'AVFoundation).
+    func tracks(audio: Bool) async -> [VodTrack] {
+        guard let item = player.currentItem,
+              let group = try? await item.asset.loadMediaSelectionGroup(for: audio ? .audible : .legible) else { return [] }
+        if audio { audioGroup = group } else { subtitleGroup = group }
+        let selected = item.currentMediaSelection.selectedMediaOption(in: group)
+        return group.options.enumerated().map { index, option in
+            VodTrack(id: String(index), label: option.displayName, selected: option == selected)
+        }
+    }
+
+    func select(audio: Bool, id: String?) {
+        guard let item = player.currentItem, let group = audio ? audioGroup : subtitleGroup else { return }
+        guard let id, let index = Int(id), group.options.indices.contains(index) else {
+            if !audio { item.select(nil, in: group) }
+            return
+        }
+        item.select(group.options[index], in: group)
+    }
     @Published var problem: String?
     private var timeObserver: Any?
     private var statusObservation: NSKeyValueObservation?

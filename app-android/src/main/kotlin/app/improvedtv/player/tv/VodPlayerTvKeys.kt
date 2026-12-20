@@ -22,9 +22,9 @@ sealed interface VodAction {
 data class VodTransition(val overlay: VodOverlay, val action: VodAction = VodAction.None, val handled: Boolean = true)
 
 /**
- * Films et séries sur télé (spec 1c) : OK = lecture / pause ; gauche / droite = −10 s / +10 s, plus vite si l'on
- * maintient la touche ([SeekAccelerator]), y compris quand la barre de progression est affichée ; bas ou Menu = icônes,
- * haut y revient à la barre ; retour ferme ce qui est ouvert, sinon quitte.
+ * Films et séries sur télé : OK = lecture / pause ; gauche / droite = −10 s / +10 s, plus vite si l'on maintient la
+ * touche ([SeekAccelerator]), y compris quand la barre de progression est affichée ; haut ou Menu = icônes, bas = barre
+ * seule (comme le direct et l'Apple TV, retour du 20/12) ; retour ferme ce qui est ouvert, sinon quitte.
  */
 object VodPlayerTvKeys {
     fun reduce(overlay: VodOverlay, key: TvKey, repeatCount: Int): VodTransition = when (overlay) {
@@ -32,13 +32,13 @@ object VodPlayerTvKeys {
             TvKey.CENTER -> VodTransition(VodOverlay.PROGRESS, VodAction.TogglePause)
             TvKey.LEFT -> VodTransition(VodOverlay.PROGRESS, VodAction.SeekBy(-SeekAccelerator.stepMs(repeatCount)))
             TvKey.RIGHT -> VodTransition(VodOverlay.PROGRESS, VodAction.SeekBy(SeekAccelerator.stepMs(repeatCount)))
-            TvKey.DOWN, TvKey.MENU -> VodTransition(VodOverlay.CONTROLS)
-            TvKey.UP -> VodTransition(VodOverlay.PROGRESS)
+            TvKey.UP, TvKey.MENU -> VodTransition(VodOverlay.CONTROLS)
+            TvKey.DOWN -> VodTransition(VodOverlay.PROGRESS)
             TvKey.BACK -> if (overlay == VodOverlay.NONE) VodTransition(VodOverlay.NONE, VodAction.Close) else VodTransition(VodOverlay.NONE)
         }
         VodOverlay.CONTROLS -> when (key) {
             TvKey.BACK, TvKey.MENU -> VodTransition(VodOverlay.NONE)
-            TvKey.UP -> VodTransition(VodOverlay.PROGRESS)
+            TvKey.DOWN -> VodTransition(VodOverlay.PROGRESS)
             else -> VodTransition(overlay, handled = false)
         }
         VodOverlay.OPTIONS -> when (key) {

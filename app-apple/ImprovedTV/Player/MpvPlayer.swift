@@ -70,16 +70,21 @@ final class MpvEngine: @unchecked Sendable {
     }
     func seek(by seconds: Double) { command(["seek", String(format: "%.0f", seconds), "relative"]) }
 
-    /// Piste audio suivante ; renvoie son nom pour l'afficher.
-    func nextAudio() -> String {
-        command(["cycle", "aid"])
-        return "Audio : " + (trackName("audio") ?? "piste suivante")
+    /// Pistes « audio » ou « sub » du fichier, avec la piste en cours.
+    func tracks(type: String) -> [VodTrack] {
+        guard let count = Int(string("track-list/count") ?? "") else { return [] }
+        return (0..<count).compactMap { index in
+            guard string("track-list/\(index)/type") == type, let id = string("track-list/\(index)/id") else { return nil }
+            let parts = [string("track-list/\(index)/lang")?.uppercased(), string("track-list/\(index)/title"), string("track-list/\(index)/codec")]
+            let label = parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+            return VodTrack(id: id, label: label.isEmpty ? "Piste \(id)" : label, selected: string("track-list/\(index)/selected") == "yes")
+        }
     }
 
-    /// Sous-titres suivants (y compris désactivés).
-    func nextSubtitles() -> String {
-        command(["cycle", "sid"])
-        return trackName("sub").map { "Sous-titres : \($0)" } ?? "Sous-titres désactivés"
+    /// Choisit une piste ; [id] nul : sous-titres désactivés.
+    func select(type: String, id: String?) {
+        guard let h = handle else { return }
+        mpv_set_property_string(h, type == "audio" ? "aid" : "sid", id ?? "no")
     }
 
     var position: Double { double("time-pos") }
@@ -95,13 +100,6 @@ final class MpvEngine: @unchecked Sendable {
         }
         context?.release()
         context = nil
-    }
-
-    private func trackName(_ kind: String) -> String? {
-        guard string("current-tracks/\(kind)/id") != nil else { return nil }
-        let title = string("current-tracks/\(kind)/title")
-        let lang = string("current-tracks/\(kind)/lang")
-        return [lang?.uppercased(), title].compactMap { $0 }.joined(separator: " · ").nilIfEmpty ?? "piste \(string("current-tracks/\(kind)/id") ?? "")"
     }
 
     private func command(_ args: [String]) {
@@ -215,33 +213,26 @@ final class MpvViewController: UIViewController {
     }
 }
 
-/// État affiché par-dessus la vidéo mpv.
+/// État du second lecteur, piloté par la barre de commandes commune (VodControlsView).
 @MainActor
-final class MpvState: ObservableObject {
+final class MpvState: ObservableObject, VodTransport {
     let engine = MpvEngine()
     @Published var position = 0.0
     @Published var duration = 0.0
     @Published var paused = false
     @Published var toast: String?
     @Published var problem: String?
-    @Published var controlsVisible = true
-    private var hideTask: Task<Void, Never>?
 
-    func showControls(_ message: String? = nil) {
-        toast = message
-        controlsVisible = true
-        hideTask?.cancel()
-        hideTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(4))
-            guard !Task.isCancelled else { return }
-            self?.controlsVisible = false
-            self?.toast = nil
-        }
-    }
+    var currentPosition: Double { position }
+    var currentDuration: Double { duration }
+    var isPaused: Bool { paused }
+    func togglePause() { engine.togglePause() }
+    func seek(by seconds: Double) { engine.seek(by: seconds) }
+    func tracks(audio: Bool) async -> [VodTrack] { engine.tracks(type: audio ? "audio" : "sub") }
+    func select(audio: Bool, id: String?) { engine.select(type: audio ? "audio" : "sub", id: id) }
 }
 
-/// Lecteur mpv : OK ou lecture/pause, gauche et droite ±10 s, haut piste audio suivante, bas sous-titres suivants,
-/// Menu pour quitter. Avancement remonté toutes les 10 s et en quittant.
+/// Second lecteur (MKV, AVI…) avec la barre de commandes commune. Avancement remonté toutes les 10 s et en quittant.
 struct MpvPlayerView: View {
     let playback: VodPlayback
     let onProgress: (Int64, Int64) -> Void
@@ -253,55 +244,15 @@ struct MpvPlayerView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        Button { state.engine.togglePause(); state.showControls() } label: {
-            ZStack(alignment: .bottom) {
-                MpvSurface(
-                    engine: state.engine, url: playback.url, startSeconds: playback.startMs.map { Double($0) / 1000 },
-                    options: (playback.subtitles.map(SubtitleStyling.mpvOptions) ?? []) + AspectVideoView.mpvOptions(playback.aspect)
-                )
-                    .ignoresSafeArea()
-                if state.controlsVisible || state.paused {
-                    VStack(alignment: .leading, spacing: 12) {
-                        if let toast = state.toast { Text(toast).font(.headline) }
-                        Text(playback.title).font(.title3.bold()).lineLimit(1)
-                        ProgressView(value: state.duration > 0 ? min(state.position / state.duration, 1) : 0)
-                        HStack {
-                            Text(DurationText.clock(state.position))
-                            Spacer()
-                            Text("▲ audio · ▼ sous-titres · ◀ ▶ 10 s").foregroundStyle(.secondary)
-                            Spacer()
-                            Text(DurationText.clock(state.duration))
-                        }
-                        .font(.caption)
-                        .monospacedDigit()
-                    }
-                    .padding(40)
-                    .background(LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom))
-                    .foregroundStyle(.white) // toujours lisible sur la vidéo, même avec le thème clair
-                    .environment(\.colorScheme, .dark)
-                }
-                if let problem = state.problem {
-                    Text(problem)
-                        .multilineTextAlignment(.center)
-                        .padding(40)
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
-                        .frame(maxHeight: .infinity)
-                }
-            }
+        ZStack {
+            Color.black.ignoresSafeArea()
+            MpvSurface(
+                engine: state.engine, url: playback.url, startSeconds: playback.startMs.map { Double($0) / 1000 },
+                options: (playback.subtitles.map(SubtitleStyling.mpvOptions) ?? []) + AspectVideoView.mpvOptions(playback.aspect)
+            )
+            .ignoresSafeArea()
+            VodControlsView(transport: state, title: playback.title, message: state.toast, problem: state.problem, onClose: close)
         }
-        .buttonStyle(BareButtonStyle())
-        .ignoresSafeArea()
-        .onMoveCommand { direction in
-            switch direction {
-            case .left: state.engine.seek(by: -10); state.showControls("− 10 s")
-            case .right: state.engine.seek(by: 10); state.showControls("+ 10 s")
-            case .up: state.showControls(state.engine.nextAudio())
-            case .down: state.showControls(state.engine.nextSubtitles())
-            @unknown default: break
-            }
-        }
-        .onPlayPauseCommand { state.engine.togglePause(); state.showControls() }
-        .onExitCommand { close() }
         .onAppear {
             state.engine.onTime = { position, duration in
                 if position > 0 && state.position == 0 { recovery.onFirstFrame() }
@@ -314,10 +265,11 @@ struct MpvPlayerView: View {
                 let position = state.position
                 let action = recovery.onEnded(positionMs: Int64(position * 1000), durationMs: Int64(state.duration * 1000))
                 if action is RecoveryActionReconnect {
-                    state.showControls("Reconnexion…")
+                    state.toast = "Reconnexion…"
                     Task {
                         try? await Task.sleep(for: .seconds(2))
                         state.engine.reopen(playback.url, at: position)
+                        state.toast = nil
                     }
                 } else {
                     report()
@@ -327,16 +279,16 @@ struct MpvPlayerView: View {
             state.engine.onError = { message in
                 if recovery.onError() is RecoveryActionReconnect {
                     let position = state.position
-                    state.showControls("Reconnexion…")
+                    state.toast = "Reconnexion…"
                     Task {
                         try? await Task.sleep(for: .seconds(2))
                         state.engine.reopen(playback.url, at: position)
+                        state.toast = nil
                     }
                 } else {
                     state.problem = message
                 }
             }
-            state.showControls()
         }
         .onDisappear { report() }
     }
@@ -351,9 +303,4 @@ struct MpvPlayerView: View {
         report()
         dismiss()
     }
-}
-
-/// Bouton sans habillage : la vidéo occupe tout l'écran, le bouton ne sert qu'à recevoir OK.
-struct BareButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { configuration.label }
 }

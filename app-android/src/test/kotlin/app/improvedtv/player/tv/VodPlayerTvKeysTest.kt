@@ -6,7 +6,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 
-/** Spec 1c, films et séries sur télé : OK = pause/lecture, gauche/droite = −10/+10 s, plus vite en maintenant. */
+/**
+ * Films et séries sur télé : OK = pause/lecture, gauche/droite = −10/+10 s, plus vite en maintenant ; haut = boutons,
+ * bas = barre seule, comme le direct et l'Apple TV (retour du 20/12).
+ */
 class VodPlayerTvKeysTest {
     @Test fun okTogglesPauseAndShowsProgress() {
         val t = reduce(VodOverlay.NONE, TvKey.CENTER, 0)
@@ -27,17 +30,20 @@ class VodPlayerTvKeysTest {
         assertEquals(VodAction.SeekBy(-60_000), reduce(VodOverlay.PROGRESS, TvKey.LEFT, 9).action)
     }
 
-    @Test fun downAndMenuShowControls() {
-        assertEquals(VodOverlay.CONTROLS, reduce(VodOverlay.NONE, TvKey.DOWN, 0).overlay)
-        assertEquals(VodOverlay.CONTROLS, reduce(VodOverlay.PROGRESS, TvKey.DOWN, 0).overlay)
+    @Test fun upAndMenuShowControls() {
+        assertEquals(VodOverlay.CONTROLS, reduce(VodOverlay.NONE, TvKey.UP, 0).overlay)
+        assertEquals(VodOverlay.CONTROLS, reduce(VodOverlay.PROGRESS, TvKey.UP, 0).overlay)
         assertEquals(VodOverlay.CONTROLS, reduce(VodOverlay.NONE, TvKey.MENU, 0).overlay)
     }
 
-    @Test fun keysInsideControlsAreLeftToThemExceptUp() {
+    @Test fun downShowsTheProgressBarOnly() = assertEquals(VodOverlay.PROGRESS, reduce(VodOverlay.NONE, TvKey.DOWN, 0).overlay)
+
+    @Test fun keysInsideControlsAreLeftToThemExceptDown() {
         assertFalse(reduce(VodOverlay.CONTROLS, TvKey.LEFT, 0).handled)
         assertFalse(reduce(VodOverlay.CONTROLS, TvKey.CENTER, 0).handled)
+        assertFalse(reduce(VodOverlay.CONTROLS, TvKey.UP, 0).handled)
         assertFalse(reduce(VodOverlay.OPTIONS, TvKey.DOWN, 0).handled)
-        assertEquals(VodOverlay.PROGRESS, reduce(VodOverlay.CONTROLS, TvKey.UP, 0).overlay)
+        assertEquals(VodOverlay.PROGRESS, reduce(VodOverlay.CONTROLS, TvKey.DOWN, 0).overlay)
     }
 
     @Test fun backClosesThenLeaves() {

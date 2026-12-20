@@ -277,6 +277,8 @@ struct MpvPlayerView: View {
                     }
                     .padding(40)
                     .background(LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom))
+                    .foregroundStyle(.white) // toujours lisible sur la vidéo, même avec le thème clair
+                    .environment(\.colorScheme, .dark)
                 }
                 if let problem = state.problem {
                     Text(problem)

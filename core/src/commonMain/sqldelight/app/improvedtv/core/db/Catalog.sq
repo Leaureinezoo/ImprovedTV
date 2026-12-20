@@ -182,6 +182,18 @@ GROUP BY i.kind, i.item_id
 ORDER BY length(i.name), i.name
 LIMIT :limit;
 
+-- Diagnostic de la recherche (Apple TV, 20/12) : taille de l'index, correspondances sans filtre, titres courants.
+countSearchIndex:
+SELECT count(*) FROM CatalogSearch;
+
+countSearchMatches:
+SELECT count(*) FROM CatalogSearch WHERE CatalogSearch MATCH ?;
+
+countCurrentItems:
+SELECT count(*) FROM CatalogItem i
+JOIN CatalogState st ON st.playlist_id = i.playlist_id AND st.kind = i.kind AND st.current_generation = i.generation
+WHERE i.playlist_id = ?;
+
 -- Guide TV : identifiants EPG des chaînes du direct dans les catégories montrées (même règle que `search`).
 shownEpgChannelIds:
 SELECT DISTINCT i.epg_channel_id

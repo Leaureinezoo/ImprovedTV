@@ -38,6 +38,19 @@ class CatalogSearch(private val db: ImprovedTVDatabase, private val settings: La
         series = search(playlistId, query, setOf(CatalogKind.SERIES), perKind),
     )
 
+    /**
+     * Pourquoi une recherche ne trouve rien : taille de l'index, correspondances avant le filtre des langues, titres de
+     * la playlist, langues gardées. Affiché sous « Aucun résultat » (diagnostic sur l'appareil).
+     */
+    fun diagnostics(playlistId: Long, query: String): String {
+        val tokens = TextNormalizer.tokens(query).take(MAX_TERMS)
+        val matches = if (tokens.isEmpty()) 0L else db.catalogQueries.countSearchMatches(tokens.joinToString(" ") { "$it*" }).executeAsOne()
+        val index = db.catalogQueries.countSearchIndex().executeAsOne()
+        val items = db.catalogQueries.countCurrentItems(playlistId).executeAsOne()
+        val kept = settings.keptLanguages().sorted().joinToString(", ").ifEmpty { "aucune" }
+        return "Index : $index entrées · $items titres · $matches correspondances avant filtre · langues : $kept"
+    }
+
     private companion object {
         const val MAX_TERMS = 8
     }

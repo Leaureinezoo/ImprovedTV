@@ -11,6 +11,8 @@ struct SearchView: View {
     @State private var results: SearchResults?
     /// Erreur de la dernière recherche, affichée telle quelle (pour comprendre un cas imprévu).
     @State private var problem: String?
+    /// Sous « Aucun résultat » : état de l'index de recherche de l'appareil (pour comprendre pourquoi rien ne sort).
+    @State private var diagnostic: String?
     @State private var fullScreen = false
     @State private var path = NavigationPath()
 
@@ -45,6 +47,7 @@ struct SearchView: View {
                         section("Séries", results.series) { .series($0) }
                         if results.channels.isEmpty && results.movies.isEmpty && results.series.isEmpty && query.count >= 2 {
                             Text("Aucun résultat.").foregroundStyle(.secondary)
+                            if let diagnostic { Text(diagnostic).font(.caption2).foregroundStyle(.secondary) }
                         }
                     }
                 }
@@ -60,6 +63,10 @@ struct SearchView: View {
                     if !Task.isCancelled {
                         results = found
                         problem = nil
+                        diagnostic = nil
+                        if found.channels.isEmpty && found.movies.isEmpty && found.series.isEmpty && query.count >= 2 {
+                            diagnostic = try? await model.core.vod.searchDiagnostics(playlistId: playlist.id, query: query)
+                        }
                     }
                 } catch {
                     if !Task.isCancelled { problem = error.localizedDescription }

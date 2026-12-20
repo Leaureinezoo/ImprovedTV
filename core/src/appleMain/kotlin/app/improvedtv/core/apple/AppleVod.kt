@@ -194,6 +194,11 @@ class AppleVod internal constructor(private val core: AppleCore) {
     @Throws(Exception::class)
     suspend fun search(playlistId: Long, query: String): SearchResults = withContext(Dispatchers.IO) { searchNow(playlistId, query) }
 
+    /** Diagnostic affiché quand une recherche ne trouve rien. */
+    @Throws(Exception::class)
+    suspend fun searchDiagnostics(playlistId: Long, query: String): String =
+        withContext(Dispatchers.IO) { core.catalogSearch.diagnostics(playlistId, query) }
+
     private fun searchNow(playlistId: Long, query: String): SearchResults {
         if (query.trim().length < 2) return SearchResults(emptyList(), emptyList(), emptyList())
         val hits = core.catalogSearch.searchGrouped(playlistId, query, perKind = 30)

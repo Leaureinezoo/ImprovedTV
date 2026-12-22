@@ -375,11 +375,12 @@ class AppleCore(databaseDirectory: String, remoteBaseUrl: String, internal val s
     /** Langues ou choix changés : les listes se relisent. */
     internal fun notifyCatalogChanged() = catalogVersion.update { it + 1 }
 
-    internal fun channelItemsByIds(playlistId: Long, ids: List<Long>): List<ChannelItem> =
-        channelItems(playlistId, catalogStore.itemsByIds(playlistId, CatalogKind.LIVE, ids))
+    /** [withGuide] faux : sans programme en cours (recherche : ne dépend pas du guide, ni d'un chargement en cours). */
+    internal fun channelItemsByIds(playlistId: Long, ids: List<Long>, withGuide: Boolean = true): List<ChannelItem> =
+        channelItems(playlistId, catalogStore.itemsByIds(playlistId, CatalogKind.LIVE, ids), withGuide)
 
-    private fun channelItems(playlistId: Long, items: List<ItemRow>): List<ChannelItem> {
-        val nowNext = epgStore.nowNext(playlistId, items.mapNotNull { it.epgChannelId }, nowEpochSeconds())
+    private fun channelItems(playlistId: Long, items: List<ItemRow>, withGuide: Boolean = true): List<ChannelItem> {
+        val nowNext = if (withGuide) epgStore.nowNext(playlistId, items.mapNotNull { it.epgChannelId }, nowEpochSeconds()) else emptyMap()
         val rules = languages.rules()
         val favoriteSet = userData.favorites(playlistId, CatalogKind.LIVE).toSet()
         return items.map { item ->

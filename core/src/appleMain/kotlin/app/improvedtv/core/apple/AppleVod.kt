@@ -202,7 +202,7 @@ class AppleVod internal constructor(private val core: AppleCore) {
     private fun searchNow(playlistId: Long, query: String): SearchResults {
         if (query.trim().length < 2) return SearchResults(emptyList(), emptyList(), emptyList())
         val hits = core.catalogSearch.searchGrouped(playlistId, query, perKind = 30)
-        val channels = core.channelItemsByIds(playlistId, hits.channels.map { it.itemId })
+        val channels = core.channelItemsByIds(playlistId, hits.channels.map { it.itemId }, withGuide = false)
         val movies = posterItems(playlistId, false, core.catalogStore.itemsByIds(playlistId, CatalogKind.MOVIE, hits.movies.map { it.itemId }))
         val series = posterItems(playlistId, true, core.catalogStore.itemsByIds(playlistId, CatalogKind.SERIES, hits.series.map { it.itemId }))
         return SearchResults(channels, movies, series)

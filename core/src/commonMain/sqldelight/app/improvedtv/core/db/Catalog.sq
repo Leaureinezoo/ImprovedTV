@@ -170,7 +170,9 @@ INSERT INTO CatalogSearch(name_norm, item_rowid) VALUES (?, ?);
 search:
 SELECT i.kind, i.item_id, i.name, i.category_id, MIN(c.position) AS category_position
 FROM CatalogSearch s
-JOIN CatalogItem i ON i.id = s.item_rowid
+-- CROSS JOIN : l'index plein texte est toujours parcouru en premier, quelle que soit la version de SQLite (Apple TV,
+-- 22/12 : la recherche ne revenait jamais, une autre version peut choisir de parcourir tout le catalogue).
+CROSS JOIN CatalogItem i ON i.id = s.item_rowid
 JOIN CatalogState st ON st.playlist_id = i.playlist_id AND st.kind = i.kind AND st.current_generation = i.generation
 JOIN Category c ON c.playlist_id = i.playlist_id AND c.kind = i.kind AND c.generation = i.generation AND c.category_id = i.category_id
 LEFT JOIN CategoryDecision d ON d.playlist_id = c.playlist_id AND d.kind = c.kind AND d.category_id = c.category_id

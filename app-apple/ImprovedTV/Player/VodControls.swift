@@ -39,7 +39,7 @@ struct VodControlsView: View {
     @FocusState private var focus: Focus?
 
     enum Overlay: Equatable { case none, bar, controls, audio, subtitles }
-    enum Focus: Hashable { case screen, control(Int), track(Int) }
+    enum Focus: Hashable { case screen, scrubber, control(Int), track(Int) }
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -88,7 +88,7 @@ struct VodControlsView: View {
             VStack(alignment: .leading, spacing: 14) {
                 if let message { Text(message).font(.headline) }
                 Text(title).font(.title3.bold()).lineLimit(1)
-                ProgressView(value: transport.currentDuration > 0 ? min(transport.currentPosition / transport.currentDuration, 1) : 0)
+                scrubber
                 HStack {
                     Text(DurationText.clock(transport.currentPosition))
                     Spacer()
@@ -107,6 +107,33 @@ struct VodControlsView: View {
             .foregroundStyle(.white)
             .background(LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom))
         }
+    }
+
+    /// Barre de progression ; avec les boutons ouverts, elle se sélectionne (haut depuis les boutons) : gauche et
+    /// droite y avancent de 10 s, bas revient aux boutons (retour du 22/12).
+    private var scrubber: some View {
+        let fraction = transport.currentDuration > 0 ? min(transport.currentPosition / transport.currentDuration, 1) : 0
+        let selected = focus == .scrubber
+        return GeometryReader { geometry in
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.3))
+                Capsule().fill(.white).frame(width: max(0, geometry.size.width * fraction))
+            }
+        }
+        .frame(height: selected ? 14 : 6)
+        .padding(.vertical, selected ? 6 : 10)
+        .animation(.easeOut(duration: 0.15), value: selected)
+        .focusable(overlay == .controls)
+        .focused($focus, equals: .scrubber)
+        .onMoveCommand { direction in
+            switch direction {
+            case .left: transport.seek(by: -10)
+            case .right: transport.seek(by: 10)
+            case .down: focus = .control(1)
+            default: break
+            }
+        }
+        .onTapGesture { transport.togglePause() }
     }
 
     private var controlsRow: some View {

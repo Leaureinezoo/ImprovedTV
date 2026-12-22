@@ -23,7 +23,8 @@ protocol VodTransport: AnyObject {
 
 /// Commandes des films et épisodes, comme sur Google TV et comme le direct (retour du 20/12) :
 /// OK = pause / lecture ; gauche / droite = −10 s / +10 s ; haut = barre et boutons (−10 s, lecture, +10 s, Audio,
-/// Sous-titres) ; bas = barre seule ; Menu ferme ce qui est ouvert, puis quitte.
+/// Sous-titres) ; bas = barre seule ; Menu ferme ce qui est ouvert, puis masque la barre, puis quitte
+/// (retour du 22/12 : avancer un peu puis masquer vite la barre, sans quitter l'épisode).
 struct VodControlsView: View {
     let transport: VodTransport
     let title: String
@@ -205,8 +206,11 @@ struct VodControlsView: View {
         case .controls:
             overlay = .none
             focus = .screen
-            showBar()
-        case .bar, .none:
+        case .bar:
+            hideTask?.cancel()
+            overlay = .none
+            focus = .screen
+        case .none:
             onClose()
         }
     }

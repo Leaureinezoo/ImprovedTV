@@ -64,7 +64,16 @@ struct FullScreenView: View {
         .onChange(of: overlay) { _, value in
             if value == .actions { focus = .action(0) } // la rangée prend la main : on peut choisir un bouton
         }
-        .onExitCommand { if overlay != .none { closeOverlay() } else { onClose() } }
+        // Retour : ferme ce qui est ouvert, puis le bandeau, puis revient à la liste (comme Google TV).
+        .onExitCommand {
+            if overlay != .none {
+                closeOverlay()
+            } else if banner != nil {
+                hideBanner()
+            } else {
+                onClose()
+            }
+        }
     }
 
     /// Vidéo, état de la connexion et bandeau ; reçoit les touches quand rien n'est ouvert par-dessus.

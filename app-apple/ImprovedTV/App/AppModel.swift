@@ -34,6 +34,7 @@ final class AppModel: ObservableObject {
         core = AppleCore(databaseDirectory: AppleCore.companion.defaultDatabaseDirectory(), remoteBaseUrl: remoteURL)
         let core = self.core
         playback.subtitleStyle = { core.subtitleStyle() }
+        playback.openSession = { try? await core.openLiveSession(url: $0) }
         watches.append(core.watchPlaylists { [weak self] list in
             self?.playlists = list
             self?.core.loadActiveIfIncomplete() // playlist ajoutée à distance : chargement bloquant

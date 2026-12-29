@@ -45,6 +45,7 @@ import app.improvedtv.core.xtream.XtreamAddressParser
 import app.improvedtv.core.xtream.XtreamClient
 import app.improvedtv.core.xtream.XtreamCredentials
 import app.improvedtv.core.xtream.appleLiveFormat
+import app.improvedtv.core.xtream.LiveSession
 import app.improvedtv.core.xtream.createHttpClient
 import app.improvedtv.core.xtream.describeAuth
 import kotlinx.coroutines.CancellationException
@@ -431,6 +432,10 @@ class AppleCore(databaseDirectory: String, remoteBaseUrl: String, internal val s
         val format = appleLiveFormat(allowed) ?: return@withContext null
         StreamUrls.live(credentials, streamId, format)
     }
+
+    /** Adresse de session à donner au lecteur ; à redemander à chaque réouverture ([LiveSession]). */
+    @Throws(Exception::class)
+    suspend fun openLiveSession(url: String): String = withContext(Dispatchers.IO) { LiveSession.open(http, url) }
 
     companion object {
         const val FAVORITES = "__favoris__"

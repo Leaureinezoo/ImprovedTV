@@ -1,3 +1,4 @@
+import AVFoundation
 import ImprovedTVCore
 import XCTest
 @testable import ImprovedTV
@@ -38,6 +39,29 @@ final class SmokeTests: XCTestCase {
     /// Le fournisseur laisse jusqu'à 15 s entre deux mises à jour : ne pas rouvrir un flux sain.
     func testStallTimeoutOutlastsPlaylistGaps() {
         XCTAssertGreaterThan(Playback.stallTimeout, 15)
+    }
+
+    /// Seul le refus 509 veut dire « une autre lecture a pris la connexion » (texte relevé sur l'Apple TV).
+    func testOnly509MeansUsedElsewhere() {
+        XCTAssertTrue(CutJournal.usedElsewhere(comment: "The operation couldn’t be completed. (CoreMediaErrorDomain error -16846 - HTTP 509: (unhandled))"))
+        XCTAssertFalse(CutJournal.usedElsewhere(comment: "HTTP 404: File Not Found"))
+        XCTAssertFalse(CutJournal.usedElsewhere(comment: nil))
+    }
+
+    /// Une ouverture du direct = une seule session demandée au fournisseur.
+    func testOpeningAChannelAsksForOneSession() async throws {
+        let playback = Playback()
+        var asked: [String] = []
+        playback.openSession = { asked.append($0); return "http://127.0.0.1:9/session" }
+        let channel = ChannelItem(
+            id: 7, title: "TF1", quality: nil, logoUrl: nil, epgChannelId: nil, isFavorite: false,
+            nowTitle: nil, nowStartEpochSeconds: nil, nowStopEpochSeconds: nil
+        )
+        playback.open(channel, url: URL(string: "http://127.0.0.1:9/live/u/p/7.m3u8")!)
+        for _ in 0..<50 where playback.player.currentItem == nil { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(asked, ["http://127.0.0.1:9/live/u/p/7.m3u8"])
+        XCTAssertEqual((playback.player.currentItem?.asset as? AVURLAsset)?.url.path, "/session")
+        playback.stop()
     }
 
     /// Journal des coupures : domaines et codes, jamais d'adresse (elle contient les identifiants).

@@ -12,6 +12,9 @@ enum CutJournal {
         return "\(error.domain) \(error.code)\(cause)"
     }
 
+    /// HTTP 509 : une autre lecture a pris la connexion de l'abonnement (mesuré le 29/12 chez le fournisseur).
+    static func usedElsewhere(comment: String?) -> Bool { comment?.contains("HTTP 509") == true }
+
     /// Dernière ligne du journal HLS d'Apple ; tout mot contenant « / » est retiré du commentaire.
     static func text(domain: String, status: Int, comment: String?) -> String {
         let words = (comment ?? "").split(separator: " ").filter { !$0.contains("/") }.joined(separator: " ")

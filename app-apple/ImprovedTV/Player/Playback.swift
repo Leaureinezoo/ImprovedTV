@@ -5,6 +5,9 @@ import SwiftUI
 /// Lecteur unique de l'app (aperçu et plein écran partagent le même flux, comme sur Android).
 /// Coupure du direct : jusqu'à 3 réouvertures espacées de 2 s (règles du cœur, PlaybackRecovery) ; un flux qui reste
 /// bloqué [stallTimeout] compte comme une coupure. La cause de chaque coupure est notée dans [cuts].
+/// À chaque ouverture, une seule session est créée chez le fournisseur (LiveSession, dans le cœur) : AVPlayer et les
+/// lectures annexes (fréquence, pistes) restent dessus au lieu de s'éjecter. Trois refus HTTP 509 en 3 min malgré cela :
+/// l'abonnement est utilisé ailleurs, la lecture s'arrête.
 @MainActor
 final class Playback: ObservableObject {
     /// Mesuré le 29/12 : le fournisseur laisse jusqu'à 15 s entre deux mises à jour de la liste M3U8. Un délai plus
@@ -20,7 +23,13 @@ final class Playback: ObservableObject {
     @Published private(set) var cuts: [String] = []
     /// Style des sous-titres, relu à chaque ouverture (Réglages > Lecteur > Sous-titres).
     var subtitleStyle: (() -> SubtitleStyle)?
+    /// Adresse de session du direct pour une adresse d'origine ; nil : ouvrir l'adresse d'origine.
+    var openSession: ((String) async -> String?)?
+    /// Flux en cours d'ouverture (pas encore confié au lecteur).
+    @Published private(set) var opening = false
     private var url: URL?
+    /// L'adresse de session n'a jamais démarré : adresse d'origine jusqu'au prochain choix de chaîne.
+    private var useOrigin = false
     private var recovery = PlaybackRecovery(isVod: false, canTryOtherFormat: false)
     private var observations: [NSKeyValueObservation] = []
     private var notifications: [NSObjectProtocol] = []
@@ -32,6 +41,7 @@ final class Playback: ObservableObject {
     func open(_ channel: ChannelItem, url: URL) {
         current = channel
         self.url = url
+        useOrigin = false
         recovery = PlaybackRecovery(isVod: false, canTryOtherFormat: false)
         status = nil
         gaveUp = false
@@ -53,15 +63,29 @@ final class Playback: ObservableObject {
         player.replaceCurrentItem(with: nil)
         current = nil
         url = nil
+        opening = false
         status = nil
         gaveUp = false
     }
 
     private func load(_ url: URL) {
         clearWatchers()
+        player.replaceCurrentItem(with: nil) // l'ancienne session ne doit plus rien demander
+        opening = true
+        guard let openSession, !useOrigin else { return start(url) }
+        retry = Task { [weak self] in
+            let session = await openSession(url.absoluteString).flatMap { URL(string: $0) }
+            guard !Task.isCancelled, let self, self.url == url else { return }
+            self.start(session ?? url)
+        }
+    }
+
+    private func start(_ address: URL) {
         loadedAt = Date()
         stalledAt = nil
-        let item = AVPlayerItem(url: url)
+        // L'adresse de session n'a pas d'extension .m3u8 : le type est donné explicitement.
+        let asset = AVURLAsset(url: address, options: [AVURLAssetOverrideMIMETypeKey: "application/vnd.apple.mpegurl"])
+        let item = AVPlayerItem(asset: asset)
         if let style = subtitleStyle?() { item.textStyleRules = SubtitleStyling.rules(style) }
         observations.append(item.observe(\.status) { [weak self] item, _ in
             guard item.status == .failed else { return }
@@ -87,6 +111,7 @@ final class Playback: ObservableObject {
         })
         player.replaceCurrentItem(with: item)
         player.play()
+        opening = false
     }
 
     private func playing() {
@@ -122,8 +147,14 @@ final class Playback: ObservableObject {
         note(reason)
         stallWatch?.cancel()
         stalledAt = nil
-        // Pas la règle « abonnement utilisé ailleurs » d'Android : ici, une coupure ne vient pas forcément du serveur.
-        if recovery.onError() is RecoveryActionReconnect {
+        if !recovery.everPlayed, !useOrigin, openSession != nil {
+            useOrigin = true
+            return load(url)
+        }
+        // Seul un refus HTTP 509 compte pour « abonnement utilisé ailleurs » ; le reste est une coupure ordinaire.
+        let refused = CutJournal.usedElsewhere(comment: player.currentItem?.errorLog()?.events.last?.errorComment)
+        let action = refused ? recovery.onEnded(positionMs: 0, durationMs: 0) : recovery.onError()
+        if action is RecoveryActionReconnect {
             status = "Reconnexion…"
             retry?.cancel()
             retry = Task { [weak self] in
@@ -137,7 +168,9 @@ final class Playback: ObservableObject {
             player.pause()
             player.replaceCurrentItem(with: nil)
             gaveUp = true
-            status = "Le direct ne répond plus. Appuie sur Lecture/Pause ou choisis à nouveau la chaîne pour réessayer."
+            status = action is RecoveryActionUsedElsewhere
+                ? "Le fournisseur a coupé le direct plusieurs fois : ton abonnement est sans doute utilisé sur un autre appareil. Arrête-le, puis appuie sur Lecture/Pause ou choisis à nouveau la chaîne."
+                : "Le direct ne répond plus. Appuie sur Lecture/Pause ou choisis à nouveau la chaîne pour réessayer."
         }
     }
 

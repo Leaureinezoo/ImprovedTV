@@ -18,6 +18,7 @@ struct FullScreenView: View {
     @FocusState private var focus: Focus?
     @State private var overlay: Overlay = .none
     @State private var programmeFor: ChannelItem?
+    @State private var frameRateMatched = false
 
     private enum Overlay { case none, actions, tracks }
     enum Focus: Hashable { case screen, action(Int) }
@@ -60,6 +61,10 @@ struct FullScreenView: View {
             focus = .screen
             showBanner(playback.current)
             matchFrameRate()
+        }
+        // Aperçu désactivé : le plein écran s'ouvre avant le flux.
+        .onChange(of: playback.opening) { _, opening in
+            if !opening && !frameRateMatched { matchFrameRate() }
         }
         .onChange(of: overlay) { _, value in
             if value == .actions { focus = .action(0) } // la rangée prend la main : on peut choisir un bouton
@@ -150,6 +155,7 @@ struct FullScreenView: View {
 
     private func matchFrameRate() {
         guard model.core.frameRateMatching(), let asset = playback.player.currentItem?.asset else { return }
+        frameRateMatched = true
         // Critères (fréquence, plage dynamique) déduits du flux par AVFoundation.
         let criteria = asset.preferredDisplayCriteria
         let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first

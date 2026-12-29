@@ -22,5 +22,12 @@ class PlaybackMessageTest {
     }
 
     @Test
+    fun subscriptionUsedOnAnotherDevice() = assertEquals(
+        "Le direct a été coupé plusieurs fois de suite. Ton abonnement est sans doute utilisé sur un autre appareil. " +
+            "Arrête-le, puis choisis à nouveau la chaîne.",
+        playbackMessage(PlayerController.USED_ELSEWHERE),
+    )
+
+    @Test
     fun unknownCodesStayVisibleForDiagnosis() = assertEquals("Lecture impossible (ERROR_CODE_UNSPECIFIED)", playbackMessage("ERROR_CODE_UNSPECIFIED"))
 }

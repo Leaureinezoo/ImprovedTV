@@ -43,7 +43,8 @@ fun interface ProgressSink {
  * Lecteur unique de l'app (spec 1c) : l'aperçu et le plein écran affichent le même flux, seule la surface change.
  * Aucun flux n'est ouvert sans [play] ; un seul à la fois (abonnements à une connexion).
  * - le TS ne démarre pas : nouvel essai, une seule fois, dans l'autre format (M3U8) ;
- * - le direct se coupe en cours de lecture : jusqu'à [MAX_RECONNECTIONS] nouvelles tentatives espacées de 2 s ;
+ * - le direct se coupe en cours de lecture : jusqu'à [MAX_RECONNECTIONS] nouvelles tentatives espacées de 2 s ; fermé
+ *   sans cesse par le serveur, il s'arrête ([USED_ELSEWHERE]) jusqu'à ce que la chaîne soit choisie à nouveau ;
  * - l'app passe en arrière-plan : flux fermé (plus de son, connexion libérée), rouvert au retour.
  * Films et épisodes (phase 1c-2) : départ à la position de reprise, pause, déplacement ; une coupure après la première
  * image rouvre le flux à la dernière position (pas de secours M3U8) ; la fin du flux est une fin de lecture ([ended]).
@@ -128,7 +129,10 @@ class PlayerController(
     private var fpsPolling: Job? = null
 
     fun play(item: NowPlaying) {
-        if (item == _nowPlaying.value && !inBackground) return
+        if (item == _nowPlaying.value && !inBackground) {
+            if (_error.value == USED_ELSEWHERE) restart() // reprise demandée par l'utilisateur
+            return
+        }
         _nowPlaying.value = item
         recovery = PlaybackRecovery(isVod = item.isVod, canTryOtherFormat = true)
         userPaused = false
@@ -211,7 +215,7 @@ class PlayerController(
         override fun onEnded() {
             val item = _nowPlaying.value ?: return
             if (!item.isVod) {
-                onError("STREAM_ENDED") // un direct qui s'arrête est une coupure
+                recover(recovery.onEnded(0, 0), "STREAM_ENDED") // un direct qui s'arrête est une coupure
                 return
             }
             val duration = engine.durationMs()
@@ -227,11 +231,14 @@ class PlayerController(
             _ended.tryEmit(item)
         }
 
-        override fun onError(code: String) {
+        override fun onError(code: String) = recover(recovery.onError(), code)
+
+        private fun recover(action: RecoveryAction, code: String) {
             val url = currentUrl ?: return
-            when (val action = recovery.onError()) {
+            when (action) {
                 is RecoveryAction.Reconnect -> reconnect(url, action.keepPosition)
                 RecoveryAction.OtherFormat -> open(otherFormat(url))
+                RecoveryAction.UsedElsewhere -> _error.value = USED_ELSEWHERE
                 RecoveryAction.GiveUp, RecoveryAction.Finished -> _error.value = code
             }
         }
@@ -255,6 +262,7 @@ class PlayerController(
 
     companion object {
         const val AUDIO_UNSUPPORTED = "AUDIO_UNSUPPORTED"
+        const val USED_ELSEWHERE = "USED_ELSEWHERE"
         const val MAX_RECONNECTIONS = PlaybackRecovery.MAX_RECONNECTIONS
         const val RECONNECT_DELAY_MS = PlaybackRecovery.RECONNECT_DELAY_MS
         private const val FPS_POLL_MS = 2_000L

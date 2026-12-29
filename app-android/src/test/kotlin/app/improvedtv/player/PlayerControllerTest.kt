@@ -218,6 +218,24 @@ class PlayerControllerTest {
         assertEquals(2, engine.loads.size)
     }
 
+    /** Trois coupures rapprochées : l'autre appareil n'est plus éjecté ; l'utilisateur reprend ici s'il le veut. */
+    @Test
+    fun subscriptionUsedElsewhereStopsReconnectingUntilAsked() = scope.runTest {
+        controller.play(tf1)
+        repeat(3) {
+            engine.firstFrame()
+            engine.listener!!.onEnded()
+            advanceTimeBy(2_000); runCurrent()
+        }
+        advanceTimeBy(60_000); runCurrent()
+        assertEquals(3, engine.loads.size)
+        assertEquals(PlayerController.USED_ELSEWHERE, controller.error.value)
+
+        controller.play(tf1) // la même chaîne, choisie à nouveau
+        assertEquals(4, engine.loads.size)
+        assertNull(controller.error.value)
+    }
+
     @Test
     fun seekByMovesAndClampsToZero() {
         controller.play(movie)

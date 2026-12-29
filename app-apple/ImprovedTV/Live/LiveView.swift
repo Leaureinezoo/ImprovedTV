@@ -104,6 +104,7 @@ struct LiveView: View {
 
     private func choose(_ channel: ChannelItem) async {
         if model.playback.current?.id == channel.id {
+            model.playback.resume() // sans effet si la chaîne est en cours
             fullScreen = true
             return
         }

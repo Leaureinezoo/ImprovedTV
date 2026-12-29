@@ -63,4 +63,50 @@ class PlaybackRecoveryTest {
         r.restart()
         assertEquals(RecoveryAction.Reconnect(keepPosition = false), r.onError())
     }
+
+    /** Mesuré le 29/12 : deux appareils sur un abonnement à une connexion s'éjectent toutes les 45 s environ. */
+    @Test
+    fun liveCutThreeTimesInThreeMinutesMeansTheSubscriptionIsUsedElsewhere() {
+        var now = 0L
+        val r = PlaybackRecovery(isVod = false, canTryOtherFormat = true, nowMs = { now })
+        r.onFirstFrame()
+        repeat(2) {
+            now += 45_000
+            assertEquals(RecoveryAction.Reconnect(keepPosition = false), r.onEnded(0, 0))
+            r.onFirstFrame()
+        }
+        now += 45_000
+        assertEquals(RecoveryAction.UsedElsewhere, r.onEnded(0, 0))
+    }
+
+    @Test
+    fun rareLiveCutsKeepReconnecting() {
+        var now = 0L
+        val r = PlaybackRecovery(isVod = false, canTryOtherFormat = true, nowMs = { now })
+        r.onFirstFrame()
+        repeat(10) {
+            now += 91_000
+            assertEquals(RecoveryAction.Reconnect(keepPosition = false), r.onEnded(0, 0))
+            r.onFirstFrame()
+        }
+    }
+
+    @Test
+    fun networkErrorsAreNotBlamedOnAnotherDevice() {
+        val r = PlaybackRecovery(isVod = false, canTryOtherFormat = true, nowMs = { 0 })
+        r.onFirstFrame()
+        repeat(5) {
+            assertEquals(RecoveryAction.Reconnect(keepPosition = false), r.onError())
+            r.onFirstFrame()
+        }
+    }
+
+    @Test
+    fun resumingHereForgetsEarlierCuts() {
+        val r = PlaybackRecovery(isVod = false, canTryOtherFormat = true, nowMs = { 0 })
+        r.onFirstFrame()
+        repeat(3) { r.onEnded(0, 0); r.onFirstFrame() }
+        r.restart()
+        assertEquals(RecoveryAction.Reconnect(keepPosition = false), r.onEnded(0, 0))
+    }
 }

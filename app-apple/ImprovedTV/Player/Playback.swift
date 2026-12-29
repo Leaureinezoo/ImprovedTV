@@ -4,13 +4,16 @@ import SwiftUI
 
 /// Lecteur unique de l'app (aperçu et plein écran partagent le même flux, comme sur Android).
 /// Coupure du direct : jusqu'à 3 réouvertures espacées de 2 s (règles du cœur, PlaybackRecovery) ; un flux qui reste
-/// bloqué 8 s compte comme une coupure.
+/// bloqué 8 s compte comme une coupure. Trois coupures en 3 min : l'abonnement est sans doute utilisé ailleurs, la
+/// lecture s'arrête au lieu d'éjecter l'autre appareil sans fin.
 @MainActor
 final class Playback: ObservableObject {
     let player = AVPlayer()
     @Published private(set) var current: ChannelItem?
     /// Message sur l'image : « Reconnexion… », ou l'abandon après plusieurs essais.
     @Published private(set) var status: String?
+    /// Lecture abandonnée : `resume()` ou un nouveau choix de la chaîne la relance.
+    @Published private(set) var gaveUp = false
     /// Style des sous-titres, relu à chaque ouverture (Réglages > Lecteur > Sous-titres).
     var subtitleStyle: (() -> SubtitleStyle)?
     private var url: URL?
@@ -25,6 +28,16 @@ final class Playback: ObservableObject {
         self.url = url
         recovery = PlaybackRecovery(isVod: false, canTryOtherFormat: false)
         status = nil
+        gaveUp = false
+        load(url)
+    }
+
+    /// Relance la chaîne abandonnée, à la demande de l'utilisateur.
+    func resume() {
+        guard gaveUp, let url else { return }
+        recovery.restart()
+        gaveUp = false
+        status = nil
         load(url)
     }
 
@@ -35,6 +48,7 @@ final class Playback: ObservableObject {
         current = nil
         url = nil
         status = nil
+        gaveUp = false
     }
 
     private func load(_ url: URL) {
@@ -81,7 +95,8 @@ final class Playback: ObservableObject {
     private func failed() {
         guard let url, current != nil else { return }
         stallWatch?.cancel()
-        if recovery.onError() is RecoveryActionReconnect {
+        let action = recovery.onEnded(positionMs: 0, durationMs: 0)
+        if action is RecoveryActionReconnect {
             status = "Reconnexion…"
             retry?.cancel()
             retry = Task { [weak self] in
@@ -90,8 +105,14 @@ final class Playback: ObservableObject {
                 self.load(url)
             }
         } else {
+            // Flux retiré : en pause, il continuerait d'occuper la connexion de l'abonnement.
+            clearWatchers()
             player.pause()
-            status = "Le direct ne répond plus. Choisis à nouveau la chaîne pour réessayer."
+            player.replaceCurrentItem(with: nil)
+            gaveUp = true
+            status = action is RecoveryActionUsedElsewhere
+                ? "Le direct a été coupé plusieurs fois de suite. Ton abonnement est sans doute utilisé sur un autre appareil. Arrête-le, puis appuie sur Lecture/Pause ou choisis à nouveau la chaîne."
+                : "Le direct ne répond plus. Appuie sur Lecture/Pause ou choisis à nouveau la chaîne pour réessayer."
         }
     }
 
@@ -105,7 +126,7 @@ final class Playback: ObservableObject {
     }
 
     func togglePause() {
-        if player.rate == 0 { player.play() } else { player.pause() }
+        if gaveUp { resume() } else if player.rate == 0 { player.play() } else { player.pause() }
     }
 }
 

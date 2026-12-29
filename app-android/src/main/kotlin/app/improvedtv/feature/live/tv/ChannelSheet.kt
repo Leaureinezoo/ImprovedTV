@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Border
 import androidx.tv.material3.Button
 import androidx.tv.material3.ClickableSurfaceDefaults
@@ -42,6 +43,7 @@ import app.improvedtv.feature.live.ChannelRow
 import app.improvedtv.feature.live.LiveViewModel
 import app.improvedtv.player.PlayerController
 import app.improvedtv.player.VideoSurface
+import app.improvedtv.player.playbackMessage
 import app.improvedtv.ui.theme.AppIcons
 import app.improvedtv.ui.theme.TvButtons
 import app.improvedtv.ui.theme.NuitBleutee
@@ -77,6 +79,7 @@ fun ChannelSheet(
     LaunchedEffect(highlighted?.item?.id) { programme = highlighted?.let { vm.nowNext(it) } }
     Column(modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (previewing != null) {
+            val error by player.error.collectAsStateWithLifecycle()
             Surface(
                 onClick = onOpenFullscreen,
                 shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
@@ -86,7 +89,17 @@ fun ChannelSheet(
                 modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).focusRequester(videoFocus).onFocusChanged { if (it.isFocused) onVideoFocused() }.testTag("preview"),
             ) {
                 // Toujours « Ajusté » dans l'aperçu : une SurfaceView n'est pas rognée par Compose et déborderait sur les colonnes.
-                Box(Modifier.fillMaxSize().padding(3.dp)) { VideoSurface(player, ViewMode.PREVIEW, AspectMode.FIT, Modifier.fillMaxSize()) }
+                Box(Modifier.fillMaxSize().padding(3.dp)) {
+                    VideoSurface(player, ViewMode.PREVIEW, AspectMode.FIT, Modifier.fillMaxSize())
+                    playbackMessage(error)?.let {
+                        Text(
+                            it,
+                            color = Color.White,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.align(Alignment.Center).padding(8.dp).background(Color(0xAA000000)).padding(8.dp),
+                        )
+                    }
+                }
             }
         } else {
             // Pas d'aperçu : zone non focusable (le focus ne doit pas s'y perdre).

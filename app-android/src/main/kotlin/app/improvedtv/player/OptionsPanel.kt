@@ -146,6 +146,9 @@ private fun TrackChoice(label: String, selected: Boolean, enabled: Boolean, modi
 fun playbackMessage(error: String?): String? = when (error) {
     null -> null
     PlayerController.AUDIO_UNSUPPORTED -> "Son Dolby pas encore pris en charge sur cet appareil"
+    PlayerController.USED_ELSEWHERE ->
+        "Le direct a été coupé plusieurs fois de suite. Ton abonnement est sans doute utilisé sur un autre appareil. " +
+            "Arrête-le, puis choisis à nouveau la chaîne."
     "ERROR_CODE_DECODING_FAILED", "ERROR_CODE_DECODER_INIT_FAILED", "ERROR_CODE_DECODER_QUERY_FAILED",
     "ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES", "ERROR_CODE_DECODING_FORMAT_UNSUPPORTED",
     -> "Cet appareil ne sait pas décoder cette vidéo (format trop lourd, par exemple 4K HEVC 10 bits)."

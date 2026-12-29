@@ -4,16 +4,20 @@ import SwiftUI
 
 /// Lecteur unique de l'app (aperçu et plein écran partagent le même flux, comme sur Android).
 /// Coupure du direct : jusqu'à 3 réouvertures espacées de 2 s (règles du cœur, PlaybackRecovery) ; un flux qui reste
-/// bloqué 8 s compte comme une coupure. Trois coupures en 3 min : l'abonnement est sans doute utilisé ailleurs, la
-/// lecture s'arrête au lieu d'éjecter l'autre appareil sans fin.
+/// bloqué [stallTimeout] compte comme une coupure. La cause de chaque coupure est notée dans [cuts].
 @MainActor
 final class Playback: ObservableObject {
+    /// Mesuré le 29/12 : le fournisseur laisse jusqu'à 15 s entre deux mises à jour de la liste M3U8. Un délai plus
+    /// court rouvrirait un flux sain qu'AVPlayer reprend tout seul.
+    static let stallTimeout: TimeInterval = 25
     let player = AVPlayer()
     @Published private(set) var current: ChannelItem?
     /// Message sur l'image : « Reconnexion… », ou l'abandon après plusieurs essais.
     @Published private(set) var status: String?
     /// Lecture abandonnée : `resume()` ou un nouveau choix de la chaîne la relance.
     @Published private(set) var gaveUp = false
+    /// Dernières coupures, la plus récente d'abord (Réglages > Lecteur > Coupures du direct).
+    @Published private(set) var cuts: [String] = []
     /// Style des sous-titres, relu à chaque ouverture (Réglages > Lecteur > Sous-titres).
     var subtitleStyle: (() -> SubtitleStyle)?
     private var url: URL?
@@ -22,6 +26,8 @@ final class Playback: ObservableObject {
     private var notifications: [NSObjectProtocol] = []
     private var retry: Task<Void, Never>?
     private var stallWatch: Task<Void, Never>?
+    private var loadedAt = Date()
+    private var stalledAt: Date?
 
     func open(_ channel: ChannelItem, url: URL) {
         current = channel
@@ -53,11 +59,14 @@ final class Playback: ObservableObject {
 
     private func load(_ url: URL) {
         clearWatchers()
+        loadedAt = Date()
+        stalledAt = nil
         let item = AVPlayerItem(url: url)
         if let style = subtitleStyle?() { item.textStyleRules = SubtitleStyling.rules(style) }
         observations.append(item.observe(\.status) { [weak self] item, _ in
             guard item.status == .failed else { return }
-            Task { @MainActor in self?.failed() }
+            let reason = "échec : " + (CutJournal.text(item.error) ?? "sans détail")
+            Task { @MainActor in self?.failed(reason) }
         })
         observations.append(player.observe(\.timeControlStatus) { [weak self] player, _ in
             guard player.timeControlStatus == .playing else { return }
@@ -65,11 +74,14 @@ final class Playback: ObservableObject {
         })
         let center = NotificationCenter.default
         // Un direct qui « se termine » ou s'interrompt est une coupure.
-        for name in [AVPlayerItem.failedToPlayToEndTimeNotification, AVPlayerItem.didPlayToEndTimeNotification] {
-            notifications.append(center.addObserver(forName: name, object: item, queue: .main) { [weak self] _ in
-                Task { @MainActor in self?.failed() }
-            })
-        }
+        notifications.append(center.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item, queue: .main) { [weak self] note in
+            let error = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
+            let reason = "interrompu : " + (CutJournal.text(error) ?? "sans détail")
+            Task { @MainActor in self?.failed(reason) }
+        })
+        notifications.append(center.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.failed("fin du flux") }
+        })
         notifications.append(center.addObserver(forName: AVPlayerItem.playbackStalledNotification, object: item, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.stalled() }
         })
@@ -81,22 +93,37 @@ final class Playback: ObservableObject {
         recovery.onFirstFrame()
         status = nil
         stallWatch?.cancel()
+        if let stalledAt { note("image figée \(Int(Date().timeIntervalSince(stalledAt))) s, repartie seule") }
+        stalledAt = nil
     }
 
     private func stalled() {
         stallWatch?.cancel()
+        stalledAt = Date()
         stallWatch = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(8))
+            try? await Task.sleep(for: .seconds(Self.stallTimeout))
             guard !Task.isCancelled, let self, self.player.timeControlStatus != .playing else { return }
-            self.failed()
+            self.failed("image figée \(Int(Self.stallTimeout)) s, flux rouvert")
         }
     }
 
-    private func failed() {
+    /// Une ligne du journal : heure, chaîne, durée depuis l'ouverture du flux, cause, dernière erreur HLS d'Apple.
+    private func note(_ reason: String) {
+        let time = Date().formatted(date: .omitted, time: .standard)
+        let hls = player.currentItem?.errorLog()?.events.last.map {
+            " · HLS : " + CutJournal.text(domain: $0.errorDomain, status: $0.errorStatusCode, comment: $0.errorComment)
+        }
+        let line = "\(time) · \(current?.title ?? "?") · après \(Int(Date().timeIntervalSince(loadedAt))) s · \(reason)\(hls ?? "")"
+        cuts = Array(([line] + cuts).prefix(CutJournal.limit))
+    }
+
+    private func failed(_ reason: String) {
         guard let url, current != nil else { return }
+        note(reason)
         stallWatch?.cancel()
-        let action = recovery.onEnded(positionMs: 0, durationMs: 0)
-        if action is RecoveryActionReconnect {
+        stalledAt = nil
+        // Pas la règle « abonnement utilisé ailleurs » d'Android : ici, une coupure ne vient pas forcément du serveur.
+        if recovery.onError() is RecoveryActionReconnect {
             status = "Reconnexion…"
             retry?.cancel()
             retry = Task { [weak self] in
@@ -110,9 +137,7 @@ final class Playback: ObservableObject {
             player.pause()
             player.replaceCurrentItem(with: nil)
             gaveUp = true
-            status = action is RecoveryActionUsedElsewhere
-                ? "Le direct a été coupé plusieurs fois de suite. Ton abonnement est sans doute utilisé sur un autre appareil. Arrête-le, puis appuie sur Lecture/Pause ou choisis à nouveau la chaîne."
-                : "Le direct ne répond plus. Appuie sur Lecture/Pause ou choisis à nouveau la chaîne pour réessayer."
+            status = "Le direct ne répond plus. Appuie sur Lecture/Pause ou choisis à nouveau la chaîne pour réessayer."
         }
     }
 

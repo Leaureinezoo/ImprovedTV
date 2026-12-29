@@ -11,7 +11,7 @@ struct SettingsView: View {
     @State private var preview = true
     @State private var page: Page?
 
-    enum Page: Hashable { case remote, languages(Int64), subtitles }
+    enum Page: Hashable { case remote, languages(Int64), subtitles, cuts }
 
     var body: some View {
         NavigationStack {
@@ -34,6 +34,7 @@ struct SettingsView: View {
                 }
                 Section("Lecteur") {
                     NavigationLink("Sous-titres", value: Page.subtitles)
+                    NavigationLink("Coupures du direct", value: Page.cuts)
                     Picker("Format de l’image", selection: $aspect) {
                         ForEach(Array(model.core.aspectChoices().enumerated()), id: \.offset) { index, label in
                             Text(label).tag(Int32(index))
@@ -71,6 +72,7 @@ struct SettingsView: View {
                 case .remote: RemoteSettingsView()
                 case .languages(let id): LanguagesView(playlistId: id)
                 case .subtitles: SubtitleSettingsView()
+                case .cuts: CutsView(cuts: model.playback.cuts)
                 }
             }
         }
@@ -86,6 +88,22 @@ struct SettingsView: View {
         let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
         return "\(short) (\(build))"
+    }
+}
+
+/// Journal des dernières coupures du direct depuis l'ouverture de l'app, à photographier pour le diagnostic.
+struct CutsView: View {
+    let cuts: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            Text("Coupures du direct").font(.title2)
+            if cuts.isEmpty { Text("Aucune coupure depuis l’ouverture de l’app.").foregroundStyle(.secondary) }
+            ForEach(Array(cuts.enumerated()), id: \.offset) { _, line in Text(line).font(.caption) }
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(60)
     }
 }
 

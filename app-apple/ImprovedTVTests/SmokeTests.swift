@@ -34,4 +34,23 @@ final class SmokeTests: XCTestCase {
         XCTAssertEqual(options["sub-border-style"], "outline-and-shadow")
         XCTAssertEqual(SubtitleStyling.rules(style).count, 1)
     }
+
+    /// Le fournisseur laisse jusqu'à 15 s entre deux mises à jour : ne pas rouvrir un flux sain.
+    func testStallTimeoutOutlastsPlaylistGaps() {
+        XCTAssertGreaterThan(Playback.stallTimeout, 15)
+    }
+
+    /// Journal des coupures : domaines et codes, jamais d'adresse (elle contient les identifiants).
+    func testCutJournalHidesAddresses() {
+        let cause = NSError(domain: "CoreMediaErrorDomain", code: -12888)
+        let error = NSError(domain: "AVFoundationErrorDomain", code: -11800, userInfo: [
+            NSUnderlyingErrorKey: cause, NSLocalizedDescriptionKey: "http://d.tld/live/user/pass/1.m3u8",
+        ])
+        XCTAssertEqual(CutJournal.text(error), "AVFoundationErrorDomain -11800 ← CoreMediaErrorDomain -12888")
+        XCTAssertNil(CutJournal.text(nil))
+        XCTAssertEqual(
+            CutJournal.text(domain: "CoreMediaErrorDomain", status: -12888, comment: "Playlist unchanged http://d.tld/live/user/pass/1.m3u8"),
+            "CoreMediaErrorDomain -12888 (Playlist unchanged)"
+        )
+    }
 }

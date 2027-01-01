@@ -59,6 +59,7 @@ class LivePlayerTvScreenTest {
         val before = app.engine.loads.size
         press(Key.DirectionRight)
         compose.waitUntil(5_000) { app.engine.loads.size > before }
+        press(Key.DirectionLeft) // retour sur TF1, seule chaîne du faux guide à avoir un programme
         press(Key.DirectionDown) // masque le bandeau du zap
         press(Key.DirectionCenter)
         compose.onNodeWithText("OK : résumé").assertExists()

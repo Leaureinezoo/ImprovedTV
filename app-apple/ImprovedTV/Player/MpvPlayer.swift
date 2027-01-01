@@ -254,13 +254,17 @@ struct MpvPlayerView: View {
             VodControlsView(transport: state, title: playback.title, message: state.toast, problem: state.problem, onClose: close)
         }
         .onAppear {
+            ScreenAwake.set(true, for: state)
             state.engine.onTime = { position, duration in
                 if position > 0 && state.position == 0 { recovery.onFirstFrame() }
                 state.position = position
                 state.duration = duration
                 if abs(position - lastReported) >= 10 { report() }
             }
-            state.engine.onPause = { state.paused = $0 }
+            state.engine.onPause = { paused in
+                state.paused = paused
+                ScreenAwake.set(!paused && state.problem == nil, for: state)
+            }
             state.engine.onEnded = {
                 let position = state.position
                 let action = recovery.onEnded(positionMs: Int64(position * 1000), durationMs: Int64(state.duration * 1000))
@@ -287,10 +291,15 @@ struct MpvPlayerView: View {
                     }
                 } else {
                     state.problem = message
+                    ScreenAwake.set(false, for: state)
                 }
             }
         }
-        .onDisappear { report() }
+        .onDisappear {
+            report()
+            state.engine.onPause = nil // un dernier événement de mpv ne doit pas reprendre l'écran
+            ScreenAwake.set(false, for: state)
+        }
     }
 
     private func report() {

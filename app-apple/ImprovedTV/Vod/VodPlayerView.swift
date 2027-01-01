@@ -147,9 +147,13 @@ final class VodPlayerController: ObservableObject, VodTransport {
                 }
             }
         }
-        playingObservation = player.observe(\.timeControlStatus) { [weak self] player, _ in
-            guard player.timeControlStatus == .playing else { return }
-            Task { @MainActor in self?.recovery.onFirstFrame() }
+        playingObservation = player.observe(\.timeControlStatus) { [weak self] _, _ in
+            Task { @MainActor in
+                guard let self else { return }
+                let status = self.player.timeControlStatus
+                ScreenAwake.set(status != .paused, for: self)
+                if status == .playing { self.recovery.onFirstFrame() }
+            }
         }
         player.replaceCurrentItem(with: item)
         if let start = playback.startMs, start > 0 {
@@ -171,6 +175,7 @@ final class VodPlayerController: ObservableObject, VodTransport {
         statusObservation = nil
         playingObservation = nil
         player.replaceCurrentItem(with: nil)
+        ScreenAwake.set(false, for: self)
     }
 
     private func report() {

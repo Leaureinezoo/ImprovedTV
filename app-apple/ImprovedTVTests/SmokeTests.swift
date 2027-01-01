@@ -1,5 +1,6 @@
 import AVFoundation
 import ImprovedTVCore
+import UIKit
 import XCTest
 @testable import ImprovedTV
 
@@ -62,6 +63,30 @@ final class SmokeTests: XCTestCase {
         XCTAssertEqual(asked, ["http://127.0.0.1:9/live/u/p/7.m3u8"])
         XCTAssertEqual((playback.player.currentItem?.asset as? AVURLAsset)?.url.path, "/session")
         playback.stop()
+    }
+
+    /// L'économiseur d'écran reste bloqué tant qu'un lecteur joue, et seulement là.
+    func testScreenStaysAwakeWhileAnyPlayerPlays() {
+        let film = NSObject(), live = NSObject()
+        ScreenAwake.set(true, for: film)
+        ScreenAwake.set(true, for: live)
+        ScreenAwake.set(false, for: film)
+        XCTAssertTrue(UIApplication.shared.isIdleTimerDisabled)
+        ScreenAwake.set(false, for: live)
+        XCTAssertFalse(UIApplication.shared.isIdleTimerDisabled)
+    }
+
+    /// Le direct bloque la veille dès l'ouverture d'une chaîne et la rend à l'arrêt.
+    func testLiveKeepsScreenAwakeUntilStopped() {
+        let playback = Playback()
+        let channel = ChannelItem(
+            id: 7, title: "TF1", quality: nil, logoUrl: nil, epgChannelId: nil, isFavorite: false,
+            nowTitle: nil, nowStartEpochSeconds: nil, nowStopEpochSeconds: nil
+        )
+        playback.open(channel, url: URL(string: "http://127.0.0.1:9/live/u/p/7.m3u8")!)
+        XCTAssertTrue(UIApplication.shared.isIdleTimerDisabled)
+        playback.stop()
+        XCTAssertFalse(UIApplication.shared.isIdleTimerDisabled)
     }
 
     /// Journal des coupures : domaines et codes, jamais d'adresse (elle contient les identifiants).

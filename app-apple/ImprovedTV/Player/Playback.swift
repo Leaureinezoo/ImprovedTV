@@ -61,6 +61,7 @@ final class Playback: ObservableObject {
         clearWatchers()
         player.pause()
         player.replaceCurrentItem(with: nil)
+        ScreenAwake.set(false, for: self)
         current = nil
         url = nil
         opening = false
@@ -92,9 +93,14 @@ final class Playback: ObservableObject {
             let reason = "échec : " + (CutJournal.text(item.error) ?? "sans détail")
             Task { @MainActor in self?.failed(reason) }
         })
-        observations.append(player.observe(\.timeControlStatus) { [weak self] player, _ in
-            guard player.timeControlStatus == .playing else { return }
-            Task { @MainActor in self?.playing() }
+        observations.append(player.observe(\.timeControlStatus) { [weak self] _, _ in
+            Task { @MainActor in
+                guard let self, self.current != nil, !self.gaveUp else { return }
+                let status = self.player.timeControlStatus
+                // Pendant une reconnexion, l'écran reste allumé ; seule une vraie pause permet la veille.
+                if !self.opening { ScreenAwake.set(status != .paused, for: self) }
+                if status == .playing { self.playing() }
+            }
         })
         let center = NotificationCenter.default
         // Un direct qui « se termine » ou s'interrompt est une coupure.
@@ -112,6 +118,7 @@ final class Playback: ObservableObject {
         player.replaceCurrentItem(with: item)
         player.play()
         opening = false
+        ScreenAwake.set(true, for: self)
     }
 
     private func playing() {
@@ -168,6 +175,8 @@ final class Playback: ObservableObject {
             player.pause()
             player.replaceCurrentItem(with: nil)
             gaveUp = true
+            opening = false
+            ScreenAwake.set(false, for: self)
             status = action is RecoveryActionUsedElsewhere
                 ? "Le fournisseur a coupé le direct plusieurs fois : ton abonnement est sans doute utilisé sur un autre appareil. Arrête-le, puis appuie sur Lecture/Pause ou choisis à nouveau la chaîne."
                 : "Le direct ne répond plus. Appuie sur Lecture/Pause ou choisis à nouveau la chaîne pour réessayer."
